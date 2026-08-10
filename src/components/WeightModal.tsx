@@ -1,0 +1,107 @@
+import React, { useState } from 'react';
+import { Scale, X, Check, TrendingDown } from 'lucide-react';
+import { WeightLog } from '../types';
+
+interface WeightModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  currentWeight: number;
+  weightHistory: WeightLog[];
+  onSaveWeight: (weightKg: number) => void;
+}
+
+export const WeightModal: React.FC<WeightModalProps> = ({
+  isOpen,
+  onClose,
+  currentWeight,
+  weightHistory,
+  onSaveWeight
+}) => {
+  const [weightVal, setWeightVal] = useState(currentWeight.toString());
+
+  if (!isOpen) return null;
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const val = parseFloat(weightVal);
+    if (!isNaN(val) && val > 20 && val < 300) {
+      onSaveWeight(val);
+      onClose();
+    }
+  };
+
+  // Recent 5 entries
+  const recentHistory = weightHistory.slice(-5).reverse();
+
+  return (
+    <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+      <div className="bg-white w-full max-w-md rounded-t-[32px] sm:rounded-3xl p-5 shadow-2xl border border-slate-100 max-h-[90vh] overflow-y-auto">
+        {/* Header */}
+        <div className="flex items-center justify-between mb-3 pb-2 border-b border-slate-100">
+          <div className="flex items-center gap-2">
+            <div className="w-8 h-8 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center">
+              <Scale className="w-4 h-4" />
+            </div>
+            <div>
+              <h2 className="text-sm font-bold text-slate-900">Замер веса</h2>
+              <p className="text-[10px] text-slate-500">Динамика и трекинг веса</p>
+            </div>
+          </div>
+          <button
+            onClick={onClose}
+            className="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-slate-500 hover:bg-slate-200"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="bg-sky-50/60 p-4 rounded-2xl border border-sky-100 text-center">
+            <label className="text-xs font-bold text-slate-600 uppercase tracking-wider">Текущий вес (кг)</label>
+            <div className="flex items-center justify-center gap-2 mt-2">
+              <input
+                type="number"
+                step="0.1"
+                value={weightVal}
+                onChange={(e) => setWeightVal(e.target.value)}
+                className="w-32 text-center text-3xl font-black text-slate-900 bg-white p-2 rounded-2xl border border-sky-200 focus:outline-none focus:border-sky-500 shadow-sm"
+                required
+              />
+              <span className="text-sm font-bold text-slate-500">кг</span>
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            className="w-full py-3 bg-sky-500 hover:bg-sky-600 text-white font-bold text-xs rounded-2xl shadow-md shadow-sky-500/20 flex items-center justify-center gap-1.5"
+          >
+            <Check className="w-4 h-4" />
+            <span>Сохранить замер</span>
+          </button>
+        </form>
+
+        {/* Weight History List */}
+        {recentHistory.length > 0 && (
+          <div className="mt-5 pt-3 border-t border-slate-100">
+            <div className="flex items-center justify-between mb-2">
+              <span className="text-xs font-bold text-slate-800">История замеров</span>
+              <span className="text-[10px] text-slate-400 font-medium">Последние записи</span>
+            </div>
+
+            <div className="space-y-1.5">
+              {recentHistory.map((item) => (
+                <div
+                  key={item.id}
+                  className="p-2.5 bg-slate-50 rounded-xl border border-slate-100 flex items-center justify-between text-xs"
+                >
+                  <span className="text-slate-500 font-medium">{item.date}</span>
+                  <span className="font-extrabold text-slate-900">{item.weight_kg} кг</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
