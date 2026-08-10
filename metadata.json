@@ -1,0 +1,6 @@
+{
+  "name": "FitAI",
+  "description": "Smart calorie & workout tracker with Gemini AI integration (iOS native PWA / Telegram Mini App style)",
+  "requestFramePermissions": ["camera", "microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
