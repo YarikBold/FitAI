@@ -1,5 +1,5 @@
-import { test, expect, type Route } from '@playwright/test';
-test('Telegram, empty diary, selective import, two devices and offline conflict', async ({ page }) => {
+import { test, expect, type Route, type Page } from '@playwright/test';
+async function openDiary(page: Page) {
   const user = {
     user_metadata: { display_name: process.env.FITAI_TEST_NAME || 'Test' },
     id: '00000000-0000-4000-8000-000000000001',
@@ -10,6 +10,7 @@ test('Telegram, empty diary, selective import, two devices and offline conflict'
   };
   let row: any = null;
   let wrong = true;
+  let expired = false;
   const errors: string[] = [];
   page.on('pageerror', (err) => errors.push(err.message));
   const service = async (r: Route) => {
@@ -19,6 +20,7 @@ test('Telegram, empty diary, selective import, two devices and offline conflict'
         contentType: 'text/javascript',
         body: `
       window.Telegram={WebApp:{initData:'test',ready(){document.documentElement.dataset.ready='true'},expand(){},
+        onEvent(name,f){window.addEventListener('tg-'+name,f)},offEvent(name,f){window.removeEventListener('tg-'+name,f)},
         isVersionAtLeast:()=>true,BackButton:{
           show(){},hide(){},onClick(f){window.addEventListener('tg-back',f)},offClick(f){window.removeEventListener('tg-back',f)}
         }}};
@@ -26,7 +28,8 @@ test('Telegram, empty diary, selective import, two devices and offline conflict'
       });
     if (url.hostname === 'demo.invalid') {
       const json = (data: any) => r.fulfill({ json: data });
-      if (url.pathname === '/auth/v1/user') return json(user);
+      if (url.pathname === '/auth/v1/user')
+        return expired ? r.fulfill({ status: 401, json: { message: 'Expired' } }) : json(user);
       if (url.pathname === '/auth/v1/token') {
         if (wrong) return r.fulfill({ status: 400, json: { message: 'Invalid login credentials' } });
         return json({
@@ -101,13 +104,30 @@ test('Telegram, empty diary, selective import, two devices and offline conflict'
   wrong = false;
   await page.getByRole('button', { name: 'Войти в аккаунт' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-ready', 'true');
+  await expect(page.getByTitle('Добавить 250 мл')).toBeVisible();
+  return {
+    service,
+    errors,
+    user,
+    getRow: () => row,
+    expire: () => {
+      expired = true;
+    },
+    write: (value: any) => {
+      row = value;
+    },
+  };
+}
+
+test('Telegram, empty diary, selective import, two devices and offline conflict', async ({ page }) => {
+  const { service, errors, user, getRow, write } = await openDiary(page);
   await page.getByTitle('Добавить 250 мл').click();
-  await expect.poll(() => row?.payload?.meals).toEqual([]);
-  await expect.poll(() => Object.values(row.payload.water)).toContain(250);
-  expect(row.payload.profile.name).toBe(user.user_metadata.display_name);
+  await expect.poll(() => getRow()?.payload?.meals).toEqual([]);
+  await expect.poll(() => Object.values(getRow().payload.water)).toContain(250);
+  expect(getRow().payload.profile.name).toBe(user.user_metadata.display_name);
   for (const key of ['meals', 'weights', 'workouts', 'notes', 'favorites', 'fasting_logs'])
-    expect(row.payload[key]).toEqual([]);
-  expect(row.payload.steps).toEqual({});
+    expect(getRow().payload[key]).toEqual([]);
+  expect(getRow().payload.steps).toEqual({});
   await page
     .getByText(/График тренировок/)
     .first()
@@ -124,12 +144,12 @@ test('Telegram, empty diary, selective import, two devices and offline conflict'
       .filter({ hasText: 'Импорт из Antigravity.me' })
       .screenshot({ path: process.env.FITAI_SCREENSHOTS + '/import.png' });
   await page.getByText(/Добавить в дневник \(1\)/).click();
-  await expect.poll(() => row.payload.workouts.length).toBe(1);
+  await expect.poll(() => getRow().payload.workouts.length).toBe(1);
   await page.getByText('Проверить сервер').click();
   await expect(page.getByRole('checkbox', { name: /Пробежка/ })).toHaveCount(0);
   await page.getByLabel('Начиная с').fill('2025-12-31');
   await expect(page.getByText(/Расход неизвестен/)).toBeVisible();
-  expect(row.payload.workouts.map((w: any) => w.id)).toEqual(['ag:1:2']);
+  expect(getRow().payload.workouts.map((w: any) => w.id)).toEqual(['ag:1:2']);
   await page.evaluate(() => window.dispatchEvent(new Event('tg-back')));
   await expect(page.getByTitle('Добавить 250 мл')).toBeVisible();
   await page.getByTitle('Добавить запись').click();
@@ -142,13 +162,13 @@ test('Telegram, empty diary, selective import, two devices and offline conflict'
   await page.getByText(/Проанализировать еду/).click();
   await expect(page.locator('input[value="Тестовый завтрак"]')).toBeVisible();
   await page.getByLabel('ккал', { exact: true }).fill('240');
-  expect(row.payload.meals).toEqual([]);
+  expect(getRow().payload.meals).toEqual([]);
   if (process.env.FITAI_SCREENSHOTS)
     await page
       .getByRole('group', { name: /Оценка приблизительная/ })
       .screenshot({ path: process.env.FITAI_SCREENSHOTS + '/estimate.png' });
   await page.getByText('Сохранить в дневник', { exact: true }).click();
-  await expect.poll(() => row.payload.meals[0]?.calories).toBe(240);
+  await expect.poll(() => getRow().payload.meals[0]?.calories).toBe(240);
   await expect(page.getByText(/Проанализировать еду/)).toHaveCount(0);
 
   const device = await page.context().browser()!.newContext({ serviceWorkers: 'block' });
@@ -161,7 +181,7 @@ test('Telegram, empty diary, selective import, two devices and offline conflict'
     await second.getByRole('button', { name: 'Войти в аккаунт' }).click();
     await expect(second.getByText('Тестовый завтрак', { exact: true }).first()).toBeVisible();
     await second.getByTitle('Удалить', { exact: true }).first().click();
-    await expect.poll(() => row.payload.meals.length).toBe(0);
+    await expect.poll(() => getRow().payload.meals.length).toBe(0);
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
     await expect(page.getByText('Тестовый завтрак', { exact: true })).toHaveCount(0);
   } finally {
@@ -173,13 +193,13 @@ test('Telegram, empty diary, selective import, two devices and offline conflict'
   await expect
     .poll(() => page.evaluate(() => Object.keys(localStorage).some((k) => k.endsWith('_pending'))))
     .toBe(true);
-  row = { ...row, version: row.version + 1, payload: { ...row.payload, workouts: [] } };
+  write({ ...getRow(), version: getRow().version + 1, payload: { ...getRow().payload, workouts: [] } });
   await page.context().setOffline(false);
   await expect(page.getByText(/Две версии дневника/)).toBeVisible();
   page.once('dialog', (d) => d.accept());
   await page.getByText('Принять облачную').click();
   await expect(page.getByText(/Две версии дневника/)).toHaveCount(0);
-  expect(row.payload.workouts).toEqual([]);
+  expect(getRow().payload.workouts).toEqual([]);
   await page.reload();
   await expect(page.getByTitle('Добавить 250 мл')).toBeVisible();
   expect(errors).toEqual([]);
@@ -242,3 +262,144 @@ for (const type of ['invite', 'recovery']) {
     );
   });
 }
+
+test('Mini App theme, safe area, text correction, native close and expired session', async ({ page }) => {
+  const { getRow, expire, errors } = await openDiary(page);
+  await page.evaluate(() => {
+    document.documentElement.style.setProperty('--tg-content-safe-area-inset-top', '24px');
+    window.Telegram!.WebApp!.colorScheme = 'dark';
+    window.dispatchEvent(new Event('tg-themeChanged'));
+  });
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  await expect(page.locator('.fitai-frame')).toHaveCSS('padding-top', '24px');
+  await page.route('**/api/gemini/parse-text-voice', (r) =>
+    r.fulfill({
+      json: {
+        type: 'food',
+        explanation: 'Оценка',
+        meal: {
+          title: 'Яблоко',
+          calories: 52,
+          proteins_g: 1,
+          fats_g: 0,
+          carbs_g: 13,
+          fiber_g: 2,
+          meal_type: 'snack',
+        },
+      },
+    }),
+  );
+  const open = async () => {
+    await page.getByTitle('Добавить запись').click();
+    await page.getByText('Текст или голос', { exact: true }).click();
+  };
+  await open();
+  const text = page.getByPlaceholder(/Съел 200г/);
+  await text.fill('Съел 100 г яблока');
+  await page.getByText('Распознать через ИИ').click();
+  await expect(page.getByLabel('Название блюда')).toHaveValue('Яблоко');
+  await text.fill('Съел 150 г яблока');
+  await expect(page.getByText('Подтвердить и добавить')).toHaveCount(0);
+  await page.getByText('Распознать через ИИ').click();
+  await page.getByLabel('ккал', { exact: true }).fill('78');
+  expect(getRow()).toBeNull();
+  await page.getByText('Подтвердить и добавить').click();
+  await expect.poll(() => getRow()?.payload?.meals?.[0]?.calories).toBe(78);
+  await expect(text).toHaveCount(0);
+  await open();
+  await expect(text).toHaveValue('');
+  await expect(page.getByLabel('Название блюда')).toHaveCount(0);
+  await page.evaluate(() => window.dispatchEvent(new Event('tg-back')));
+  await expect(text).toHaveCount(0);
+  expire();
+  await page.evaluate(() => window.dispatchEvent(new Event('tg-activated')));
+  await expect(page.getByPlaceholder('Почта аккаунта CalZen')).toBeVisible();
+  await expect(page.getByText('Яблоко', { exact: true })).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('Photo scanner rejects broken files, recovers after quota errors and discards stale results', async ({
+  page,
+}) => {
+  const { getRow, errors } = await openDiary(page);
+  await page.evaluate(() =>
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: {
+        getUserMedia: () => Promise.reject(new Error('Permission denied')),
+      },
+    }),
+  );
+  await page.getByTitle('Добавить запись').click();
+  await page.getByText('Камера', { exact: true }).click();
+  await page.getByText('Сделать фото', { exact: true }).click();
+  await expect(page.getByText(/Камера недоступна/)).toBeVisible();
+  const files = page.locator('input[accept="image/*"][multiple]').first();
+  await files.setInputFiles({ name: 'invalid.png', mimeType: 'image/png', buffer: Buffer.from('invalid') });
+  await expect(page.getByText(/Не удалось прочитать снимок/)).toBeVisible();
+  const jpeg = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1800;
+    canvas.height = 900;
+    return canvas.toDataURL('image/jpeg').split(',')[1];
+  });
+  await files.setInputFiles([
+    { name: 'large.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(jpeg, 'base64') },
+    {
+      name: 'test.png',
+      mimeType: 'image/png',
+      buffer: (await import('node:fs')).readFileSync('public/android-chrome-192x192.png'),
+    },
+  ]);
+  await expect(page.getByText(/Загруженные фото \(2 из 10/)).toBeVisible();
+  await expect
+    .poll(() => page.getByAltText('Food photo 1').evaluate((img: HTMLImageElement) => img.naturalWidth))
+    .toBe(1280);
+  await page.setViewportSize({ width: 812, height: 375 });
+  await expect(page.getByAltText('Food photo 2')).toBeVisible();
+  await page.setViewportSize({ width: 375, height: 812 });
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+  await page.route('**/api/gemini/analyze-food', (r) => r.fulfill({ status: 429, body: 'limited' }), {
+    times: 1,
+  });
+  await page.getByText(/Проанализировать еду/).click();
+  await expect(page.getByText(/Слишком много запросов/)).toBeVisible();
+  await page.getByText(/Проанализировать еду/).click();
+  await expect(page.getByText('Сохранить в дневник', { exact: true })).toBeVisible();
+  await page.getByLabel('Удалить фото 1', { exact: true }).click();
+  await expect(page.getByText('Сохранить в дневник', { exact: true })).toHaveCount(0);
+  await expect(page.getByText(/Проанализировать еду/)).toBeVisible();
+  expect(getRow()).toBeNull();
+  expect(errors).toEqual([]);
+});
+
+test('Telegram notifications require opt-in for this launch and stop after disabling', async ({ page }) => {
+  // Keep the five-hour food reminder out of this permission check in every time zone.
+  await page.clock.setFixedTime(await page.evaluate(() => new Date().setHours(10, 0, 0, 0)));
+  let deliveries = 0;
+  await page.route('**/api/telegram/notify', (r) => {
+    expect(r.request().headers().authorization).toBe('Bearer test');
+    expect(r.request().postDataJSON().initData).toBe('test');
+    expect(r.request().postDataJSON()).not.toHaveProperty('chat_id');
+    expect(r.request().postDataJSON().text).toContain('FitAI на связи');
+    deliveries++;
+    return r.fulfill({ json: { ok: true } });
+  });
+  const { errors } = await openDiary(page);
+  await page.getByTitle('Профиль и настройки').click();
+  const enable = page.getByRole('button', { name: 'Включить и проверить' });
+  await expect(enable).toBeVisible();
+  expect(deliveries).toBe(0);
+  await enable.click();
+  await expect(page.getByText('Тестовое сообщение отправлено.')).toBeVisible();
+  await page.getByRole('button', { name: 'Отключить', exact: true }).click();
+  await expect(page.getByText('Напоминания отключены.')).toBeVisible();
+  expect(deliveries).toBe(1);
+  await enable.click();
+  await expect(page.getByText('Тестовое сообщение отправлено.')).toBeVisible();
+  await page.reload();
+  await page.getByTitle('Профиль и настройки').click();
+  await expect(enable).toBeVisible();
+  expect(deliveries).toBe(2);
+  expect(errors).toEqual([]);
+});

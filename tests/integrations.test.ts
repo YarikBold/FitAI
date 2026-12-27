@@ -13,7 +13,8 @@ test('CalZen: legacy rows, isolation and conflicts', async () => {
     b = '00000000-0000-4000-8000-000000000002';
   try {
     await pg.exec(`create role anon; create role authenticated; create schema auth;
- create table auth.users(id uuid primary key);insert into auth.users values ('${a}'),('${b}');
+ create table auth.users(id uuid primary key, email text, email_confirmed_at timestamptz, deleted_at timestamptz, banned_until timestamptz);
+ insert into auth.users(id,email,email_confirmed_at) values ('${a}','a@example.invalid',now()),('${b}','b@example.invalid',null);
  create function auth.uid() returns uuid language sql stable as $$select current_setting('app.uid')::uuid$$;
  create table profiles(user_id text primary key, name text);
  create table food_logs(user_id text, logged_at timestamptz, title text);
@@ -51,7 +52,22 @@ test('CalZen: legacy rows, isolation and conflicts', async () => {
     assert.equal((await pg.query('select * from fitai_diaries')).rows.length, 0);
     assert.equal((await pg.query('update fitai_diaries set version=3 returning version')).rows.length, 0);
     await assert.rejects(pg.exec(`insert into fitai_diaries values ('${a}',1,'{}')`), /row-level security/);
+    await assert.rejects(pg.exec(`insert into fitai_diaries values ('${b}',1,'{}')`), /row-level security/);
+    await pg.exec(`reset role; update auth.users set email_confirmed_at=now() where id='${b}';
+      set role authenticated; insert into fitai_diaries values ('${b}',1,'{}');`);
+    assert.deepEqual((await pg.query('select user_id from fitai_diaries')).rows, [{ user_id: b }]);
+    for (const change of [
+      'email_confirmed_at=null',
+      'deleted_at=now()',
+      "banned_until=now()+interval '1 day'",
+    ]) {
+      await pg.exec(`reset role; update auth.users set email_confirmed_at=now(),deleted_at=null,banned_until=null;
+        update auth.users set ${change} where id='${b}'; set role authenticated;`);
+      assert.equal((await pg.query('select * from fitai_diaries')).rows.length, 0);
+      assert.equal((await pg.query('update fitai_diaries set version=3 returning version')).rows.length, 0);
+    }
     await pg.exec('set role anon');
+    await assert.rejects(pg.exec('select fitai_private.confirmed_user_id()'), /permission denied/);
     for (const table of legacy) await assert.rejects(pg.exec(`select * from ${table}`), /permission denied/);
     await assert.rejects(pg.exec('select * from fitai_diaries'), /permission denied/);
   } finally {
@@ -102,5 +118,58 @@ test('FitAI guards APIs with a Supabase session and binds the preview to the acc
   } finally {
     local.close();
     identity.close();
+  }
+});
+
+test('Daily target reduces carbs only by the actual calorie adjustment', async () => {
+  const { getDailyTargetForDate } = await import('../src/lib/storage');
+  const macros = { proteins_g: 90, fats_g: 40, carbs_g: 120, fiber_g: 25 };
+  for (const [base, offset] of [
+    [1200, 0],
+    [1240, -40],
+    [1800, -100],
+  ]) {
+    const target = getDailyTargetForDate('2026-01-05', base, macros);
+    assert.equal(target.targetCalories, base + offset);
+    assert.equal(target.offset, offset);
+    assert.equal(target.macros.carbs_g, 120 + offset / 4);
+  }
+});
+
+test('Local browser permission never enrolls a device for remote push', async () => {
+  const { requestNotificationPermission } = await import('../src/lib/notifications');
+  const originals = new Map(
+    ['window', 'Notification', 'navigator'].map((key) => [
+      key,
+      Object.getOwnPropertyDescriptor(globalThis, key),
+    ]),
+  );
+  let subscriptions = 0;
+  try {
+    const Notification = { requestPermission: async () => 'granted' };
+    Object.defineProperties(globalThis, {
+      window: { configurable: true, value: { Notification } },
+      Notification: { configurable: true, value: Notification },
+      navigator: {
+        configurable: true,
+        value: {
+          serviceWorker: {
+            register: async () => ({}),
+            get ready() {
+              subscriptions++;
+              return Promise.resolve({});
+            },
+          },
+          PushManager: {},
+        },
+      },
+    });
+    assert.equal(await requestNotificationPermission(), 'granted');
+    assert.equal(subscriptions, 0);
+  } finally {
+    for (const [key, original] of originals) {
+      if (original) Object.defineProperty(globalThis, key, original);
+      else Reflect.deleteProperty(globalThis, key);
+    }
   }
 });

@@ -1,4 +1,4 @@
-import { sendTelegramBotMessage } from '../lib/telegram';
+import { enableTelegram, disableTelegram, telegramEnabled } from '../lib/telegram';
 import React, { useState, useEffect, useRef } from 'react';
 import {
   User,
@@ -52,6 +52,15 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   const { url } = getSupabaseConfig();
   const isSupabaseConnected = Boolean(url);
 
+  const [telegramOn, setTelegramOn] = useState(telegramEnabled);
+  const [sendingTest, setSendingTest] = useState(false);
+  const [telegramNotice, setTelegramNotice] = useState('');
+  useEffect(() => {
+    if (isOpen) {
+      setTelegramOn(telegramEnabled());
+      setTelegramNotice('');
+    }
+  }, [isOpen]);
   const [isSyncing, setIsSyncing] = useState(false);
   const [syncSuccess, setSyncSuccess] = useState(false);
 
@@ -104,20 +113,13 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
     prevIsOpenRef.current = isOpen;
   }, [isOpen, profile, currentUserEmail]);
 
-  // Explicitly sync theme changes to documentElement with smooth transitions
   useEffect(() => {
-    const root = document.documentElement;
-    root.style.transition = 'background-color 0.3s ease, color 0.3s ease';
-    if (formData.is_dark_mode) {
-      root.classList.add('dark');
-      root.style.backgroundColor = '#050811';
-      root.style.color = '#f8fafc';
-    } else {
-      root.classList.remove('dark');
-      root.style.backgroundColor = '#f8fafc';
-      root.style.color = '#0f172a';
-    }
-  }, [formData.is_dark_mode]);
+    if (!isOpen) return;
+    document.documentElement.classList.toggle(
+      'dark',
+      formData.is_dark_mode ?? window.Telegram?.WebApp?.colorScheme === 'dark',
+    );
+  }, [formData.is_dark_mode, isOpen]);
 
   if (!isOpen) return null;
 
@@ -944,7 +946,8 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                     Уведомления в Telegram
                   </h3>
                   <p className="text-[10px] text-slate-500 dark:text-slate-400">
-                    Сообщения доступны при открытом Mini App. Фоновые напоминания не подключены.
+                    Напоминания действуют только для этого запуска Mini App. При включении бот отправит
+                    тестовое сообщение.
                   </p>
                 </div>
               </div>
@@ -960,21 +963,38 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                 <span>Открыть @fitai_67Bot</span>
               </a>
 
-              <button
-                type="button"
-                onClick={async () => {
-                  const ok = await sendTelegramBotMessage('FitAI на связи!');
-                  alert(
-                    ok
-                      ? 'Тестовое сообщение отправлено.'
-                      : 'Проверьте запуск из Telegram, доступ бота и настройки сервера.',
-                  );
-                }}
-                className="px-3 py-2 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-sky-600 dark:text-sky-400 border border-sky-200 dark:border-sky-800 font-bold text-xs rounded-xl transition-all"
-              >
-                Тест
-              </button>
+              {currentUserEmail !== 'demo' && (
+                <button
+                  type="button"
+                  disabled={sendingTest}
+                  className="px-3 py-2 bg-white dark:bg-slate-800 text-sky-700 dark:text-sky-300 rounded-xl text-xs font-semibold"
+                  onClick={async () => {
+                    if (telegramEnabled()) {
+                      disableTelegram();
+                      setTelegramOn(false);
+                      setTelegramNotice('Напоминания отключены.');
+                      return;
+                    }
+                    setSendingTest(true);
+                    const ok = await enableTelegram();
+                    setSendingTest(false);
+                    setTelegramOn(ok);
+                    setTelegramNotice(
+                      ok
+                        ? 'Тестовое сообщение отправлено.'
+                        : 'Откройте Mini App заново и проверьте доступ бота.',
+                    );
+                  }}
+                >
+                  {sendingTest ? 'Проверяем…' : telegramOn ? 'Отключить' : 'Включить и проверить'}
+                </button>
+              )}
             </div>
+            {telegramNotice && (
+              <p className="text-xs" role="status">
+                {telegramNotice}
+              </p>
+            )}
           </div>
 
           {/* Dark Mode Toggle Card */}
@@ -999,7 +1019,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
             <label className="relative inline-flex items-center cursor-pointer select-none">
               <input
                 type="checkbox"
-                checked={!!formData.is_dark_mode}
+                checked={formData.is_dark_mode ?? window.Telegram?.WebApp?.colorScheme === 'dark'}
                 onChange={(e) => {
                   const val = e.target.checked;
                   setFormData((prev) => ({ ...prev, is_dark_mode: val }));

@@ -1,5 +1,5 @@
 import { MealEstimate } from './MealEstimate';
-import { apiFetch } from '../lib/supabase';
+import { useRecognition } from '../hooks/useRecognition';
 import React, { useState } from 'react';
 import { Mic, Send, Sparkles, X, Check, AlertCircle } from 'lucide-react';
 import { GeminiParseResult, MealLog, WorkoutLog, WeightLog } from '../types';
@@ -23,10 +23,40 @@ export const VoiceTextModal: React.FC<VoiceTextModalProps> = ({
 }) => {
   const [inputText, setInputText] = useState('');
   const [isRecording, setIsRecording] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
-  const [parseResult, setParseResult] = useState<GeminiParseResult | null>(null);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const {
+    result: parseResult,
+    setResult: setParseResult,
+    busy: isLoading,
+    error: errorMsg,
+    reset,
+    recognize,
+  } = useRecognition<GeminiParseResult>('parse-text-voice');
   const [isSavedSuccess, setIsSavedSuccess] = useState(false);
+  const speech = React.useRef<{ abort: () => void } | null>(null);
+  const closeTimer = React.useRef<number | undefined>(undefined);
+  function stopSpeech() {
+    const active = speech.current;
+    speech.current = null;
+    active?.abort();
+  }
+  React.useEffect(() => {
+    if (!isOpen) return;
+    function stop() {
+      stopSpeech();
+      setIsRecording(false);
+    }
+    function hide() {
+      if (document.hidden) stop();
+    }
+    document.addEventListener('visibilitychange', hide);
+    window.addEventListener('fitai-deactivated', stop);
+    return () => {
+      clearTimeout(closeTimer.current);
+      stopSpeech();
+      document.removeEventListener('visibilitychange', hide);
+      window.removeEventListener('fitai-deactivated', stop);
+    };
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -37,7 +67,8 @@ export const VoiceTextModal: React.FC<VoiceTextModalProps> = ({
       return;
     }
 
-    if (isRecording) {
+    if (speech.current) {
+      stopSpeech();
       setIsRecording(false);
       return;
     }
@@ -45,15 +76,24 @@ export const VoiceTextModal: React.FC<VoiceTextModalProps> = ({
     try {
       const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
       const recognition = new SpeechRecognition();
+      reset();
+      speech.current = recognition;
       recognition.lang = 'ru-RU';
       recognition.continuous = false;
       recognition.interimResults = false;
 
-      recognition.onstart = () => setIsRecording(true);
-      recognition.onend = () => setIsRecording(false);
-      recognition.onerror = () => setIsRecording(false);
+      recognition.onstart = () => {
+        if (speech.current === recognition) setIsRecording(true);
+      };
+      recognition.onend = recognition.onerror = () => {
+        if (speech.current === recognition) {
+          speech.current = null;
+          setIsRecording(false);
+        }
+      };
 
       recognition.onresult = (event: any) => {
+        if (speech.current !== recognition) return;
         const transcript = event.results[0][0].transcript;
         setInputText(transcript);
         handleParsePrompt(transcript);
@@ -61,7 +101,7 @@ export const VoiceTextModal: React.FC<VoiceTextModalProps> = ({
 
       recognition.start();
     } catch (e) {
-      console.warn('Speech recognition error:', e);
+      speech.current = null;
       setIsRecording(false);
     }
   };
@@ -70,29 +110,7 @@ export const VoiceTextModal: React.FC<VoiceTextModalProps> = ({
     const prompt = textToParse || inputText;
     if (!prompt.trim()) return;
 
-    setIsLoading(true);
-    setErrorMsg(null);
-    setParseResult(null);
-
-    try {
-      const res = await apiFetch('/api/gemini/parse-text-voice', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt }),
-      });
-
-      if (!res.ok) {
-        const errData = await res.json();
-        throw new Error(errData.details || errData.error || 'Ошибка ИИ');
-      }
-
-      const data: GeminiParseResult = await res.json();
-      setParseResult(data);
-    } catch (err: any) {
-      setErrorMsg(err.message || 'Не удалось распознать запись');
-    } finally {
-      setIsLoading(false);
-    }
+    await recognize({ prompt });
   };
 
   const handleConfirmSave = () => {
@@ -126,7 +144,7 @@ export const VoiceTextModal: React.FC<VoiceTextModalProps> = ({
       onSaveWeight(Number(parseResult.weight.weight_kg) || 0);
     }
 
-    setTimeout(() => {
+    closeTimer.current = window.setTimeout(() => {
       setIsSavedSuccess(false);
       onClose();
     }, 600);
@@ -163,13 +181,18 @@ export const VoiceTextModal: React.FC<VoiceTextModalProps> = ({
           <div className="relative">
             <textarea
               value={inputText}
-              onChange={(e) => setInputText(e.target.value)}
+              disabled={isSavedSuccess}
+              onChange={(e) => {
+                reset();
+                setInputText(e.target.value);
+              }}
               placeholder="Например: «Съел 200г овсяной каши с миндалем» или «Пробежал 5км за 30 минут»..."
               className="w-full h-28 p-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl text-xs text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-violet-500 resize-none"
             />
 
             {/* Voice record trigger inside input */}
             <button
+              disabled={isSavedSuccess}
               onClick={toggleRecording}
               className={`absolute bottom-3 right-3 p-2 rounded-xl transition-all ${
                 isRecording
@@ -184,7 +207,7 @@ export const VoiceTextModal: React.FC<VoiceTextModalProps> = ({
 
           <button
             onClick={() => handleParsePrompt()}
-            disabled={!inputText.trim() || isLoading}
+            disabled={!inputText.trim() || isLoading || isSavedSuccess || isRecording}
             className="w-full py-3 bg-gradient-to-r from-violet-600 to-indigo-600 disabled:opacity-50 text-white font-bold text-xs rounded-2xl shadow-md shadow-violet-600/20 flex items-center justify-center gap-2"
           >
             {isLoading ? (

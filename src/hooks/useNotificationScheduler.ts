@@ -13,6 +13,8 @@ import {
   NOTIFICATION_TEMPLATES,
   getRandomTemplate,
 } from '../lib/notificationTemplates';
+import { telegramEnabled } from '../lib/telegram';
+import { getLocalDateString, getUserKeyPrefix, safeLocalStorage } from '../lib/storage';
 import { MealLog } from '../types';
 
 export interface UseNotificationSchedulerProps {
@@ -28,6 +30,7 @@ export function useNotificationScheduler({
   stepsToday = 0,
   userEmail,
 }: UseNotificationSchedulerProps = {}) {
+  const prefix = getUserKeyPrefix(userEmail);
   // Auto-register service worker on mount
   useEffect(() => {
     registerServiceWorker();
@@ -37,10 +40,10 @@ export function useNotificationScheduler({
   const prevFoodLogsLength = useRef(foodLogs.length);
   useEffect(() => {
     if (foodLogs.length > prevFoodLogsLength.current) {
-      localStorage.setItem('last_meal_log_timestamp', Date.now().toString());
+      safeLocalStorage.setItem(prefix + 'last_meal_log_timestamp', Date.now().toString());
     }
     prevFoodLogsLength.current = foodLogs.length;
-  }, [foodLogs]);
+  }, [foodLogs, prefix]);
 
   // Helper to trigger a randomized category notification on demand
   const triggerNotification = useCallback((category: NotificationCategory) => {
@@ -82,12 +85,14 @@ export function useNotificationScheduler({
 
   // Periodic time-based triggers (14:00, 19:00, 21:00, and 48h reactivation)
   useEffect(() => {
-    const runTimeBasedChecks = () => {
+    let active = true;
+    const runTimeBasedChecks = async () => {
+      if (!active || document.hidden) return;
       const now = new Date();
       const currentHour = now.getHours();
 
       // Only proceed if notifications are permitted
-      if (getNotificationPermission() !== 'granted') {
+      if (getNotificationPermission() !== 'granted' && !telegramEnabled()) {
         return;
       }
 
@@ -96,34 +101,36 @@ export function useNotificationScheduler({
       const isEveningSlot = currentHour === 19;
 
       if (isAfternoonSlot || isEveningSlot) {
-        const todayStr = now.toISOString().split('T')[0];
+        const todayStr = getLocalDateString(now);
         const todayMealsCount = foodLogs.filter((f) => f.date === todayStr).length;
 
-        checkAndTriggerFoodReminder(todayMealsCount, currentHour);
-        checkAndTriggerWaterReminder(waterMlToday, currentHour);
+        const sent = await checkAndTriggerFoodReminder(prefix, todayMealsCount, currentHour);
+        if (!active) return;
+        if (sent) safeLocalStorage.setItem(prefix + 'last_5h_food_reminder_time', String(now.getTime()));
+        checkAndTriggerWaterReminder(prefix, waterMlToday, currentHour);
       }
 
       // 2. Evening Steps Reminder: 21:00
       if (currentHour === 21) {
-        checkAndTriggerStepsReminder(stepsToday);
+        checkAndTriggerStepsReminder(prefix, stepsToday);
       }
 
       // 3. Inactivity Reactivation Trigger: 2 days (48 hours) without activity
-      const lastActiveStr = localStorage.getItem('last_user_activity_timestamp');
+      const lastActiveStr = safeLocalStorage.getItem(prefix + 'last_user_activity_timestamp');
       if (lastActiveStr) {
         const lastActiveTime = parseInt(lastActiveStr, 10);
         if (!isNaN(lastActiveTime)) {
-          checkAndTriggerReactivation(lastActiveTime);
+          checkAndTriggerReactivation(prefix, lastActiveTime);
         }
       }
 
       // 4. Active day 5-hour missed meal reminder (09:00 - 21:00)
-      if (currentHour >= 9 && currentHour <= 21) {
-        const todayStr = now.toISOString().split('T')[0];
+      if (currentHour >= 9 && currentHour <= 21 && !isAfternoonSlot && !isEveningSlot) {
+        const todayStr = getLocalDateString(now);
         const todayMealsCount = foodLogs.filter((f) => f.date === todayStr).length;
 
         let lastMealTime = 0;
-        const lastMealStr = localStorage.getItem('last_meal_log_timestamp');
+        const lastMealStr = safeLocalStorage.getItem(prefix + 'last_meal_log_timestamp');
 
         if (todayMealsCount === 0) {
           // No meals today yet. Measure time from 09:00 today.
@@ -135,26 +142,26 @@ export function useNotificationScheduler({
         } else {
           // Has meals today but no local timestamp yet (first load). Set it to now to start counting.
           lastMealTime = now.getTime();
-          localStorage.setItem('last_meal_log_timestamp', lastMealTime.toString());
+          safeLocalStorage.setItem(prefix + 'last_meal_log_timestamp', lastMealTime.toString());
         }
 
         const hoursSinceLastMeal = (now.getTime() - lastMealTime) / (1000 * 60 * 60);
 
         if (hoursSinceLastMeal >= 5) {
-          const lastReminderStr = localStorage.getItem('last_5h_food_reminder_time');
+          const lastReminderStr = safeLocalStorage.getItem(prefix + 'last_5h_food_reminder_time');
           const lastReminderTime = lastReminderStr ? parseInt(lastReminderStr, 10) : 0;
 
           // Only send this reminder once every 5 hours maximum
           if ((now.getTime() - lastReminderTime) / (1000 * 60 * 60) >= 5) {
-            sendNotification('food', { skipTelegram: false }).catch((err) => console.warn(err));
-            localStorage.setItem('last_5h_food_reminder_time', now.getTime().toString());
+            if (await sendNotification('food'))
+              safeLocalStorage.setItem(prefix + 'last_5h_food_reminder_time', now.getTime().toString());
           }
         }
       }
     };
 
     // Update last activity heartbeat
-    localStorage.setItem('last_user_activity_timestamp', Date.now().toString());
+    safeLocalStorage.setItem(prefix + 'last_user_activity_timestamp', Date.now().toString());
 
     // Run initial check after mounting
     const initialTimer = setTimeout(runTimeBasedChecks, 2000);
@@ -163,10 +170,11 @@ export function useNotificationScheduler({
     const interval = setInterval(runTimeBasedChecks, 5 * 60 * 1000);
 
     return () => {
+      active = false;
       clearTimeout(initialTimer);
       clearInterval(interval);
     };
-  }, [foodLogs, waterMlToday, stepsToday, userEmail]);
+  }, [foodLogs, waterMlToday, stepsToday, userEmail, prefix]);
 
   return {
     templates: NOTIFICATION_TEMPLATES,

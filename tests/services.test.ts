@@ -144,6 +144,18 @@ test('Local HTTP contracts with simulated Auth, Gemini, Telegram and workout sou
   const preview = await (await post('antigravity/preview', { id: 'demo', owner: 'other' })).json();
   assert.equal(preview.length, 50);
   assert.equal(preview[0].calories_unknown, true);
+  const log = { id: 'training', date: '2026-03-01', completed: true, user_id: 'athlete' };
+  const fromFile = await post('antigravity/preview', { id: 'demo', logs: [log, log] });
+  assert.equal(fromFile.status, 200);
+  assert.equal((await fromFile.json()).length, 1);
+  assert.equal(
+    (await post('antigravity/preview', { id: 'demo', logs: [{ ...log, user_id: 'other' }] })).status,
+    400,
+  );
+  assert.equal(
+    (await post('antigravity/preview', { id: 'demo', logs: [{ ...log, date: '2026-02-31' }] })).status,
+    400,
+  );
   sourceOwner = 'other';
   assert.equal((await post('antigravity/preview', { id: 'demo' })).status, 502);
   for (const text of ['/start', '/stats', '/water', '/fasting']) {

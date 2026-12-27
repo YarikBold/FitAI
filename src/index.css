@@ -84,7 +84,7 @@ html[data-telegram] {
     var(--tg-safe-area-inset-right, env(safe-area-inset-right, 0px)) +
       var(--tg-content-safe-area-inset-right, 0px)
   );
-  --fit-height: min(100dvh, var(--tg-viewport-stable-height, 100dvh));
+  --fit-height: min(100dvh, var(--tg-viewport-height, var(--tg-viewport-stable-height, 100dvh)));
   --fit-content: calc(var(--fit-height) - var(--fit-top) - var(--fit-bottom));
   background: var(--tg-theme-bg-color, white);
   overscroll-behavior: none;

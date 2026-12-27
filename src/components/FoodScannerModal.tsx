@@ -1,5 +1,5 @@
 import { MealEstimate } from './MealEstimate';
-import { apiFetch } from '../lib/supabase';
+import { useRecognition } from '../hooks/useRecognition';
 import React, { useState, useRef } from 'react';
 import { Camera, Upload, X, Sparkles, Check, RefreshCw, AlertCircle } from 'lucide-react';
 import { MealLog, GeminiFoodAnalysis } from '../types';
@@ -21,26 +21,46 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
 }) => {
   const [imagesPreview, setImagesPreview] = useState<string[]>([]);
   const [userNote, setUserNote] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
-  const [analysisResult, setAnalysisResult] = useState<GeminiFoodAnalysis | null>(null);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const {
+    result: analysisResult,
+    setResult: setAnalysisResult,
+    busy: isLoading,
+    error: errorMsg,
+    setError: setErrorMsg,
+    reset,
+    recognize,
+  } = useRecognition<GeminiFoodAnalysis>('analyze-food');
+  const [reading, setReading] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const [isCameraActive, setIsCameraActive] = useState(false);
 
   const streamRef = useRef<MediaStream | null>(null);
-  React.useEffect(
-    () => () => {
+  const cameraRequest = useRef(0);
+  React.useEffect(() => {
+    if (!isOpen) return;
+    function hide() {
+      if (document.hidden) stopCamera();
+    }
+    document.addEventListener('visibilitychange', hide);
+    window.addEventListener('pagehide', stopCamera);
+    window.addEventListener('fitai-deactivated', stopCamera);
+    return () => {
+      cameraRequest.current++;
       streamRef.current?.getTracks().forEach((t) => t.stop());
-    },
-    [],
-  );
+      document.removeEventListener('visibilitychange', hide);
+      window.removeEventListener('pagehide', stopCamera);
+      window.removeEventListener('fitai-deactivated', stopCamera);
+    };
+  }, [isOpen]);
   if (!isOpen) return null;
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []).slice(0, 10 - imagesPreview.length);
     e.target.value = '';
-    setErrorMsg(null);
+    if (!files.length) return;
+    reset();
+    setReading(true);
     const photos: string[] = [];
     for (const file of files) {
       try {
@@ -71,29 +91,32 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
       }
     }
     setImagesPreview((prev) => [...prev, ...photos].slice(0, 10));
+    setReading(false);
   };
 
   // Remove single image from list
   const handleRemoveImage = (index: number) => {
+    reset();
     setImagesPreview((prev) => prev.filter((_, i) => i !== index));
   };
 
   // Start live device camera
   const startCamera = async () => {
+    const request = ++cameraRequest.current;
+    setErrorMsg(null);
     try {
       setIsCameraActive(true);
       const stream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: 'environment' },
       });
-      if (videoRef.current) {
+      if (request === cameraRequest.current && videoRef.current && !document.hidden) {
         streamRef.current = stream;
         videoRef.current.srcObject = stream;
       } else stream.getTracks().forEach((t) => t.stop());
     } catch (err) {
-      console.warn('Camera access error:', err);
+      if (request !== cameraRequest.current) return;
       setIsCameraActive(false);
       setErrorMsg('Камера недоступна. Выберите фото из галереи.');
-      fileInputRef.current?.click();
     }
   };
 
@@ -108,6 +131,7 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
       if (ctx) {
         ctx.drawImage(videoRef.current, 0, 0, canvas.width, canvas.height);
         const dataUrl = canvas.toDataURL('image/jpeg', 0.78);
+        reset();
         setImagesPreview((prev) => [...prev, dataUrl].slice(0, 10));
 
         // Stop stream
@@ -117,14 +141,15 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
   };
 
   // Stop camera stream
-  const stopCamera = () => {
+  function stopCamera() {
+    cameraRequest.current++;
     if (videoRef.current && videoRef.current.srcObject) {
       const stream = videoRef.current.srcObject as MediaStream;
       stream?.getTracks().forEach((track) => track.stop());
     }
     streamRef.current = null;
     setIsCameraActive(false);
-  };
+  }
 
   // Call Gemini AI server API with all collected photos + user notes
   const analyzeImages = async () => {
@@ -133,39 +158,7 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
       return;
     }
 
-    setIsLoading(true);
-    setErrorMsg(null);
-    setAnalysisResult(null);
-
-    try {
-      const res = await apiFetch('/api/gemini/analyze-food', {
-        method: 'POST',
-        signal: AbortSignal.timeout(45000),
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          imagesBase64: imagesPreview,
-          userNotes: userNote.trim() || undefined,
-        }),
-      });
-
-      if (res.status === 413) throw Error('Фотографии слишком большие. Выберите меньше снимков.');
-      if (!res.ok) {
-        const errData = await res.json();
-        throw new Error(errData.details || errData.error || 'Ошибка сканирования');
-      }
-
-      const data: GeminiFoodAnalysis = await res.json();
-      setAnalysisResult(data);
-    } catch (err: any) {
-      console.error('Food scan error:', err);
-      setErrorMsg(
-        err.name === 'TimeoutError'
-          ? 'Время ожидания истекло. Попробуйте ещё раз.'
-          : err.message || 'Не удалось распознать еду. Попробуйте загрузить более четкие фото.',
-      );
-    } finally {
-      setIsLoading(false);
-    }
+    await recognize({ imagesBase64: imagesPreview, userNotes: userNote.trim() || undefined });
   };
 
   const handleConfirmSave = () => {
@@ -202,11 +195,12 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
             <div>
               <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">ИИ-Сканер Еды</h2>
               <p className="text-[10px] text-slate-500 dark:text-slate-400">
-                Загружайте до 10 фото и добавляйте комментарии
+                До 10 фото. Для анализа снимки получит Gemini.
               </p>
             </div>
           </div>
           <button
+            aria-label="Закрыть сканер"
             onClick={() => {
               stopCamera();
               onClose();
@@ -220,8 +214,16 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
         {/* Live Camera Viewfinder */}
         {isCameraActive && (
           <div className="relative rounded-2xl overflow-hidden bg-black aspect-square mb-3 flex items-center justify-center">
-            <video ref={videoRef} autoPlay playsInline className="w-full h-full object-cover" />
             <button
+              type="button"
+              className="absolute z-10 top-2 right-2 bg-black/70 text-white p-2 rounded-lg text-xs"
+              onClick={stopCamera}
+            >
+              Закрыть камеру
+            </button>
+            <video muted ref={videoRef} autoPlay playsInline className="w-full h-full object-cover" />
+            <button
+              aria-label="Снять фото"
               onClick={capturePhoto}
               className="absolute bottom-4 w-14 h-14 rounded-full bg-white border-4 border-orange-500 flex items-center justify-center shadow-lg active:scale-90 transition-transform"
             >
@@ -240,7 +242,10 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
                 </span>
                 <button
                   type="button"
-                  onClick={() => setImagesPreview([])}
+                  onClick={() => {
+                    reset();
+                    setImagesPreview([]);
+                  }}
                   className="text-[11px] font-bold text-rose-500 hover:text-rose-600"
                 >
                   Очистить все
@@ -257,6 +262,7 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
                     <img src={img} alt={`Food photo ${idx + 1}`} className="w-full h-full object-cover" />
                     <button
                       type="button"
+                      aria-label={`Удалить фото ${idx + 1}`}
                       onClick={() => handleRemoveImage(idx)}
                       className="absolute top-1 right-1 p-1 rounded-full bg-slate-900/70 text-white hover:bg-slate-900 transition-colors"
                     >
@@ -273,6 +279,7 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
+                    disabled={reading || isCameraActive}
                     className="aspect-square rounded-2xl border-2 border-dashed border-slate-200 dark:border-slate-700 hover:border-orange-400 dark:hover:border-orange-500 bg-slate-50 dark:bg-slate-800 hover:bg-orange-50/30 text-slate-500 dark:text-slate-400 hover:text-orange-600 transition-all text-[10px] font-bold gap-1 flex flex-col items-center justify-center"
                   >
                     <Upload className="w-4 h-4 text-orange-500" />
@@ -289,7 +296,7 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
               <button
                 type="button"
                 onClick={startCamera}
-                disabled={imagesPreview.length >= 10}
+                disabled={reading || imagesPreview.length >= 10}
                 className="py-2.5 px-3 rounded-2xl bg-orange-50 dark:bg-orange-950/60 border border-orange-200 dark:border-orange-900/60 text-orange-950 dark:text-orange-200 font-bold text-xs flex items-center justify-center gap-1.5 active:scale-98 transition-all disabled:opacity-50"
               >
                 <Camera className="w-4 h-4 text-orange-600 dark:text-orange-400" />
@@ -299,7 +306,7 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                disabled={imagesPreview.length >= 10}
+                disabled={reading || imagesPreview.length >= 10}
                 className="py-2.5 px-3 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs flex items-center justify-center gap-1.5 hover:bg-slate-100 dark:hover:bg-slate-700 active:scale-98 transition-all disabled:opacity-50"
               >
                 <Upload className="w-4 h-4 text-slate-500 dark:text-slate-400" />
@@ -325,18 +332,26 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
             <textarea
               rows={2}
               value={userNote}
-              onChange={(e) => setUserNote(e.target.value)}
+              onChange={(e) => {
+                reset();
+                setUserNote(e.target.value);
+              }}
               placeholder="Например: Это 200г запеченной курицы, 150г риса и овощной салат с заправкой..."
               className="w-full p-2.5 border border-slate-200 dark:border-slate-700 rounded-2xl text-xs font-medium bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:border-orange-500 focus:outline-none resize-none"
             />
           </div>
 
+          {reading && (
+            <p role="status" className="text-sm">
+              Подготовка фото…
+            </p>
+          )}
           {/* Analyze Trigger Button */}
           {imagesPreview.length > 0 && !analysisResult && (
             <button
               type="button"
               onClick={analyzeImages}
-              disabled={isLoading}
+              disabled={isLoading || reading || isCameraActive}
               className="w-full py-3 bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white font-black text-xs rounded-2xl shadow-md shadow-orange-500/20 active:scale-[0.99] transition-all flex items-center justify-center gap-2 disabled:opacity-50"
             >
               {isLoading ? (
@@ -396,7 +411,9 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
               {/* Confirm Save Button */}
               <button
                 type="button"
-                disabled={!analysisResult.title.trim() || analysisResult.calories < 1}
+                disabled={
+                  reading || isCameraActive || !analysisResult.title.trim() || analysisResult.calories < 1
+                }
                 onClick={handleConfirmSave}
                 className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-2xl shadow-md shadow-emerald-600/20 flex items-center justify-center gap-2 mt-2"
               >

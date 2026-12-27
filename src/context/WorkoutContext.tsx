@@ -1,3 +1,4 @@
+import { getUserKeyPrefix, safeLocalStorage } from '../lib/storage';
 import { apiFetch } from '../lib/supabase';
 import React, { createContext, useContext, useState, useEffect, useMemo, useCallback } from 'react';
 import { UserProfile, DailyWorkout, WorkoutPlan, WorkoutLog } from '../types';
@@ -56,49 +57,33 @@ export const WorkoutProvider: React.FC<WorkoutProviderProps> = ({
   onLogWorkout,
   onGenerateAiPlan,
   isGeneratingAi,
+  currentUserEmail,
   children,
 }) => {
   // Determine current day name from selectedDate
   const currentDayNameFromDate = useMemo(() => getDayNameFromDate(selectedDate), [selectedDate]);
   const [activeDayName, setActiveDayNameState] = useState<string>(currentDayNameFromDate);
 
-  // Exercise completion state (Single Source of Truth across Schedule Tab and Workout Modal)
-  const [completedExercises, setCompletedExercises] = useState<Record<string, boolean>>(() => {
+  // Unscoped legacy keys cannot be attributed to an account on a shared device.
+  const completionKey = getUserKeyPrefix(currentUserEmail) + 'workout_completed_ex_' + selectedDate;
+  function readChecks(key: string): Record<string, boolean> {
     try {
-      const saved = localStorage.getItem(`workout_completed_ex_${selectedDate}`);
-      return saved ? JSON.parse(saved) : {};
+      return JSON.parse(safeLocalStorage.getItem(key) || '{}') ?? {};
     } catch {
       return {};
     }
-  });
-
-  // Reload completed exercises when selectedDate changes
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem(`workout_completed_ex_${selectedDate}`);
-      setCompletedExercises(saved ? JSON.parse(saved) : {});
-    } catch {
-      setCompletedExercises({});
-    }
-  }, [selectedDate]);
-
-  // Toggle exercise checkbox with instant persistence
+  }
+  const [completedExercises, setCompletedExercises] = useState(() => readChecks(completionKey));
+  useEffect(() => setCompletedExercises(readChecks(completionKey)), [completionKey]);
   const toggleExerciseCheck = useCallback(
     (exName: string) => {
-      setCompletedExercises((prev) => {
-        const updated = {
-          ...prev,
-          [exName]: !prev[exName],
-        };
-        try {
-          localStorage.setItem(`workout_completed_ex_${selectedDate}`, JSON.stringify(updated));
-        } catch (e) {
-          console.error('Failed to save exercise state:', e);
-        }
+      setCompletedExercises((previous) => {
+        const updated = { ...previous, [exName]: !previous[exName] };
+        safeLocalStorage.setItem(completionKey, JSON.stringify(updated));
         return updated;
       });
     },
-    [selectedDate],
+    [completionKey],
   );
 
   // Sync activeDayName whenever selectedDate changes externally

@@ -432,9 +432,8 @@ export function getDailyTargetForDate(
 
   // Offsets for [Sun, Mon, Tue, Wed, Thu, Fri, Sat] summing to 0
   const dayOffsets = [-50, -100, -50, +30, -70, +60, +180];
-  const offset = dayOffsets[dayOfWeek] || 0;
-
-  const dayTargetCalories = Math.max(1200, baseTargetCalories + offset);
+  const dayTargetCalories = Math.max(1200, baseTargetCalories + (dayOffsets[dayOfWeek] || 0));
+  const offset = dayTargetCalories - baseTargetCalories;
   const extraCarbs = Math.round(offset / 4);
 
   const dayMacros = {

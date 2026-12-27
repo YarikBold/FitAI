@@ -2,6 +2,9 @@ import { useEffect, useRef } from 'react';
 
 interface WebApp {
   initData?: string;
+  colorScheme?: 'dark' | 'light';
+  onEvent?(name: string, handler: () => void): void;
+  offEvent?(name: string, handler: () => void): void;
   ready(): void;
   expand(): void;
   isVersionAtLeast(version: string): boolean;
@@ -51,12 +54,19 @@ export function useTelegram() {
   useEffect(() => {
     const script = document.getElementById('telegram-sdk');
     if (!script) return;
+    const events = {
+      themeChanged: () => window.dispatchEvent(new Event('fitai-theme')),
+      activated: () => window.dispatchEvent(new Event('fitai-activated')),
+      deactivated: () => window.dispatchEvent(new Event('fitai-deactivated')),
+    };
     function connect() {
       const sdk = window.Telegram?.WebApp;
       if (!sdk || app) return;
       app = sdk;
       document.documentElement.dataset.telegram = 'true';
       if (sdk.isVersionAtLeast('6.1')) sdk.BackButton.onClick(back);
+      for (const [name, handler] of Object.entries(events)) sdk.onEvent?.(name, handler);
+      events.themeChanged();
       syncBackButton();
       sdk.ready();
       sdk.expand();
@@ -66,6 +76,7 @@ export function useTelegram() {
     return () => {
       script.removeEventListener('load', connect);
       if (app?.isVersionAtLeast('6.1')) app.BackButton.offClick(back);
+      for (const [name, handler] of Object.entries(events)) app?.offEvent?.(name, handler);
       app = undefined;
       delete document.documentElement.dataset.telegram;
     };

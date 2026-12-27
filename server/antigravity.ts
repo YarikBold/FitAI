@@ -45,17 +45,27 @@ export const antigravity = Router();
 antigravity.post('/preview', async (req, res) => {
   const { id } = res.locals;
   if (req.body?.id !== id) return res.status(403).json({ error: 'Войдите заново.' });
+  let owner: string | undefined;
+  try {
+    const mapping = z
+      .record(z.string(), z.string().regex(/^[\w-]{1,160}$/))
+      .parse(JSON.parse(process.env.ANTIGRAVITY_USERS || '{}'));
+    if (Object.hasOwn(mapping, id)) owner = mapping[id];
+  } catch {
+    return res.status(503).json({ error: 'Проверьте настройку привязок профилей.' });
+  }
   if (req.body.logs !== undefined) {
     try {
-      return res.json(convertLogs(req.body.logs));
+      return res.json(convertLogs(req.body.logs, owner));
     } catch {
-      return res.status(400).json({ error: 'Нужен массив /api/logs одного профиля Antigravity.me.' });
+      return res
+        .status(400)
+        .json({ error: 'Проверьте формат JSON и принадлежность тренировок выбранному профилю.' });
     }
   }
   try {
-    const owner = JSON.parse(process.env.ANTIGRAVITY_USERS || '{}')[id];
     const base = process.env.ANTIGRAVITY_URL;
-    if (!base || typeof owner !== 'string' || !/^[\w-]{1,160}$/.test(owner)) {
+    if (!base || !owner) {
       return res.status(503).json({
         error: 'Связь с сервером не настроена. Загрузите JSON или привяжите ID профиля в настройках сервера.',
       });

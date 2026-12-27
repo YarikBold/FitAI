@@ -324,20 +324,6 @@ export function useFastingTimer(
       sendTelegramBotMessage(
         `⏳ <b>Интервальное голодание запущено!</b>\n\n🎯 План: <b>${targetPlan}</b> (${hours} ч)\n🕒 Окно питания откроется в: <b>${new Date(endIso).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}</b>\n\nПей больше чистой воды и держи фокус! 💪`,
       );
-
-      // Update activeFasting in localStorage (Source of Truth #1)
-      try {
-        localStorage.setItem(
-          'activeFasting',
-          JSON.stringify({
-            end_time: endIso,
-            start_time: nowIso,
-            target_hours: hours,
-            status: 'active',
-            user_id: activeEmail,
-          }),
-        );
-      } catch (e) {}
     },
     [activeEmail, currentPlan, fastingLogs],
   );
@@ -370,11 +356,6 @@ export function useFastingTimer(
     setActiveFast(null);
     saveFastingLogs(updatedLogs, activeEmail);
     sendNotification('fasting_open');
-    try {
-      localStorage.removeItem('activeFasting');
-    } catch (e) {}
-
-    // Direct Supabase update
   }, [activeFast, activeEmail, fastingHours, fastingLogs]);
 
   // Delete a fasting log

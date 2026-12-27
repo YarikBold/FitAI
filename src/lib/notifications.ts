@@ -1,6 +1,6 @@
 // Push Notification Management and Local Scheduler Service
 import { NotificationCategory, getRandomTemplate, NotificationTemplate } from './notificationTemplates';
-import { initSupabase } from './supabase';
+import { getLocalDateString, safeLocalStorage } from './storage';
 import { sendTelegramBotMessage } from './telegram';
 
 export interface NotificationPayloadOptions {
@@ -78,96 +78,12 @@ export async function requestNotificationPermission(): Promise<NotificationPermi
     // Also register service worker
     registerServiceWorker();
 
-    const permission = await Notification.requestPermission();
-    if (permission === 'granted') {
-      // Setup push subscription if available
-      subscribeToWebPush().catch(() => {});
-    }
-    return permission;
+    // Browser permission is for local alerts only. Never enroll this device in Web Push here.
+    return await Notification.requestPermission();
   } catch (error) {
     console.error('Error requesting notification permission:', error);
     return 'denied';
   }
-}
-
-/**
- * Subscribe client to Web Push (VAPID) and save subscription locally & in Supabase
- */
-export async function subscribeToWebPush(userEmail?: string): Promise<PushSubscription | null> {
-  if (typeof window === 'undefined' || !('serviceWorker' in navigator) || !('PushManager' in window)) {
-    return null;
-  }
-
-  try {
-    const registration = await navigator.serviceWorker.ready;
-    let subscription = await registration.pushManager.getSubscription();
-
-    if (!subscription) {
-      // In full production, you would provide applicationServerKey (VAPID public key)
-      // If none provided, local Service Worker notifications still work seamlessly
-      try {
-        const vapidPublicKey = (import.meta as any).env?.VITE_VAPID_PUBLIC_KEY;
-        if (vapidPublicKey) {
-          subscription = await registration.pushManager.subscribe({
-            userVisibleOnly: true,
-            applicationServerKey: urlBase64ToUint8Array(vapidPublicKey),
-          });
-        }
-      } catch (subErr) {
-        console.warn('Push subscription without VAPID key deferred:', subErr);
-      }
-    }
-
-    if (subscription) {
-      // Save subscription in localStorage
-      localStorage.setItem('pwa_push_subscription', JSON.stringify(subscription));
-
-      // Save to Supabase if connected
-      const supabase = initSupabase();
-      if (supabase) {
-        try {
-          const {
-            data: { user },
-          } = await supabase.auth.getUser();
-          const userId = user?.id;
-          const subJson = subscription.toJSON();
-          const p256dh = subJson.keys?.p256dh || '';
-          const auth = subJson.keys?.auth || '';
-
-          if (userId && subscription.endpoint) {
-            const { error } = await supabase
-              .from('user_push_subscriptions')
-              .upsert(
-                { user_id: userId, endpoint: subscription.endpoint, p256dh, auth },
-                { onConflict: 'endpoint' },
-              );
-            if (error) throw error;
-          }
-        } catch (dbErr) {
-          console.warn('Push subscription DB upsert error:', dbErr);
-        }
-      }
-    }
-
-    return subscription;
-  } catch (err) {
-    console.warn('Could not complete push subscription:', err);
-    return null;
-  }
-}
-
-/**
- * Helper to convert VAPID base64 key
- */
-function urlBase64ToUint8Array(base64String: string): Uint8Array {
-  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
-  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
-  const rawData = window.atob(base64);
-  const outputArray = new Uint8Array(rawData.length);
-  for (let i = 0; i < rawData.length; ++i) {
-    outputArray[i] = rawData.charCodeAt(i);
-  }
-  return outputArray;
 }
 
 /**
@@ -189,19 +105,10 @@ export async function sendNotification(
   const tag = optionsOverride?.tag || template.tag || 'fitness-pwa';
   const url = optionsOverride?.url || template.url || '/';
 
-  // 1. ALWAYS dispatch to Telegram bot immediately (unless skipped)
-  if (!optionsOverride?.skipTelegram) {
-    try {
-      const tgMsg = `${title}\n\n${body}`;
-      sendTelegramBotMessage(tgMsg).catch((err) => console.warn('TG dispatch error:', err));
-    } catch (tgErr) {
-      console.warn('TG dispatch caught:', tgErr);
-    }
-  }
-
-  // 2. Local PWA Web Notification
-  if (!isNotificationSupported()) return false;
-  if (Notification.permission !== 'granted') return false;
+  const telegram = optionsOverride?.skipTelegram
+    ? Promise.resolve(false)
+    : sendTelegramBotMessage(title + '\n\n' + body);
+  if (!isNotificationSupported() || Notification.permission !== 'granted') return telegram;
 
   const notificationOptions: NotificationOptions & Record<string, any> = {
     body,
@@ -223,7 +130,7 @@ export async function sendNotification(
   // 1. Try displaying via Service Worker registration (works when backgrounded / minimized)
   try {
     if ('serviceWorker' in navigator) {
-      const registration = await navigator.serviceWorker.ready;
+      const registration = await navigator.serviceWorker.getRegistration();
       if (registration && registration.showNotification) {
         await registration.showNotification(title, notificationOptions);
         return true;
@@ -242,111 +149,36 @@ export async function sendNotification(
     };
     return true;
   } catch (winErr) {
-    console.warn('Window Notification failed:', winErr);
-    return false;
+    return telegram;
   }
 }
 
-// -------------------------------------------------------------
-// Anti-Spam & Smart Condition Triggers
-// -------------------------------------------------------------
-
-/**
- * Check if food reminder should be sent at 14:00 or 19:00
- * Anti-spam rule: If user already logged food today before this hour, DO NOT spam.
- */
-export function checkAndTriggerFoodReminder(todayMealsCount: number, currentHour: number): boolean {
-  if (todayMealsCount > 0) {
-    return false; // Already logged food today!
+// Only count a delivery if a channel accepted it. Prevent concurrent sends in this tab.
+const sending = new Set<string>();
+async function oncePerSlot(prefix: string, category: NotificationCategory, slot = '') {
+  const key = prefix + 'notif_sent_' + category + '_' + getLocalDateString() + slot;
+  if (sending.has(key) || safeLocalStorage.getItem(key)) return false;
+  sending.add(key);
+  try {
+    const sent = await sendNotification(category);
+    if (sent) safeLocalStorage.setItem(key, '1');
+    return sent;
+  } finally {
+    sending.delete(key);
   }
-
-  const todayStr = new Date().toISOString().split('T')[0];
-  const slotKey = `notif_sent_food_${todayStr}_${currentHour >= 18 ? 'evening' : 'afternoon'}`;
-
-  if (localStorage.getItem(slotKey)) {
-    return false; // Already sent for this time slot
-  }
-
-  const sent = sendNotification('food');
-  if (sent) {
-    localStorage.setItem(slotKey, 'true');
-    return true;
-  }
-  return false;
 }
-
-/**
- * Check if water reminder should be sent at 14:00 or 19:00
- * Anti-spam rule: If user drank water recently (e.g. >= 500ml today or last intake < 3 hours ago), DO NOT spam.
- */
-export function checkAndTriggerWaterReminder(todayWaterMl: number, currentHour: number): boolean {
-  // If user already drank at least 750ml by 14:00, or 1500ml by 19:00, no need to alert
-  const threshold = currentHour >= 18 ? 1500 : 750;
-  if (todayWaterMl >= threshold) {
-    return false;
-  }
-
-  const todayStr = new Date().toISOString().split('T')[0];
-  const slotKey = `notif_sent_water_${todayStr}_${currentHour >= 18 ? 'evening' : 'afternoon'}`;
-
-  if (localStorage.getItem(slotKey)) {
-    return false;
-  }
-
-  const sent = sendNotification('water');
-  if (sent) {
-    localStorage.setItem(slotKey, 'true');
-    return true;
-  }
-  return false;
+export function checkAndTriggerFoodReminder(prefix: string, todayMealsCount: number, currentHour: number) {
+  return todayMealsCount === 0 && oncePerSlot(prefix, 'food', currentHour >= 18 ? '_evening' : '_afternoon');
 }
-
-/**
- * Check if steps reminder should be sent at 21:00
- * Anti-spam rule: If steps are already entered/synced (> 0), don't spam.
- */
-export function checkAndTriggerStepsReminder(todaySteps: number): boolean {
-  if (todaySteps > 0) {
-    return false; // Steps already recorded today
-  }
-
-  const todayStr = new Date().toISOString().split('T')[0];
-  const slotKey = `notif_sent_steps_${todayStr}`;
-
-  if (localStorage.getItem(slotKey)) {
-    return false;
-  }
-
-  const sent = sendNotification('steps');
-  if (sent) {
-    localStorage.setItem(slotKey, 'true');
-    return true;
-  }
-  return false;
+export function checkAndTriggerWaterReminder(prefix: string, todayWaterMl: number, currentHour: number) {
+  return (
+    todayWaterMl < (currentHour >= 18 ? 1500 : 750) &&
+    oncePerSlot(prefix, 'water', currentHour >= 18 ? '_evening' : '_afternoon')
+  );
 }
-
-/**
- * Check if 2-day inactivity reminder should be sent
- */
-export function checkAndTriggerReactivation(lastActiveTimestampMs: number): boolean {
-  const twoDaysMs = 48 * 60 * 60 * 1000;
-  const now = Date.now();
-
-  if (now - lastActiveTimestampMs < twoDaysMs) {
-    return false; // Active recently
-  }
-
-  const todayStr = new Date().toISOString().split('T')[0];
-  const slotKey = `notif_sent_reactivation_${todayStr}`;
-
-  if (localStorage.getItem(slotKey)) {
-    return false;
-  }
-
-  const sent = sendNotification('reactivation');
-  if (sent) {
-    localStorage.setItem(slotKey, 'true');
-    return true;
-  }
-  return false;
+export function checkAndTriggerStepsReminder(prefix: string, todaySteps: number) {
+  return todaySteps === 0 && oncePerSlot(prefix, 'steps');
+}
+export function checkAndTriggerReactivation(prefix: string, lastActiveTimestampMs: number) {
+  return Date.now() - lastActiveTimestampMs >= 48 * 3600 * 1000 && oncePerSlot(prefix, 'reactivation');
 }

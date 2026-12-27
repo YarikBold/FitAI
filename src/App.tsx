@@ -72,6 +72,7 @@ import {
   pushLocalDataToCloud,
 } from './lib/storage';
 
+import { disableTelegram } from './lib/telegram';
 import { initSupabase } from './lib/supabase';
 
 export default function App() {
@@ -94,6 +95,8 @@ export default function App() {
         setAccount(null);
         return;
       }
+      // Do not keep one diary mounted while a different session is verified.
+      setAccount((previous) => (previous?.id === session.user.id ? previous : undefined));
       setTimeout(async () => {
         if (current !== generation) return;
         try {
@@ -101,7 +104,7 @@ export default function App() {
             data: { user },
           } = await sb.auth.getUser(session.access_token);
           if (current !== generation) return;
-          if (!user?.email || !user.email_confirmed_at) {
+          if (!user?.email || !user.email_confirmed_at || user.id !== session.user.id) {
             clearActiveUserEmail();
             setAccount(null);
             return;
@@ -112,9 +115,13 @@ export default function App() {
           const name = user.user_metadata?.display_name;
           if (typeof name === 'string' && name.trim())
             safeSessionStorage.setItem('fitai_display_' + user.id, name.trim().slice(0, 80));
+          setDemo(false);
           setAccount({ id: user.id, email });
         } catch {
-          if (current === generation) setAccount(null);
+          if (current === generation) {
+            clearActiveUserEmail();
+            setAccount(null);
+          }
         }
       }, 0);
     });
@@ -123,6 +130,32 @@ export default function App() {
       subscription.unsubscribe();
     };
   }, []);
+  useEffect(() => {
+    const sb = initSupabase();
+    if (!sb || !account) return;
+    let active = true;
+    async function resume() {
+      if (!navigator.onLine || !sb || !account) return;
+      try {
+        const { data, error } = await sb.auth.getUser();
+        if (!active) return;
+        if (error && (!error.status || error.status >= 500)) return;
+        if (error || data.user?.id !== account.id || !data.user?.email_confirmed_at) {
+          clearActiveUserEmail();
+          setAccount(null);
+          return;
+        }
+        window.dispatchEvent(new Event('fitai-verified'));
+      } catch {
+        // A transport failure is not proof of logout. Keep local edits pending.
+      }
+    }
+    window.addEventListener('fitai-activated', resume);
+    return () => {
+      active = false;
+      window.removeEventListener('fitai-activated', resume);
+    };
+  }, [account]);
   if (account === undefined) return <div role="status">Проверяем вход…</div>;
   if (!account && demo)
     return <Diary currentUserEmail="demo" currentUserId="demo" endDemo={() => setDemo(false)} />;
@@ -138,6 +171,7 @@ function Diary({
   currentUserId: string;
   endDemo?: () => void;
 }) {
+  useEffect(() => disableTelegram, []);
   const [selectedDate, setSelectedDate] = useState<string>(getTodayString());
 
   // Active Main Navigation Tab ('diary' | 'schedule')
@@ -231,14 +265,17 @@ function Diary({
   ].find((close): close is () => void => typeof close === 'function');
   useTelegramBack(!!closeOverlay, () => closeOverlay?.());
 
-  // Sync dark theme mode
+  // The explicit profile preference takes precedence over the host theme.
   useEffect(() => {
-    if (profile?.is_dark_mode) {
-      document.documentElement.classList.add('dark');
-    } else {
-      document.documentElement.classList.remove('dark');
+    if (isProfileModalOpen) return;
+    function applyTheme() {
+      const dark = profile.is_dark_mode ?? window.Telegram?.WebApp?.colorScheme === 'dark';
+      document.documentElement.classList.toggle('dark', dark);
     }
-  }, [profile?.is_dark_mode]);
+    applyTheme();
+    window.addEventListener('fitai-theme', applyTheme);
+    return () => window.removeEventListener('fitai-theme', applyTheme);
+  }, [profile.is_dark_mode, isProfileModalOpen]);
 
   // Sync with cloud database on load, tab focus, mobile visibility change & periodic background sync
   const isProfileModalOpenRef = useRef(isProfileModalOpen);
@@ -267,6 +304,7 @@ function Diary({
       }
     };
 
+    window.addEventListener('fitai-verified', handleSyncTrigger);
     window.addEventListener('online', handleSyncTrigger);
     window.addEventListener('focus', handleSyncTrigger);
     window.addEventListener('pageshow', handleSyncTrigger);
@@ -281,6 +319,7 @@ function Diary({
 
     return () => {
       isMounted = false;
+      window.removeEventListener('fitai-verified', handleSyncTrigger);
       window.removeEventListener('online', handleSyncTrigger);
       window.removeEventListener('focus', handleSyncTrigger);
       window.removeEventListener('pageshow', handleSyncTrigger);
@@ -1080,7 +1119,7 @@ function Diary({
 
           {/* All Interactive Modals */}
           <FoodScannerModal
-            key={String(foodScannerModal.isOpen)}
+            key={'scanner-' + String(foodScannerModal.isOpen)}
             isOpen={foodScannerModal.isOpen}
             initialMode={foodScannerModal.mode}
             onClose={() => setFoodScannerModal({ isOpen: false, mode: 'camera' })}
@@ -1099,6 +1138,7 @@ function Diary({
           />
 
           <VoiceTextModal
+            key={String(isVoiceTextOpen)}
             isOpen={isVoiceTextOpen}
             onClose={() => setIsVoiceTextOpen(false)}
             onSaveMeal={handleSaveMeal}

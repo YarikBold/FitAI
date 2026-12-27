@@ -75,7 +75,7 @@ export const NotificationBanner: React.FC<NotificationBannerProps> = ({ onPermis
     }
   };
 
-  if (isDismissed || permission !== 'default') {
+  if (isDismissed || (permission !== 'default' && !isGrantedFeedback)) {
     return null;
   }
 
@@ -100,7 +100,7 @@ export const NotificationBanner: React.FC<NotificationBannerProps> = ({ onPermis
           <div className="min-w-0 flex-1">
             {isGrantedFeedback ? (
               <p className="text-xs sm:text-sm font-black leading-tight">
-                Уведомления включены! 🎉 Вы не пропустите таймеры и важные события.
+                Локальные уведомления включены. Оставьте приложение открытым.
               </p>
             ) : isIosSafariNonPwa ? (
               <div className="space-y-0.5">
@@ -109,7 +109,7 @@ export const NotificationBanner: React.FC<NotificationBannerProps> = ({ onPermis
                   <Sparkles className="w-3.5 h-3.5 text-amber-300 fill-amber-300/30 shrink-0" />
                 </p>
                 <p className="text-[11px] sm:text-xs text-emerald-50 leading-snug">
-                  Чтобы получать пуши таймера и фастинга на iOS, нажмите{' '}
+                  Для уведомлений в открытом приложении нажмите{' '}
                   <span className="font-extrabold underline inline-flex items-center gap-0.5 bg-white/15 px-1 rounded">
                     «Поделиться» <Share className="w-3 h-3 inline" />
                   </span>{' '}
@@ -123,7 +123,7 @@ export const NotificationBanner: React.FC<NotificationBannerProps> = ({ onPermis
               <div className="space-y-0.5">
                 <p className="text-xs sm:text-sm font-black leading-tight">Включите уведомления трекера</p>
                 <p className="text-[11px] sm:text-xs text-emerald-50 leading-snug">
-                  Чтобы не пропустить завершение таймера отдыха, конец голодания и напоминания о воде.
+                  Пока приложение открыто, оно напомнит о воде, таймере отдыха и завершении голодания.
                 </p>
               </div>
             )}
