@@ -1,7 +1,8 @@
-import { apiFetch } from '../lib/supabase';
+import { preparePhoto } from '../lib/photo';
+import { useRecognition } from '../hooks/useRecognition';
 import React, { useState } from 'react';
 import { Star, Plus, X, Check, Utensils, Trash2, Camera, Sparkles, RefreshCw } from 'lucide-react';
-import { FavoriteMeal, MealLog } from '../types';
+import { FavoriteMeal, GeminiFoodAnalysis } from '../types';
 
 interface FavoritesModalProps {
   isOpen: boolean;
@@ -62,59 +63,58 @@ export const FavoritesModal: React.FC<FavoritesModalProps> = ({
   const [carbs, setCarbs] = useState('');
   const [mealType, setMealType] = useState<'breakfast' | 'lunch' | 'dinner' | 'snack'>('snack');
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
-  const [isAnalyzingPhoto, setIsAnalyzingPhoto] = useState(false);
-
+  const [reading, setReading] = useState(false);
+  const {
+    result,
+    busy: isAnalyzingPhoto,
+    error,
+    setError,
+    recognize,
+    reset,
+  } = useRecognition<GeminiFoodAnalysis>('analyze-food');
+  React.useEffect(() => {
+    if (!result) return;
+    setTitle(result.title);
+    setCalories(String(Math.round(result.calories)));
+    setProteins(String(Math.round(result.macros.proteins_g)));
+    setFats(String(Math.round(result.macros.fats_g)));
+    setCarbs(String(Math.round(result.macros.carbs_g)));
+    setMealType(result.meal_type);
+    setSelectedIcon({ breakfast: '🥣', lunch: '🍗', dinner: '🥗', snack: '🥪' }[result.meal_type]);
+  }, [result]);
   if (!isOpen) return null;
 
-  const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
-
-    const reader = new FileReader();
-    reader.onload = async () => {
-      const base64 = reader.result as string;
-      setPhotoPreview(base64);
-      setIsAnalyzingPhoto(true);
-
-      try {
-        const res = await apiFetch('/api/gemini/analyze-food', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            imageBase64: base64,
-            mimeType: file.type || 'image/jpeg',
-          }),
-        });
-
-        if (res.ok) {
-          const data = await res.json();
-          if (data.title) setTitle(data.title);
-          if (data.calories) setCalories(String(Math.round(data.calories)));
-          if (data.macros) {
-            if (data.macros.proteins_g) setProteins(String(Math.round(data.macros.proteins_g)));
-            if (data.macros.fats_g) setFats(String(Math.round(data.macros.fats_g)));
-            if (data.macros.carbs_g) setCarbs(String(Math.round(data.macros.carbs_g)));
-          }
-          if (data.meal_type) {
-            setMealType(data.meal_type);
-            if (data.meal_type === 'breakfast') setSelectedIcon('🥣');
-            else if (data.meal_type === 'lunch') setSelectedIcon('🍗');
-            else if (data.meal_type === 'dinner') setSelectedIcon('🥗');
-            else setSelectedIcon('🥪');
-          }
-        }
-      } catch (err) {
-        console.error('Failed to analyze photo for favorite template:', err);
-      } finally {
-        setIsAnalyzingPhoto(false);
-      }
-    };
-    reader.readAsDataURL(file);
+    reset();
+    setPhotoPreview(null);
+    setReading(true);
+    try {
+      setPhotoPreview(await preparePhoto(file));
+    } catch {
+      setError('Не удалось прочитать снимок. Попробуйте JPEG или PNG.');
+    } finally {
+      setReading(false);
+    }
+  };
+  const cancelDraft = () => {
+    reset();
+    setPhotoPreview(null);
+    setTitle('');
+    setCalories('');
+    setProteins('');
+    setFats('');
+    setCarbs('');
+    setMealType('snack');
+    setSelectedIcon('🥗');
+    setIsAddingNew(false);
   };
 
   const handleCreateFavorite = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim() || !calories) return;
+    if (reading || isAnalyzingPhoto || !title.trim() || Number(calories) < 1) return;
 
     onSaveNewFavorite({
       title: title.trim(),
@@ -127,13 +127,7 @@ export const FavoritesModal: React.FC<FavoritesModalProps> = ({
       icon: selectedIcon,
     });
 
-    setTitle('');
-    setCalories('');
-    setProteins('');
-    setFats('');
-    setCarbs('');
-    setSelectedIcon('🥗');
-    setIsAddingNew(false);
+    cancelDraft();
   };
 
   return (
@@ -165,7 +159,7 @@ export const FavoritesModal: React.FC<FavoritesModalProps> = ({
               className="w-full py-2.5 bg-amber-50 border border-amber-200 text-amber-800 font-bold text-xs rounded-2xl flex items-center justify-center gap-1.5 hover:bg-amber-100 transition-colors"
             >
               <Plus className="w-4 h-4" />
-              <span>Создать новое шаблоное блюдо</span>
+              <span>Создать новое шаблонное блюдо</span>
             </button>
 
             <div className="space-y-2">
@@ -229,7 +223,7 @@ export const FavoritesModal: React.FC<FavoritesModalProps> = ({
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-1.5 text-xs font-bold text-orange-950">
                   <Sparkles className="w-4 h-4 text-orange-500" />
-                  <span>Автозаполнение по фото (ИИ)</span>
+                  <span>Фото для автозаполнения</span>
                 </div>
                 {isAnalyzingPhoto && (
                   <span className="text-[10px] text-orange-600 font-bold flex items-center gap-1">
@@ -245,7 +239,7 @@ export const FavoritesModal: React.FC<FavoritesModalProps> = ({
                 <input
                   type="file"
                   accept="image/*"
-                  capture="environment"
+                  disabled={reading || isAnalyzingPhoto}
                   className="hidden"
                   onChange={handlePhotoUpload}
                 />
@@ -254,118 +248,138 @@ export const FavoritesModal: React.FC<FavoritesModalProps> = ({
               {photoPreview && (
                 <div className="relative mt-2 rounded-xl overflow-hidden border border-orange-200">
                   <img src={photoPreview} alt="Превью блюда" className="w-full h-28 object-cover" />
-                  <span className="absolute bottom-1 right-1 bg-black/60 text-white text-[9px] px-2 py-0.5 rounded-full font-medium">
-                    ИИ заполнил параметры
-                  </span>
+                  {result ? (
+                    <p className="p-2 text-xs">
+                      Оценка приблизительная. Проверьте значения перед сохранением.
+                    </p>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={isAnalyzingPhoto}
+                      onClick={() => recognize({ imagesBase64: [photoPreview] })}
+                      className="w-full p-2 text-xs font-bold text-orange-800 bg-white"
+                    >
+                      Отправить фото в Gemini и заполнить поля
+                    </button>
+                  )}
                 </div>
+              )}
+              {error && (
+                <p role="alert" className="text-sm text-red-700">
+                  {error}
+                </p>
               )}
             </div>
 
-            <div>
-              <label className="text-xs font-bold text-slate-700">Название блюда</label>
-              <input
-                type="text"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder="Например: Творожная запеканка"
-                className="w-full p-2.5 border border-slate-200 rounded-xl text-xs font-semibold mt-1 focus:border-amber-500 focus:outline-none"
-                required
-              />
-            </div>
-
-            {/* Emoji Selection Grid */}
-            <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="text-xs font-bold text-slate-700">Иконка блюда (смайлик)</label>
-                <span className="text-xl bg-amber-50 p-1 rounded-lg border border-amber-200">
-                  {selectedIcon}
-                </span>
-              </div>
-              <div className="grid grid-cols-6 gap-1.5 max-h-32 overflow-y-auto p-2 bg-slate-50 border border-slate-200 rounded-2xl">
-                {FOOD_EMOJIS.map((emoji) => (
-                  <button
-                    key={emoji}
-                    type="button"
-                    onClick={() => setSelectedIcon(emoji)}
-                    className={`h-9 text-lg rounded-xl flex items-center justify-center transition-all ${
-                      selectedIcon === emoji
-                        ? 'bg-amber-400 border-2 border-amber-600 scale-105 shadow-sm'
-                        : 'bg-white border border-slate-200 hover:bg-amber-50'
-                    }`}
-                  >
-                    {emoji}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2">
+            <fieldset disabled={isAnalyzingPhoto || reading} className="space-y-3">
               <div>
-                <label className="text-xs font-bold text-slate-700">Калории (ккал)</label>
+                <label className="text-xs font-bold text-slate-700">Название блюда</label>
                 <input
-                  type="number"
-                  value={calories}
-                  onChange={(e) => setCalories(e.target.value)}
-                  className="w-full p-2 border border-slate-200 rounded-xl text-xs font-semibold mt-1 focus:border-amber-500 focus:outline-none"
+                  type="text"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder="Например: Творожная запеканка"
+                  className="w-full p-2.5 border border-slate-200 rounded-xl text-xs font-semibold mt-1 focus:border-amber-500 focus:outline-none"
                   required
                 />
               </div>
 
+              {/* Emoji Selection Grid */}
               <div>
-                <label className="text-xs font-bold text-slate-700">Тип приема</label>
-                <select
-                  value={mealType}
-                  onChange={(e) => setMealType(e.target.value as any)}
-                  className="w-full p-2 border border-slate-200 rounded-xl text-xs font-semibold mt-1 focus:border-amber-500 focus:outline-none bg-white"
-                >
-                  <option value="breakfast">Завтрак</option>
-                  <option value="lunch">Обед</option>
-                  <option value="dinner">Ужин</option>
-                  <option value="snack">Перекус</option>
-                </select>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-xs font-bold text-slate-700">Иконка блюда (смайлик)</label>
+                  <span className="text-xl bg-amber-50 p-1 rounded-lg border border-amber-200">
+                    {selectedIcon}
+                  </span>
+                </div>
+                <div className="grid grid-cols-6 gap-1.5 max-h-32 overflow-y-auto p-2 bg-slate-50 border border-slate-200 rounded-2xl">
+                  {FOOD_EMOJIS.map((emoji) => (
+                    <button
+                      key={emoji}
+                      type="button"
+                      onClick={() => setSelectedIcon(emoji)}
+                      className={`h-9 text-lg rounded-xl flex items-center justify-center transition-all ${
+                        selectedIcon === emoji
+                          ? 'bg-amber-400 border-2 border-amber-600 scale-105 shadow-sm'
+                          : 'bg-white border border-slate-200 hover:bg-amber-50'
+                      }`}
+                    >
+                      {emoji}
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
 
-            <div className="grid grid-cols-3 gap-2">
-              <div>
-                <label className="text-[10px] font-bold text-slate-500">Белки (г)</label>
-                <input
-                  type="number"
-                  value={proteins}
-                  onChange={(e) => setProteins(e.target.value)}
-                  className="w-full p-2 border border-slate-200 rounded-xl text-xs font-semibold mt-0.5"
-                />
-              </div>
-              <div>
-                <label className="text-[10px] font-bold text-slate-500">Жиры (г)</label>
-                <input
-                  type="number"
-                  value={fats}
-                  onChange={(e) => setFats(e.target.value)}
-                  className="w-full p-2 border border-slate-200 rounded-xl text-xs font-semibold mt-0.5"
-                />
-              </div>
-              <div>
-                <label className="text-[10px] font-bold text-slate-500">Углеводы (г)</label>
-                <input
-                  type="number"
-                  value={carbs}
-                  onChange={(e) => setCarbs(e.target.value)}
-                  className="w-full p-2 border border-slate-200 rounded-xl text-xs font-semibold mt-0.5"
-                />
-              </div>
-            </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="text-xs font-bold text-slate-700">Калории (ккал)</label>
+                  <input
+                    type="number"
+                    min="1"
+                    value={calories}
+                    onChange={(e) => setCalories(e.target.value)}
+                    className="w-full p-2 border border-slate-200 rounded-xl text-xs font-semibold mt-1 focus:border-amber-500 focus:outline-none"
+                    required
+                  />
+                </div>
 
+                <div>
+                  <label className="text-xs font-bold text-slate-700">Тип приема</label>
+                  <select
+                    value={mealType}
+                    onChange={(e) => setMealType(e.target.value as any)}
+                    className="w-full p-2 border border-slate-200 rounded-xl text-xs font-semibold mt-1 focus:border-amber-500 focus:outline-none bg-white"
+                  >
+                    <option value="breakfast">Завтрак</option>
+                    <option value="lunch">Обед</option>
+                    <option value="dinner">Ужин</option>
+                    <option value="snack">Перекус</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2">
+                <div>
+                  <label className="text-[10px] font-bold text-slate-500">Белки (г)</label>
+                  <input
+                    type="number"
+                    value={proteins}
+                    onChange={(e) => setProteins(e.target.value)}
+                    className="w-full p-2 border border-slate-200 rounded-xl text-xs font-semibold mt-0.5"
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] font-bold text-slate-500">Жиры (г)</label>
+                  <input
+                    type="number"
+                    value={fats}
+                    onChange={(e) => setFats(e.target.value)}
+                    className="w-full p-2 border border-slate-200 rounded-xl text-xs font-semibold mt-0.5"
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] font-bold text-slate-500">Углеводы (г)</label>
+                  <input
+                    type="number"
+                    value={carbs}
+                    onChange={(e) => setCarbs(e.target.value)}
+                    className="w-full p-2 border border-slate-200 rounded-xl text-xs font-semibold mt-0.5"
+                  />
+                </div>
+              </div>
+            </fieldset>
             <div className="flex gap-2 pt-2">
               <button
                 type="button"
-                onClick={() => setIsAddingNew(false)}
+                onClick={cancelDraft}
+                disabled={reading}
                 className="flex-1 py-2.5 bg-slate-100 text-slate-600 font-bold text-xs rounded-xl"
               >
                 Отмена
               </button>
               <button
                 type="submit"
+                disabled={isAnalyzingPhoto || reading}
                 className="flex-1 py-2.5 bg-amber-500 text-white font-bold text-xs rounded-xl shadow-md shadow-amber-500/20"
               >
                 Сохранить шаблон

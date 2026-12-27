@@ -430,170 +430,57 @@ export const WorkoutScheduleTab: React.FC<WorkoutScheduleTabProps> = ({
     onSaveProfile(updatedProfile);
   };
 
-  // Local venue change fallback
-  const handleSelectVenueLocal = (venue: 'home' | 'outdoor' | 'gym') => {
-    const adapted = adaptWorkoutForVenue(activeWorkout, venue);
-    const existingSchedule = [...workoutPlan.schedule];
-    const dayIndex = existingSchedule.findIndex((w) => w.day.toLowerCase() === activeDayName.toLowerCase());
-
-    if (dayIndex >= 0) {
-      existingSchedule[dayIndex] = {
-        ...existingSchedule[dayIndex],
-        ...adapted,
-        venue,
-      };
-    } else {
-      existingSchedule.push({
-        day: activeDayName,
-        workout_name: adapted.workout_name || 'Тренировка',
-        type: adapted.type || 'strength',
-        estimated_calories_burn: adapted.estimated_calories_burn || 200,
-        exercises: adapted.exercises || [],
-        venue,
-      });
-    }
-
-    const updatedPlan: WorkoutPlan = {
-      ...workoutPlan,
-      schedule: existingSchedule,
-    };
-
-    const updatedProfile: UserProfile = {
-      ...profile,
-      workout_venue: venue,
-      workout_plan: updatedPlan,
-    };
-
-    onSaveProfile(updatedProfile);
-  };
-
-  // Targeted AI Venue Adaptation for Active Day with Caching (Stage 1)
-  const handleAiAdaptVenue = async (targetVenue: 'home' | 'outdoor' | 'gym') => {
+  // The target day can change while the provider is responding. Only apply a
+  // result to the original day and never overwrite a plan edited meanwhile.
+  const currentPlan = useRef(workoutPlan);
+  currentPlan.current = workoutPlan;
+  const adaptation = useRef<AbortController | null>(null);
+  useEffect(() => () => adaptation.current?.abort(), []);
+  const handleAiAdaptVenue = async (targetVenue: 'home' | 'outdoor' | 'gym', refresh = false) => {
     const dayKey = activeDayName.toLowerCase();
-    const venueLabel = targetVenue === 'home' ? 'Дома' : targetVenue === 'outdoor' ? 'На улице' : 'В зале';
-
-    // 1. Check if workout for this day and venue is already cached (Stage 1)
-    const cachedWorkout = workoutCache[dayKey]?.[targetVenue];
-    if (cachedWorkout) {
-      const existingSchedule = [...workoutPlan.schedule];
-      const dayIndex = existingSchedule.findIndex((w) => w.day.toLowerCase() === dayKey);
-
-      if (dayIndex >= 0) {
-        existingSchedule[dayIndex] = {
-          ...existingSchedule[dayIndex],
-          ...cachedWorkout,
-          venue: targetVenue,
-        };
-      } else {
-        existingSchedule.push({
-          ...cachedWorkout,
-          day: activeDayName,
-          venue: targetVenue,
-        });
-      }
-
-      const updatedPlan: WorkoutPlan = {
-        ...workoutPlan,
-        schedule: existingSchedule,
-      };
-
-      const updatedProfile: UserProfile = {
-        ...profile,
-        workout_venue: targetVenue,
-        workout_plan: updatedPlan,
-      };
-
-      onSaveProfile(updatedProfile);
-      setEditWorkoutName(cachedWorkout.workout_name);
-      setEditWorkoutType(cachedWorkout.type || 'strength');
-      setEditCalories(cachedWorkout.estimated_calories_burn || 200);
-      setEditExercises(cachedWorkout.exercises || []);
-
-      setVenueAdaptMessage(`⚡ Мгновенно загружено из кэша (${venueLabel})`);
-      setTimeout(() => setVenueAdaptMessage(null), 2500);
-      return;
-    }
-
-    // 2. Not cached: Request AI adaptation from server
+    const cached = !refresh && workoutCache[dayKey]?.[targetVenue];
+    const controller = new AbortController();
+    adaptation.current = controller;
     setIsAdaptingVenue(true);
-    setVenueAdaptMessage(
-      `ИИ адаптирует тренировку под ${targetVenue === 'home' ? 'домашние условия' : targetVenue === 'outdoor' ? 'улицу / турники' : 'тренажерный зал'}...`,
-    );
-
+    setVenueAdaptMessage('Подбираем упражнения…');
     try {
-      const res = await apiFetch('/api/gemini/adapt-workout-venue', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          day: activeDayName,
-          currentWorkout: activeWorkout,
-          targetVenue,
-          gender: profile.gender,
-          goal: profile.goal,
-          activity_level: profile.activity_level,
-          focus: profile.target_muscle_focus || profile.workout_plan?.focus,
-        }),
-      });
-
-      if (!res.ok) {
-        throw new Error('Ошибка связи с сервером');
+      let adapted: DailyWorkout;
+      if (cached) adapted = cached;
+      else if (currentUserEmail === 'demo') adapted = adaptWorkoutForVenue(activeWorkout, targetVenue);
+      else {
+        const res = await apiFetch('/api/gemini/adapt-workout-venue', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(45000)]),
+          body: JSON.stringify({
+            day: activeDayName,
+            currentWorkout: activeWorkout,
+            targetVenue,
+            gender: profile.gender,
+            goal: profile.goal,
+            activity_level: profile.activity_level,
+            focus: profile.target_muscle_focus || profile.workout_plan?.focus,
+          }),
+        });
+        if (!res.ok) throw Error();
+        adapted = await res.json();
+        if (!adapted.exercises?.length) throw Error();
       }
-
-      const adapted: DailyWorkout = await res.json();
-
-      const existingSchedule = [...workoutPlan.schedule];
-      const dayIndex = existingSchedule.findIndex((w) => w.day.toLowerCase() === activeDayName.toLowerCase());
-
-      const fullAdaptedWorkout: DailyWorkout = {
-        ...(dayIndex >= 0 ? existingSchedule[dayIndex] : {}),
-        day: activeDayName,
-        workout_name: adapted.workout_name || activeWorkout.workout_name,
-        type: adapted.type || activeWorkout.type,
-        estimated_calories_burn: adapted.estimated_calories_burn || activeWorkout.estimated_calories_burn,
-        exercises: adapted.exercises || activeWorkout.exercises,
-        notes: adapted.notes,
-        duration_minutes: adapted.duration_minutes,
-        venue: targetVenue,
-      };
-
-      if (dayIndex >= 0) {
-        existingSchedule[dayIndex] = fullAdaptedWorkout;
-      } else {
-        existingSchedule.push(fullAdaptedWorkout);
+      if (controller.signal.aborted) return;
+      if (JSON.stringify(currentPlan.current) !== JSON.stringify(workoutPlan)) {
+        setVenueAdaptMessage('План изменился. Повторите запрос.');
+        return;
       }
-
-      // Save to memory cache for instantaneous subsequent switching (Stage 1)
-      setWorkoutCache((prev) => ({
-        ...prev,
-        [dayKey]: {
-          ...(prev[dayKey] || {}),
-          [targetVenue]: fullAdaptedWorkout,
-        },
-      }));
-
-      const updatedPlan: WorkoutPlan = {
-        ...workoutPlan,
-        schedule: existingSchedule,
-      };
-
-      const updatedProfile: UserProfile = {
-        ...profile,
-        workout_venue: targetVenue,
-        workout_plan: updatedPlan,
-      };
-
-      onSaveProfile(updatedProfile);
-      setEditWorkoutName(fullAdaptedWorkout.workout_name);
-      setEditWorkoutType(fullAdaptedWorkout.type || 'strength');
-      setEditCalories(fullAdaptedWorkout.estimated_calories_burn || 200);
-      setEditExercises(fullAdaptedWorkout.exercises || []);
-
-      setVenueAdaptMessage('Упражнения успешно обновлены!');
-      setTimeout(() => setVenueAdaptMessage(null), 3000);
-    } catch (e) {
-      console.warn('AI venue adapt error, using fallback:', e);
-      handleSelectVenueLocal(targetVenue);
-      setVenueAdaptMessage(null);
+      const updated = { ...activeWorkout, ...adapted, day: activeDayName, venue: targetVenue };
+      setWorkoutCache((prev) => ({ ...prev, [dayKey]: { ...prev[dayKey], [targetVenue]: updated } }));
+      updateScheduleForDay(activeDayName, updated);
+      setEditWorkoutName(updated.workout_name);
+      setEditWorkoutType(updated.type);
+      setEditCalories(updated.estimated_calories_burn);
+      setEditExercises(updated.exercises);
+      setVenueAdaptMessage('Обновлено на устройстве · ' + activeDayName);
+    } catch {
+      setVenueAdaptMessage('Место не изменено. Повторите запрос.');
     } finally {
       setIsAdaptingVenue(false);
     }
@@ -961,7 +848,7 @@ export const WorkoutScheduleTab: React.FC<WorkoutScheduleTabProps> = ({
             {/* Targeted AI Adaptation Trigger Button */}
             <button
               type="button"
-              onClick={() => handleAiAdaptVenue(currentActiveVenue)}
+              onClick={() => handleAiAdaptVenue(currentActiveVenue, true)}
               disabled={isAdaptingVenue}
               className="w-full py-2 px-3 bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white font-extrabold text-xs rounded-xl flex items-center justify-center gap-1.5 transition-all active:scale-95 shadow-sm disabled:opacity-60"
             >
@@ -1373,6 +1260,7 @@ export const WorkoutScheduleTab: React.FC<WorkoutScheduleTabProps> = ({
               <button
                 onClick={() => {
                   setShowAiModal(false);
+                  setWorkoutCache({});
                   onGenerateAiPlan(profile, selectedVenue, selectedFocus);
                 }}
                 disabled={isGeneratingAi}

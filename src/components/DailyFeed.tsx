@@ -96,7 +96,7 @@ export const DailyFeed: React.FC<DailyFeedProps> = ({
 
   const handleAnalyzeDay = async () => {
     if (meals.length === 0) {
-      alert('Добавьте хотя бы одну запись приема пищи за сегодня для анализа.');
+      alert('Добавьте хотя бы одну запись приёма пищи за выбранный день для анализа.');
       return;
     }
     setIsAnalyzing(true);
@@ -105,10 +105,19 @@ export const DailyFeed: React.FC<DailyFeedProps> = ({
 
     try {
       const response = await apiFetch('/api/gemini/analyze-day', {
+        signal: AbortSignal.timeout(45000),
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          meals,
+          meals: meals.map(({ title, meal_type, calories, proteins_g, fats_g, carbs_g, fiber_g }) => ({
+            title,
+            meal_type,
+            calories,
+            proteins_g,
+            fats_g,
+            carbs_g,
+            fiber_g,
+          })),
           targetCalories,
           targetMacros,
           date: selectedDate,
@@ -934,6 +943,7 @@ export const DailyFeed: React.FC<DailyFeedProps> = ({
                 </div>
               </div>
               <button
+                aria-label="Закрыть анализ дня"
                 onClick={() => setShowAnalysisModal(false)}
                 className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-500 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
               >

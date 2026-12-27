@@ -14,13 +14,13 @@ const recipe = meal.extend({
   instructions: z.array(text).min(1),
   prep_time_mins: grams,
   why_it_fits_goal: text,
-  health_score: grams.optional(),
+  health_score: grams.max(10).optional(),
 });
 export const analysis = meal.extend({
   macros,
   confidence: z.number().min(0).max(1),
   health_tip: z.string(),
-  health_score: grams.optional(),
+  health_score: grams.max(10).optional(),
 });
 export const entry = z.discriminatedUnion('type', [
   z.object({ type: z.literal('food'), explanation: text, meal: meal.extend(macros.shape) }),
@@ -65,3 +65,37 @@ export function geminiStatus(error: unknown) {
   if (error instanceof z.ZodError || error instanceof SyntaxError) return 502;
   return 503;
 }
+
+const exercises = z.array(
+  z.object({
+    name: text,
+    sets: z.number().int().positive(),
+    reps: z.union([text, z.number().positive().transform(String)]),
+    notes: z.string().optional(),
+    weight_kg: grams.optional(),
+  }),
+);
+const workout = z.object({
+  day: text,
+  workout_name: text,
+  type: z.enum(['strength', 'cardio', 'flexibility', 'hiit', 'rest']),
+  venue: z.enum(['gym', 'outdoor', 'home']).optional(),
+  estimated_calories_burn: grams,
+  duration_minutes: grams.optional(),
+  exercises,
+  notes: z.string().optional(),
+});
+export const adaptedWorkout = workout.extend({ exercises: exercises.min(1) });
+export const weeklyPlan = z.object({
+  nutrition: z.object({
+    target_calories: z.number().positive(),
+    macros,
+    water_ml: z.number().positive(),
+    daily_steps: grams,
+  }),
+  workout_plan: z.object({
+    focus: text,
+    weekly_frequency: z.number().int().min(1).max(7),
+    schedule: z.array(workout.refine((day) => day.type === 'rest' || day.exercises.length > 0)).length(7),
+  }),
+});

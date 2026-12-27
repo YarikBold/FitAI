@@ -1,4 +1,5 @@
-import { apiFetch } from '../lib/supabase';
+import { preparePhoto } from '../lib/photo';
+import { useRecognition } from '../hooks/useRecognition';
 import React, { useState, useRef } from 'react';
 import {
   Sparkles,
@@ -37,20 +38,23 @@ export const RecipeGeneratorModal: React.FC<RecipeGeneratorModalProps> = ({
   const [activeTab, setActiveTab] = useState<'recipe' | 'fridge'>(initialTab);
 
   // Mode 1: Recipe Generator States
-  const [targetCalories, setTargetCalories] = useState<number>(400);
+  const [targetCalories, setTargetCalories] = useState<number | ''>(400);
   const [mealType, setMealType] = useState<'breakfast' | 'lunch' | 'dinner' | 'snack'>('lunch');
   const [preferences, setPreferences] = useState('');
-  const [isGeneratingRecipe, setIsGeneratingRecipe] = useState(false);
-  const [generatedRecipe, setGeneratedRecipe] = useState<GeneratedRecipe | null>(null);
-  const [recipeError, setRecipeError] = useState<string | null>(null);
+  const recipeRequest = useRecognition<GeneratedRecipe>('generate-recipe');
+  const { result: generatedRecipe, busy: isGeneratingRecipe, error: recipeError } = recipeRequest;
+  const validPortion =
+    typeof targetCalories === 'number' &&
+    Number.isInteger(targetCalories) &&
+    targetCalories >= 100 &&
+    targetCalories <= 1500;
 
   // Mode 2: Fridge Cook States
   const [fridgeImage, setFridgeImage] = useState<string | null>(null);
   const [ingredientsText, setIngredientsText] = useState('');
-  const [isAnalyzingFridge, setIsAnalyzingFridge] = useState(false);
-  const [fridgeResult, setFridgeResult] = useState<FridgeRecipeResponse | null>(null);
-  const [fridgeError, setFridgeError] = useState<string | null>(null);
-
+  const fridgeRequest = useRecognition<FridgeRecipeResponse>('fridge-recipe');
+  const { result: fridgeResult, busy: isAnalyzingFridge, error: fridgeError } = fridgeRequest;
+  const [reading, setReading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   if (!isOpen) return null;
@@ -67,85 +71,32 @@ export const RecipeGeneratorModal: React.FC<RecipeGeneratorModalProps> = ({
     }
   };
 
-  // Generate Recipe by Calories & Goal
-  const handleGenerateRecipe = async () => {
-    setIsGeneratingRecipe(true);
-    setRecipeError(null);
-    setGeneratedRecipe(null);
-
-    try {
-      const res = await apiFetch('/api/gemini/generate-recipe', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          targetCalories,
-          mealType,
-          userGoal,
-          preferences,
-        }),
-      });
-
-      if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.error || 'Не удалось сгенерировать рецепт');
-      }
-
-      const data: GeneratedRecipe = await res.json();
-      setGeneratedRecipe(data);
-    } catch (err: any) {
-      console.error(err);
-      setRecipeError(err.message || 'Ошибка соединения с ИИ-сервером');
-    } finally {
-      setIsGeneratingRecipe(false);
-    }
+  const handleGenerateRecipe = () => {
+    if (validPortion) void recipeRequest.recognize({ targetCalories, mealType, userGoal, preferences });
   };
 
-  // Analyze Fridge Contents
-  const handleAnalyzeFridge = async () => {
-    if (!fridgeImage && !ingredientsText.trim()) {
-      alert('Загрузите фото холодильника или укажите список продуктов!');
-      return;
-    }
-
-    setIsAnalyzingFridge(true);
-    setFridgeError(null);
-    setFridgeResult(null);
-
-    try {
-      const res = await apiFetch('/api/gemini/fridge-recipe', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          imageBase64: fridgeImage || undefined,
-          ingredientsText: ingredientsText.trim() || undefined,
-          userGoal,
-        }),
-      });
-
-      if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.error || 'Не удалось распознать продукты в холодильнике');
-      }
-
-      const data: FridgeRecipeResponse = await res.json();
-      setFridgeResult(data);
-    } catch (err: any) {
-      console.error(err);
-      setFridgeError(err.message || 'Ошибка обработки данных холодильника');
-    } finally {
-      setIsAnalyzingFridge(false);
-    }
+  const handleAnalyzeFridge = () => {
+    if (reading || (!fridgeImage && !ingredientsText.trim())) return;
+    void fridgeRequest.recognize({
+      imageBase64: fridgeImage || undefined,
+      ingredientsText: ingredientsText.trim() || undefined,
+      userGoal,
+    });
   };
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onload = () => {
-        const base64 = reader.result as string;
-        setFridgeImage(base64);
-      };
-      reader.readAsDataURL(file);
+    e.target.value = '';
+    if (!file) return;
+    fridgeRequest.reset();
+    setFridgeImage(null);
+    setReading(true);
+    try {
+      setFridgeImage(await preparePhoto(file));
+    } catch {
+      fridgeRequest.setError('Не удалось прочитать снимок. Попробуйте JPEG или PNG.');
+    } finally {
+      setReading(false);
     }
   };
 
@@ -161,7 +112,7 @@ export const RecipeGeneratorModal: React.FC<RecipeGeneratorModalProps> = ({
       carbs_g: Math.round(recipe.macros.carbs_g),
       fiber_g: Math.round(recipe.macros.fiber_g || 0),
       ai_comment: recipe.why_it_fits_goal,
-      health_score: recipe.health_score || 9,
+      health_score: recipe.health_score,
       logged_at: new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }),
     });
 
@@ -257,15 +208,21 @@ export const RecipeGeneratorModal: React.FC<RecipeGeneratorModalProps> = ({
           <div className="space-y-3.5">
             <div className="grid grid-cols-2 gap-2">
               <div>
-                <label className="text-xs font-bold text-slate-700 block mb-1">Калории (ккал)</label>
+                <label className="text-xs font-bold text-slate-700 block mb-1">
+                  Ккал на порцию (100–1500)
+                </label>
                 <input
                   type="number"
                   value={targetCalories}
-                  onChange={(e) => setTargetCalories(parseInt(e.target.value, 10) || 100)}
+                  aria-label="Калории на порцию"
+                  onChange={(e) => {
+                    recipeRequest.reset();
+                    setTargetCalories(e.target.value === '' ? '' : e.target.valueAsNumber);
+                  }}
                   className="w-full p-2.5 border border-slate-200 rounded-xl text-xs font-bold text-slate-900 focus:border-amber-500 focus:outline-none"
                   min="100"
                   max="1500"
-                  step="50"
+                  step="1"
                 />
               </div>
 
@@ -273,7 +230,10 @@ export const RecipeGeneratorModal: React.FC<RecipeGeneratorModalProps> = ({
                 <label className="text-xs font-bold text-slate-700 block mb-1">Прием пищи</label>
                 <select
                   value={mealType}
-                  onChange={(e) => setMealType(e.target.value as any)}
+                  onChange={(e) => {
+                    recipeRequest.reset();
+                    setMealType(e.target.value as any);
+                  }}
                   className="w-full p-2.5 border border-slate-200 rounded-xl text-xs font-bold text-slate-900 bg-white focus:border-amber-500 focus:outline-none"
                 >
                   <option value="breakfast">Завтрак</option>
@@ -291,7 +251,10 @@ export const RecipeGeneratorModal: React.FC<RecipeGeneratorModalProps> = ({
               <input
                 type="text"
                 value={preferences}
-                onChange={(e) => setPreferences(e.target.value)}
+                onChange={(e) => {
+                  recipeRequest.reset();
+                  setPreferences(e.target.value);
+                }}
                 placeholder="Например: быстро за 10 мин, высокобелковый, без молока"
                 className="w-full p-2.5 border border-slate-200 rounded-xl text-xs font-medium text-slate-800 focus:border-amber-500 focus:outline-none"
               />
@@ -300,7 +263,7 @@ export const RecipeGeneratorModal: React.FC<RecipeGeneratorModalProps> = ({
             <button
               type="button"
               onClick={handleGenerateRecipe}
-              disabled={isGeneratingRecipe}
+              disabled={isGeneratingRecipe || !validPortion}
               className="w-full py-3 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white font-black text-xs rounded-2xl shadow-md shadow-amber-500/20 active:scale-[0.99] transition-all flex items-center justify-center gap-2 disabled:opacity-50"
             >
               {isGeneratingRecipe ? (
@@ -342,9 +305,11 @@ export const RecipeGeneratorModal: React.FC<RecipeGeneratorModalProps> = ({
                     </div>
                   </div>
 
-                  <span className="bg-emerald-100 text-emerald-800 text-[10px] font-black px-2.5 py-1 rounded-xl border border-emerald-300">
-                    Польза {generatedRecipe.health_score || 9}/10
-                  </span>
+                  {generatedRecipe.health_score != null && (
+                    <span className="bg-emerald-100 text-emerald-800 text-[10px] font-black px-2.5 py-1 rounded-xl border border-emerald-300">
+                      Польза {generatedRecipe.health_score}/10
+                    </span>
+                  )}
                 </div>
 
                 {/* BZhUK Macro Grid */}
@@ -390,7 +355,9 @@ export const RecipeGeneratorModal: React.FC<RecipeGeneratorModalProps> = ({
 
                 {/* Ingredients List */}
                 <div>
-                  <h4 className="text-xs font-bold text-slate-800 dark:text-slate-200 mb-1">Ингредиенты:</h4>
+                  <h4 className="text-xs font-bold text-slate-800 dark:text-slate-200 mb-1">
+                    Ингредиенты на 1 порцию:
+                  </h4>
                   <ul className="space-y-1 bg-white dark:bg-slate-800 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs text-slate-700 dark:text-slate-300">
                     {generatedRecipe.ingredients.map((ing, idx) => (
                       <li key={idx} className="flex items-center gap-1.5 font-medium">
@@ -455,7 +422,10 @@ export const RecipeGeneratorModal: React.FC<RecipeGeneratorModalProps> = ({
                   <img src={fridgeImage} alt="Fridge scan" className="w-full h-full object-cover" />
                   <button
                     type="button"
-                    onClick={() => setFridgeImage(null)}
+                    onClick={() => {
+                      fridgeRequest.reset();
+                      setFridgeImage(null);
+                    }}
                     className="absolute top-2 right-2 p-1.5 rounded-full bg-slate-900/60 text-white hover:bg-slate-900"
                   >
                     <X className="w-4 h-4" />
@@ -474,6 +444,7 @@ export const RecipeGeneratorModal: React.FC<RecipeGeneratorModalProps> = ({
                   <input
                     ref={fileInputRef}
                     type="file"
+                    disabled={reading}
                     accept="image/*"
                     className="hidden"
                     onChange={handleFileChange}
@@ -484,7 +455,10 @@ export const RecipeGeneratorModal: React.FC<RecipeGeneratorModalProps> = ({
               <input
                 type="text"
                 value={ingredientsText}
-                onChange={(e) => setIngredientsText(e.target.value)}
+                onChange={(e) => {
+                  fridgeRequest.reset();
+                  setIngredientsText(e.target.value);
+                }}
                 placeholder="Или введите вручную: 3 яйца, сыр, помидоры, молоко"
                 className="w-full p-2.5 border border-slate-200 rounded-xl text-xs font-medium text-slate-800 focus:border-amber-500 focus:outline-none"
               />
@@ -493,7 +467,7 @@ export const RecipeGeneratorModal: React.FC<RecipeGeneratorModalProps> = ({
             <button
               type="button"
               onClick={handleAnalyzeFridge}
-              disabled={isAnalyzingFridge}
+              disabled={isAnalyzingFridge || reading || (!fridgeImage && !ingredientsText.trim())}
               className="w-full py-3 bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white font-black text-xs rounded-2xl shadow-md shadow-orange-500/20 active:scale-[0.99] transition-all flex items-center justify-center gap-2 disabled:opacity-50"
             >
               {isAnalyzingFridge ? (
@@ -562,9 +536,11 @@ export const RecipeGeneratorModal: React.FC<RecipeGeneratorModalProps> = ({
                         </div>
                       </div>
 
-                      <span className="bg-emerald-100 text-emerald-800 text-[10px] font-black px-2.5 py-1 rounded-xl border border-emerald-300">
-                        Польза {recipe.health_score || 9}/10
-                      </span>
+                      {recipe.health_score != null && (
+                        <span className="bg-emerald-100 text-emerald-800 text-[10px] font-black px-2.5 py-1 rounded-xl border border-emerald-300">
+                          Польза {recipe.health_score}/10
+                        </span>
+                      )}
                     </div>
 
                     {/* Macro Grid */}
@@ -602,7 +578,7 @@ export const RecipeGeneratorModal: React.FC<RecipeGeneratorModalProps> = ({
 
                     {/* Ingredients */}
                     <div>
-                      <h4 className="text-xs font-bold text-slate-800 mb-1">Ингредиенты из холодильника:</h4>
+                      <h4 className="text-xs font-bold text-slate-800 mb-1">Ингредиенты на 1 порцию:</h4>
                       <ul className="space-y-1 bg-white p-2.5 rounded-xl border border-slate-200 text-xs text-slate-700">
                         {recipe.ingredients.map((ing, idx) => (
                           <li key={idx} className="flex items-center gap-1.5 font-medium">

@@ -77,7 +77,18 @@ test('Local HTTP contracts with simulated Auth, Gemini, Telegram and workout sou
     prep_time_mins: 2,
     why_it_fits_goal: 'Перекус',
   };
-  const day = { day: 'Понедельник', workout_name: 'Силовая', exercises: [{ name: 'Приседания' }] };
+  const day = {
+    day: 'Понедельник',
+    workout_name: 'Силовая',
+    type: 'strength',
+    estimated_calories_burn: 210,
+    exercises: [{ name: 'Приседания', sets: 3, reps: '10' }],
+  };
+  const nutrition = { target_calories: 2000, water_ml: 2000, daily_steps: 8000, macros };
+  const schedule = ['Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота', 'Воскресенье'].map(
+    (name) => ({ ...day, day: name }),
+  );
+  const workout_plan = { weekly_frequency: 3, focus: 'Сила', schedule };
   const cases: [string, unknown, unknown][] = [
     [
       'parse-text-voice',
@@ -95,7 +106,7 @@ test('Local HTTP contracts with simulated Auth, Gemini, Telegram and workout sou
       { ingredientsText: 'Яблоко' },
       { suggested_recipes: [recipe], detected_ingredients: ['Яблоко'], ai_fridge_comment: 'Пример' },
     ],
-    ['generate-workout', { frequency: 3 }, { workout_plan: { schedule: Array(7).fill(day) } }],
+    ['generate-workout', { frequency: 3 }, { nutrition, workout_plan }],
     ['adapt-workout-venue', { currentWorkout: day, targetVenue: 'home' }, day],
     ['chat', { messages: [{ content: 'Привет' }] }, 'Привет'],
     [
@@ -133,6 +144,12 @@ test('Local HTTP contracts with simulated Auth, Gemini, Telegram and workout sou
     if (name === 'analyze-food') assert.equal(result.title, 'Яблоко');
   }
   assert.equal(calls, 9);
+  answer = { nutrition, workout_plan: { ...workout_plan, schedule: Array(7).fill(day) } };
+  assert.equal((await post('gemini/generate-workout', {})).status, 502);
+  answer = { workout_plan };
+  assert.equal((await post('gemini/generate-workout', {})).status, 502);
+  answer = { exercises: [null] };
+  assert.equal((await post('gemini/adapt-workout-venue', {})).status, 502);
   answer = {};
   assert.equal((await post('gemini/parse-text-voice', { prompt: 'Тест' })).status, 502);
   assert.equal((await post('gemini/analyze-food', { imageBase64: 'QQ==' })).status, 502);
@@ -154,6 +171,21 @@ test('Local HTTP contracts with simulated Auth, Gemini, Telegram and workout sou
   );
   assert.equal(
     (await post('antigravity/preview', { id: 'demo', logs: [{ ...log, date: '2026-02-31' }] })).status,
+    400,
+  );
+  const boundary = { id: 'demo', logs: [{ ...log, notes: 'Я' }] };
+  const pad = 4_000_000 - Buffer.byteLength(JSON.stringify(boundary));
+  for (const [extra, status] of [
+    [-1, 200],
+    [0, 200],
+    [1, 413],
+  ]) {
+    boundary.logs[0].notes = 'Я' + 'x'.repeat(pad + extra);
+    assert.equal((await post('antigravity/preview', boundary)).status, status);
+  }
+  assert.equal((await post('antigravity/preview', { id: 'demo', logs: [] })).status, 200);
+  assert.equal(
+    (await post('antigravity/preview', { id: 'demo', logs: [log, { ...log, user_id: 'other' }] })).status,
     400,
   );
   sourceOwner = 'other';

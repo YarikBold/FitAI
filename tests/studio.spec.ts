@@ -230,6 +230,7 @@ for (const type of ['invite', 'recovery']) {
   test('Isolated password setup via ' + type, async ({ page }) => {
     const user = { id: 'test', email: 'test@example.org', email_confirmed_at: '2026-01-01T00:00:00Z' };
     const requests: string[] = [];
+    let used = false;
     await page.route('**/*', async (route) => {
       const url = new URL(route.request().url());
       if (url.hostname === '127.0.0.1') return route.continue();
@@ -237,6 +238,10 @@ for (const type of ['invite', 'recovery']) {
       requests.push(url.pathname);
       if (url.pathname === '/auth/v1/verify') {
         expect(route.request().postDataJSON().type).toBe(type);
+        if (used || route.request().postDataJSON().token_hash === 'expired') {
+          return route.fulfill({ status: 403, json: { code: 'otp_expired', message: 'Expired' } });
+        }
+        used = true;
         return route.fulfill({
           json: {
             user,
@@ -250,12 +255,24 @@ for (const type of ['invite', 'recovery']) {
       if (url.pathname === '/auth/v1/user') return route.fulfill({ json: user });
       return route.fulfill({ status: 204 });
     });
-    await page.goto('/#type=' + type + '&token_hash=synthetic');
-    await page.getByLabel(/Новый пароль/).fill('example-12345');
-    await page.getByLabel(/Повторите пароль/).fill('example-12345');
-    await page.getByText('Установить пароль').click();
+    const follow = async (token: string) => {
+      await page.goto('about:blank');
+      await page.goto('/#type=' + type + '&token_hash=' + token);
+      await page.getByLabel(/Новый пароль/).fill('example-12345');
+      await page.getByLabel(/Повторите пароль/).fill('example-12345');
+      await page.getByText('Установить пароль').click();
+    };
+    await follow('expired');
+    await expect(page.getByRole('status')).toContainText('срок действия ссылки');
+    expect(requests).toEqual(['/auth/v1/verify']);
+    requests.length = 0;
+    await follow('synthetic');
     await expect(page.getByRole('status')).toContainText('Пароль установлен');
     expect(requests.slice(0, 2)).toEqual(['/auth/v1/verify', '/auth/v1/user']);
+    await expect.poll(() => requests).toContain('/auth/v1/logout');
+    await follow('synthetic');
+    await expect(page.getByRole('status')).toContainText('срок действия ссылки');
+    expect(requests.filter((path) => path === '/auth/v1/user')).toHaveLength(1);
     expect(page.url()).not.toContain('token_hash');
     expect(await page.evaluate(() => Object.keys(localStorage).some((k) => k.includes('auth-token')))).toBe(
       false,
@@ -265,6 +282,16 @@ for (const type of ['invite', 'recovery']) {
 
 test('Mini App theme, safe area, text correction, native close and expired session', async ({ page }) => {
   const { getRow, expire, errors } = await openDiary(page);
+  await page.getByTitle('Предыдущая неделя').click();
+  const expectedDate = await page.evaluate(() => {
+    const d = new Date();
+    d.setDate(d.getDate() - 7);
+    return [
+      d.getFullYear(),
+      String(d.getMonth() + 1).padStart(2, '0'),
+      String(d.getDate()).padStart(2, '0'),
+    ].join('-');
+  });
   await page.evaluate(() => {
     document.documentElement.style.setProperty('--tg-content-safe-area-inset-top', '24px');
     window.Telegram!.WebApp!.colorScheme = 'dark';
@@ -306,6 +333,34 @@ test('Mini App theme, safe area, text correction, native close and expired sessi
   await page.getByText('Подтвердить и добавить').click();
   await expect.poll(() => getRow()?.payload?.meals?.[0]?.calories).toBe(78);
   await expect(text).toHaveCount(0);
+  await page.route('**/api/gemini/analyze-day', (r) => {
+    const { date, meals } = r.request().postDataJSON();
+    expect(date).toBe(expectedDate);
+    expect(meals).toEqual([
+      {
+        title: 'Яблоко',
+        meal_type: 'snack',
+        calories: 78,
+        proteins_g: 1,
+        fats_g: 0,
+        carbs_g: 13,
+        fiber_g: 2,
+      },
+    ]);
+    return r.fulfill({
+      json: {
+        score: '8/10',
+        status_title: 'Анализ завершён',
+        summary: 'Дневной рацион',
+        pros: [],
+        recommendations: [],
+        macro_evaluation: 'Пример',
+      },
+    });
+  });
+  await page.getByText('Проанализировать день с ИИ').click();
+  await expect(page.getByText('Анализ завершён')).toBeVisible();
+  await page.getByLabel('Закрыть анализ дня').click();
   await open();
   await expect(text).toHaveValue('');
   await expect(page.getByLabel('Название блюда')).toHaveCount(0);
@@ -402,4 +457,268 @@ test('Telegram notifications require opt-in for this launch and stop after disab
   await expect(enable).toBeVisible();
   expect(deliveries).toBe(2);
   expect(errors).toEqual([]);
+});
+
+test('Rejected writes can be retried and another account on this device starts empty', async ({ page }) => {
+  const { getRow, user, write, errors } = await openDiary(page);
+  await page.route('**/rest/v1/fitai_diaries*', (r) =>
+    r.request().method() === 'GET'
+      ? r.fallback()
+      : r.fulfill({ status: 403, json: { code: '42501', message: 'Rejected' } }),
+  );
+  const add = page.getByTitle('Добавить 250 мл');
+  await add.click();
+  const retry = page.getByTitle('Нажмите для синхронизации');
+  await expect(retry).toBeVisible();
+  expect(getRow()).toBeNull();
+  await page.unroute('**/rest/v1/fitai_diaries*');
+  await retry.click();
+  await expect.poll(() => Object.values(getRow()?.payload.water ?? {})).toEqual([250]);
+  await expect(retry).toHaveCount(0);
+  await add.click();
+  await expect.poll(() => Object.values(getRow()?.payload.water ?? {})).toEqual([500]);
+  await page.getByTitle('Выйти из аккаунта').click();
+  await expect(page.getByPlaceholder('Почта аккаунта CalZen')).toBeVisible();
+  const first = getRow();
+  write(null);
+  user.id = '00000000-0000-4000-8000-000000000002';
+  user.email = 'second@example.invalid';
+  user.user_metadata.display_name = 'Second';
+  await page.getByPlaceholder('Почта аккаунта CalZen').fill(user.email);
+  await page.locator('[type=password]').fill('example');
+  await page.getByRole('button', { name: 'Войти в аккаунт' }).click();
+  await add.click();
+  await expect.poll(() => getRow()?.user_id).toBe(user.id);
+  expect(first.user_id).not.toBe(user.id);
+  expect(Object.values(first.payload.water)).toEqual([500]);
+  expect(Object.values(getRow().payload.water)).toEqual([250]);
+  expect(getRow().payload.profile.name).toBe('Second');
+  expect(errors).toEqual([]);
+});
+
+test('Time slots send one reminder per category and respect disabling', async ({ page }) => {
+  await page.clock.install({ time: await page.evaluate(() => new Date().setHours(13, 59, 0, 0)) });
+  const sent: string[] = [];
+  await page.route('**/api/telegram/notify', (r) => {
+    sent.push(r.request().postDataJSON().text);
+    return r.fulfill({ json: { ok: true } });
+  });
+  await openDiary(page);
+  await page.getByTitle('Профиль и настройки').click();
+  await page.getByRole('button', { name: 'Включить и проверить' }).click();
+  await expect(page.getByText('Тестовое сообщение отправлено.')).toBeVisible();
+  await page.clock.fastForward(5 * 60_000);
+  await expect.poll(() => sent.length).toBe(3);
+  await page.clock.fastForward(5 * 60_000);
+  await page.clock.fastForward(5 * 60_000);
+  await page.getByRole('button', { name: 'Отключить', exact: true }).click();
+  await page.clock.setSystemTime(await page.evaluate(() => new Date().setHours(19, 0, 0, 0)));
+  await page.clock.fastForward(5 * 60_000);
+  expect(sent).toHaveLength(3);
+});
+
+test('Recipe portions, fridge input and coach reply use the selected tool', async ({ page }) => {
+  const { getRow, errors } = await openDiary(page);
+  const recipe = {
+    title: 'Яблочная каша',
+    meal_type: 'lunch',
+    calories: 350,
+    macros: { proteins_g: 10, fats_g: 8, carbs_g: 50, fiber_g: 3 },
+    prep_time_mins: 10,
+    ingredients: ['Хлопья 60 г', 'Молоко 150 мл'],
+    instructions: ['Сварите кашу'],
+    why_it_fits_goal: 'Пример',
+  };
+  await page.route('**/api/gemini/generate-recipe', (r) => {
+    expect(r.request().postDataJSON().targetCalories).toBe(350);
+    return r.fulfill({ json: recipe });
+  });
+  await page.route('**/api/gemini/fridge-recipe', (r) => {
+    expect(r.request().postDataJSON().ingredientsText).toBe('Яблоко');
+    return r.fulfill({
+      json: { detected_ingredients: ['Яблоко'], suggested_recipes: [recipe], ai_fridge_comment: 'Пример' },
+    });
+  });
+  await page.route('**/api/gemini/chat', (r) => {
+    expect(r.request().postDataJSON().messages).toEqual([{ role: 'user', content: 'Завтрак' }]);
+    return r.fulfill({ json: { reply: 'Ответ тренера для теста' } });
+  });
+  await page.getByTitle('Добавить запись').click();
+  await page.getByText('Сгенерировать рецепт', { exact: true }).first().click();
+  const calories = page.getByLabel('Калории на порцию');
+  await calories.fill('');
+  const generate = page.getByText('Сгенерировать рецепт', { exact: true }).last();
+  await expect(generate.locator('..')).toBeDisabled();
+  await calories.fill('350');
+  await generate.click();
+  await expect(page.getByText('Хлопья 60 г', { exact: true })).toBeVisible();
+  await expect(page.getByText('Молоко 150 мл', { exact: true })).toBeVisible();
+  await expect(page.getByText('Польза 9/10')).toHaveCount(0);
+  if (process.env.FITAI_SCREENSHOTS)
+    await page.screenshot({ path: process.env.FITAI_SCREENSHOTS + '/recipe.png' });
+  await calories.fill('400');
+  await expect(page.getByText('Яблочная каша')).toHaveCount(0);
+  await page.evaluate(() => window.dispatchEvent(new Event('tg-back')));
+  await page.getByTitle('Добавить запись').click();
+  await page.getByText('Что в холодильнике?', { exact: true }).first().click();
+  const fridge = page.getByText('Что приготовить из этого?');
+  await expect(fridge.locator('..')).toBeDisabled();
+  await page.getByPlaceholder(/Или введите вручную/).fill('Яблоко');
+  await fridge.click();
+  await expect(page.getByText('Яблочная каша', { exact: true })).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new Event('tg-back')));
+  await page.getByTitle('ИИ-Тренер').click();
+  const chat = page.getByPlaceholder(/Спроси о дефиците/);
+  await chat.fill('Завтрак');
+  await chat.press('Enter');
+  await expect(page.getByText('Ответ тренера для теста', { exact: true })).toBeVisible();
+  await page.route('**/api/gemini/weather-advice', (r) => {
+    const body = r.request().postDataJSON();
+    expect(body).toEqual({ temp: 7, condition: 'Дождь', userGoal: expect.any(String) });
+    return r.fulfill({
+      json: {
+        recommended_location: 'Дома',
+        recommended_workout: 'Растяжка',
+        ai_advice: 'Совет по погоде',
+        clothing_tip: 'Футболка',
+      },
+    });
+  });
+  await page.getByText('Тренировка по погоде').click();
+  await page.getByLabel('Температура, °C').fill('7');
+  await page.getByLabel('Погода', { exact: true }).fill('Дождь');
+  await page.getByRole('button', { name: 'Получить совет' }).click();
+  await expect(page.getByText(/Совет по погоде/)).toBeVisible();
+  expect(getRow()).toBeNull();
+  expect(errors).toEqual([]);
+});
+
+test('JSON import selects only one completed workout and a repeat stays empty', async ({ page }) => {
+  const { getRow, user } = await openDiary(page);
+  const rows = [{ id: 'one', date: '2026-01-01', completed: true, user_id: 'fixture', display_title: 'Бег' }];
+  await page.route('**/api/antigravity/preview', async (r) => {
+    expect(r.request().postDataJSON()).toEqual({ id: user.id, logs: rows });
+    return r.fulfill({
+      json: [
+        {
+          id: 'ag:fixture:one',
+          date: '2026-01-01',
+          title: 'Бег',
+          type: 'cardio',
+          calories_burned: 0,
+          calories_unknown: true,
+          duration_minutes: 30,
+        },
+      ],
+    });
+  });
+  await page
+    .getByText(/График тренировок/)
+    .first()
+    .click();
+  await page.getByText('Импорт из Antigravity.me').click();
+  const load = (text: string) =>
+    page
+      .getByLabel('Открыть JSON')
+      .setInputFiles({ name: 'demo.json', mimeType: 'application/json', buffer: Buffer.from(text) });
+  await load('{');
+  await expect(page.getByText('Проверьте формат JSON.')).toBeVisible();
+  await load(JSON.stringify(rows));
+  await page.getByLabel('Начиная с').fill('2026-01-01');
+  await page.getByRole('checkbox', { name: /Бег/ }).check();
+  await page.getByText(/Добавить в дневник \(1\)/).click();
+  await expect.poll(() => getRow()?.payload.workouts.length).toBe(1);
+  await load(JSON.stringify(rows));
+  await expect(page.getByText('Новых завершённых тренировок нет.')).toBeVisible();
+  expect(getRow().payload.workouts.map((w: any) => w.id)).toEqual(['ag:fixture:one']);
+});
+
+test('Weekly plan changes only the requested day and keeps it intact on provider failure', async ({
+  page,
+}) => {
+  const { getRow, errors } = await openDiary(page);
+  const days = ['Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота', 'Воскресенье'];
+  const schedule = days.map((day) => ({
+    day,
+    workout_name: 'Сила ' + day,
+    type: 'strength',
+    venue: 'gym',
+    estimated_calories_burn: 200,
+    exercises: [{ name: 'Приседания', sets: 3, reps: '10' }],
+  }));
+  const nutrition = {
+    target_calories: 2100,
+    macros: { proteins_g: 100, fats_g: 70, carbs_g: 250, fiber_g: 25 },
+    daily_steps: 7000,
+    water_ml: 2000,
+  };
+  await page.route('**/api/gemini/generate-workout', (r) =>
+    r.fulfill({ json: { nutrition, workout_plan: { weekly_frequency: 4, focus: 'Сила', schedule } } }),
+  );
+  let selected = '';
+  await page.route('**/api/gemini/adapt-workout-venue', (r) => {
+    const data = r.request().postDataJSON();
+    if (data.targetVenue !== 'home') return r.fulfill({ status: 503, json: { error: 'Unavailable' } });
+    selected = data.day;
+    return r.fulfill({
+      json: {
+        ...data.currentWorkout,
+        venue: 'home',
+        workout_name: 'Дома без инвентаря',
+        exercises: [{ name: 'Планка', sets: 2, reps: '30 сек' }],
+      },
+    });
+  });
+  await page
+    .getByText(/График тренировок/)
+    .first()
+    .click();
+  const ai = 'Сгенерировать индивидуальный ИИ-план';
+  await page.getByTitle(ai).click();
+  await page.getByText(ai, { exact: true }).click();
+  const plan = () => getRow()?.payload.profile.workout_plan?.schedule;
+  await expect.poll(plan).toEqual(schedule);
+  const globalVenue = getRow().payload.profile.workout_venue;
+  await page.getByRole('button', { name: /Дома/ }).first().click();
+  await expect.poll(() => plan().find((d: any) => d.day === selected)?.venue).toBe('home');
+  expect(plan().filter((d: any) => d.day !== selected)).toEqual(schedule.filter((d) => d.day !== selected));
+  expect(getRow().payload.profile.workout_venue).toBe(globalVenue);
+  const before = structuredClone(plan());
+  await page
+    .getByRole('button', { name: /На улице/ })
+    .first()
+    .click();
+  await expect(page.getByText(/Место не изменено/)).toBeVisible();
+  expect(plan()).toEqual(before);
+  expect(errors).toEqual([]);
+});
+
+test('Favorite photos stay local until requested and analysis can be retried', async ({ page }) => {
+  const { getRow } = await openDiary(page);
+  let calls = 0;
+  await page.route('**/api/gemini/analyze-food', (r) => {
+    calls++;
+    return calls === 1 ? r.fulfill({ status: 503, body: 'Unavailable' }) : r.fallback();
+  });
+  await page.getByTitle('Добавить запись').click();
+  await page.getByText('Избранное', { exact: true }).first().click();
+  await page.getByText('Создать новое шаблонное блюдо', { exact: true }).click();
+  await page.getByLabel('Загрузить или сделать фото').setInputFiles('public/android-chrome-192x192.png');
+  const analyze = page.getByText('Отправить фото в Gemini и заполнить поля');
+  await expect(analyze).toBeVisible();
+  expect(calls).toBe(0);
+  if (process.env.FITAI_SCREENSHOTS)
+    await page.screenshot({ path: process.env.FITAI_SCREENSHOTS + '/consent.png' });
+  await analyze.click();
+  await expect(page.getByText(/Распознавание временно недоступно/)).toBeVisible();
+  await analyze.click();
+  const title = page.getByPlaceholder(/Творожная запеканка/);
+  await expect(title).toHaveValue('Тестовый завтрак');
+  expect(getRow()).toBeNull();
+  await title.fill('Исправленное блюдо');
+  await page.getByText('Сохранить шаблон').click();
+  await expect.poll(() => getRow()?.payload.favorites[0].title).toBe('Исправленное блюдо');
+  expect(getRow().payload.meals).toEqual([]);
+  expect(JSON.stringify(getRow())).not.toContain('data:image/');
+  expect(calls).toBe(2);
 });

@@ -12,7 +12,9 @@ const messages: Record<number, string> = {
 
 // A result belongs only to the inputs that produced it. Never reuse it after
 // editing a note, changing a photo, or reopening the modal.
-export function useRecognition<T>(route: 'analyze-food' | 'parse-text-voice') {
+export function useRecognition<T>(
+  route: 'analyze-food' | 'parse-text-voice' | 'generate-recipe' | 'fridge-recipe',
+) {
   const [result, setResult] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -43,7 +45,11 @@ export function useRecognition<T>(route: 'analyze-food' | 'parse-text-voice') {
       });
       if (!response.ok) {
         if (current.current === controller)
-          setError(messages[response.status] || 'Проверьте данные и повторите запрос.');
+          setError(
+            response.status === 502 && route.endsWith('recipe')
+              ? 'Не удалось составить рецепт. Повторите запрос.'
+              : messages[response.status] || 'Проверьте данные и повторите запрос.',
+          );
         return;
       }
       const value = await response.json();

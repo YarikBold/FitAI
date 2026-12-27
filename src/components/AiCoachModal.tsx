@@ -214,7 +214,9 @@ export const AiCoachModal: React.FC<AiCoachModalProps> = ({
       const res = await apiFetch('/api/gemini/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ messages: newMsgs }),
+        // The server consumes only the current question. Do not send the greeting or history.
+        body: JSON.stringify({ messages: [{ role: 'user', content: userText }] }),
+        signal: AbortSignal.timeout(45000),
       });
 
       if (!res.ok) {

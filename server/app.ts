@@ -1,5 +1,5 @@
 import { installIntegrations } from './integrations.js';
-import { analysis, entry, responses, geminiStatus } from './geminiValidation.js';
+import { analysis, entry, responses, geminiStatus, weeklyPlan, adaptedWorkout } from './geminiValidation.js';
 import express from 'express';
 import { Type } from '@google/genai';
 import dotenv from 'dotenv';
@@ -329,7 +329,7 @@ app.post('/api/gemini/fridge-recipe', async (req, res) => {
     const promptText = `Ты ИИ-шеф повар "Что у меня в холодильнике?".
 Проанализируй предоставленное фото холодильника / продуктов или список ингредиентов.
 1. Распознай доступные ингредиенты.
-2. Придумай 1-2 идеальных, простых и вкусных рецепта из этих продуктов с учетом цели пользователя: "${goalLabel}".
+2. Предложи 1–2 рецепта из этих продуктов. Рассчитай каждый на одну порцию. Для каждого ингредиента укажи количество в граммах, мл или штуках. Учти цель пользователя: "${goalLabel}".
 ${ingredientsText ? `Дополнительные ингредиенты от пользователя: "${ingredientsText}"` : ''}
 
 ОБЯЗАТЕЛЬНО верни результат в СТРОГОМ формате JSON:
@@ -531,33 +531,6 @@ app.post('/api/gemini/generate-workout', async (req, res) => {
     "weekly_frequency": 3,
     "focus": "${chosenFocus}",
     "venue": "${venue}",
-    "weekly_json": {
-      "monday": {
-        "title": "Название тренировки",
-        "type": "strength",
-        "location": "${venue}",
-        "estimated_calories": 300,
-        "duration_minutes": 45,
-        "exercises": [
-          { "name": "Приседания со штангой", "sets": 4, "reps": "10-12", "notes": "Контролируй спину и колени" }
-        ]
-      },
-      "tuesday": {
-        "title": "Выходной / Восстановление",
-        "type": "rest",
-        "location": "${venue}",
-        "estimated_calories": 50,
-        "duration_minutes": 15,
-        "exercises": [
-          { "name": "Мягкая растяжка и МФР", "sets": 1, "reps": "15 мин", "notes": "Для лучшего восстановления мышц" }
-        ]
-      },
-      "wednesday": { "title": "...", "type": "strength", "location": "${venue}", "estimated_calories": 320, "duration_minutes": 45, "exercises": [] },
-      "thursday": { "title": "...", "type": "rest", "location": "${venue}", "estimated_calories": 50, "duration_minutes": 15, "exercises": [] },
-      "friday": { "title": "...", "type": "strength", "location": "${venue}", "estimated_calories": 340, "duration_minutes": 50, "exercises": [] },
-      "saturday": { "title": "...", "type": "cardio", "location": "${venue}", "estimated_calories": 280, "duration_minutes": 40, "exercises": [] },
-      "sunday": { "title": "Выходной", "type": "rest", "location": "${venue}", "estimated_calories": 0, "duration_minutes": 0, "exercises": [] }
-    },
     "schedule": [
       {
         "day": "Понедельник",
@@ -588,60 +561,33 @@ app.post('/api/gemini/generate-workout', async (req, res) => {
     const jsonText = response.text || '{}';
     const parsed = parseGeminiJson<any>(jsonText, {});
 
-    // Ensure schedule mapping is consistent across Russian day names if needed
-    if (parsed.workout_plan) {
-      const daysRu = ['Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота', 'Воскресенье'];
-      const daysEn = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
-
-      if (
-        !parsed.workout_plan.schedule ||
-        !Array.isArray(parsed.workout_plan.schedule) ||
-        parsed.workout_plan.schedule.length < 7
-      ) {
-        if (daysEn.every((key) => parsed.workout_plan.weekly_json?.[key])) {
-          parsed.workout_plan.schedule = daysEn.map((enKey, idx) => {
-            const dayData = parsed.workout_plan.weekly_json[enKey] || {};
-            return {
-              day: daysRu[idx],
-              workout_name:
-                dayData.title ||
-                dayData.workout_title ||
-                (dayData.type === 'rest' ? 'Выходной' : 'Тренировка'),
-              type: dayData.type || 'strength',
-              venue: dayData.location || venue,
-              estimated_calories_burn: dayData.estimated_calories || 250,
-              duration_minutes: dayData.duration_minutes || 45,
-              exercises: Array.isArray(dayData.exercises) ? dayData.exercises : [],
-            };
-          });
-        }
-      }
-
-      // Fill in weekly_json if missing
-      if (!parsed.workout_plan.weekly_json && Array.isArray(parsed.workout_plan.schedule)) {
-        parsed.workout_plan.weekly_json = {};
-        parsed.workout_plan.schedule.forEach((item: any, idx: number) => {
-          const enKey = daysEn[idx] || `day_${idx}`;
-          parsed.workout_plan.weekly_json[enKey] = {
-            title: item.workout_name,
-            type: item.type,
-            location: item.venue || venue,
-            estimated_calories: item.estimated_calories_burn,
-            duration_minutes: item.duration_minutes || 45,
-            exercises: item.exercises || [],
-          };
-        });
-      }
+    const daysRu = ['Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота', 'Воскресенье'];
+    const daysEn = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
+    const plan = parsed?.workout_plan;
+    // Keep a single authoritative schedule. Never persist a stale weekly_json alongside edits.
+    if (!Array.isArray(plan?.schedule) && daysEn.every((key) => plan?.weekly_json?.[key])) {
+      plan.schedule = daysEn.map((key, i) => {
+        const item = plan.weekly_json[key];
+        return {
+          day: daysRu[i],
+          workout_name: item.title || item.workout_title,
+          type: item.type,
+          venue: item.location || venue,
+          estimated_calories_burn: item.estimated_calories,
+          duration_minutes: item.duration_minutes,
+          exercises: item.exercises,
+        };
+      });
     }
-
-    if (
-      parsed?.workout_plan?.schedule?.length !== 7 ||
-      !parsed.workout_plan.schedule.every(
-        (day: any) => typeof day?.day === 'string' && Array.isArray(day.exercises),
-      )
-    )
-      return res.status(502).json({ error: 'План неполный. Повторите запрос.' });
-    res.json(parsed);
+    const result = weeklyPlan.parse(parsed);
+    const schedule = result.workout_plan.schedule;
+    const ordered = daysRu.map((name) =>
+      schedule.find((item) => item.day.toLowerCase() === name.toLowerCase()),
+    );
+    if (ordered.some((day) => !day))
+      return res.status(502).json({ error: 'Проверьте дни недели. Повторите запрос.' });
+    result.workout_plan.schedule = ordered.map((day, i) => ({ ...day!, day: daysRu[i] }));
+    res.json(result);
   } catch (error: any) {
     console.error('Error generating workout plan:');
     res.status(geminiStatus(error)).json({
@@ -723,30 +669,8 @@ ${focus ? `- Выбранный фокус: ${focus}` : ''}
     const jsonText = response.text || '{}';
     const parsed = parseGeminiJson<any>(jsonText, {});
 
-    if (!Array.isArray(parsed?.exercises) || !parsed.exercises.length)
-      return res.status(502).json({ error: 'Не удалось адаптировать упражнения.' });
-    const adaptedWorkout = {
-      day,
-      workout_name:
-        parsed.workout_name ||
-        `${currentWorkout?.workout_name || 'Тренировка'} (${targetVenue === 'home' ? 'Дома' : targetVenue === 'gym' ? 'В зале' : 'На улице'})`,
-      type: parsed.type || currentWorkout?.type || 'strength',
-      venue: targetVenue,
-      estimated_calories_burn: Math.max(
-        0,
-        Number(parsed.estimated_calories_burn) || currentWorkout?.estimated_calories_burn || 250,
-      ),
-      duration_minutes: Math.max(
-        10,
-        Number(parsed.duration_minutes) || currentWorkout?.duration_minutes || 45,
-      ),
-      exercises:
-        Array.isArray(parsed.exercises) && parsed.exercises.length > 0
-          ? parsed.exercises
-          : currentWorkout?.exercises || [],
-    };
-
-    res.json(adaptedWorkout);
+    // The requested day and venue belong to the caller, not the model.
+    res.json(adaptedWorkout.parse({ ...parsed, day, venue: targetVenue }));
   } catch (error: any) {
     console.error('Error adapting workout for venue:');
     res.status(geminiStatus(error)).json({

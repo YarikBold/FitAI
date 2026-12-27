@@ -245,6 +245,9 @@ function Diary({
   };
 
   // AI loading flags
+  const [planError, setPlanError] = useState(false);
+  const planRequest = useRef<AbortController | null>(null);
+  useEffect(() => () => planRequest.current?.abort(), []);
   const [isGeneratingAiPlan, setIsGeneratingAiPlan] = useState(false);
   const [isSyncingSupabase, setIsSyncingSupabase] = useState(false);
 
@@ -730,6 +733,10 @@ function Diary({
     customFocus?: string,
   ) => {
     const targetProf = userProf || profile;
+    planRequest.current?.abort();
+    const controller = new AbortController();
+    planRequest.current = controller;
+    setPlanError(false);
     setIsGeneratingAiPlan(true);
 
     try {
@@ -741,6 +748,7 @@ function Diary({
         (targetProf.gender === 'female' ? 'Ягодицы и рельеф' : 'Базовая сила и грудь');
 
       const res = await apiFetch('/api/gemini/generate-workout', {
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(45000)]),
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -770,30 +778,23 @@ function Diary({
 
       const data = await res.json();
 
-      if (data.nutrition && data.workout_plan) {
-        const updatedProf: UserProfile = {
-          ...targetProf,
-          workout_venue: chosenVenue,
-          target_muscle_focus: chosenFocus,
-          target_calories: data.nutrition.target_calories || 2400,
-          macros: {
-            proteins_g: data.nutrition.macros?.proteins_g || 160,
-            fats_g: data.nutrition.macros?.fats_g || 80,
-            carbs_g: data.nutrition.macros?.carbs_g || 260,
-            fiber_g: data.nutrition.macros?.fiber_g || 30,
-          },
-          water_ml: data.nutrition.water_ml || 2500,
-          daily_steps: data.nutrition.daily_steps || 8000,
-          workout_plan: data.workout_plan,
-          updated_at: new Date().toISOString(),
-        };
-        setProfile(updatedProf);
-        saveProfile(updatedProf, currentUserEmail || undefined);
-      }
-    } catch (err) {
-      console.error('Error generating AI plan:', err);
+      if (controller.signal.aborted) return;
+      if (!data.nutrition || data.workout_plan?.schedule?.length !== 7) throw Error();
+      handleSaveProfile({
+        ...targetProf,
+        workout_venue: chosenVenue,
+        target_muscle_focus: chosenFocus,
+        target_calories: data.nutrition.target_calories,
+        macros: data.nutrition.macros,
+        water_ml: data.nutrition.water_ml,
+        daily_steps: data.nutrition.daily_steps,
+        workout_plan: data.workout_plan,
+        updated_at: new Date().toISOString(),
+      });
+    } catch {
+      if (!controller.signal.aborted) setPlanError(true);
     } finally {
-      setIsGeneratingAiPlan(false);
+      if (planRequest.current === controller) setIsGeneratingAiPlan(false);
     }
   };
 
@@ -852,6 +853,17 @@ function Diary({
       <div className="fitai-frame min-h-screen bg-slate-100 dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-sans selection:bg-orange-500 selection:text-white flex flex-col items-center justify-start antialiased transition-colors">
         {/* Container wrapper for PWA / Telegram Mini App mobile viewport */}
         <div className="fitai-scroll w-full min-h-screen bg-slate-50 dark:bg-slate-900 relative flex flex-col transition-all duration-300 max-w-xl">
+          {planError && (
+            <div
+              role="alert"
+              className="fixed top-12 z-[150] mx-3 p-3 rounded-xl text-sm bg-amber-100 text-amber-950"
+            >
+              Не удалось составить план. Текущий план сохранён.{' '}
+              <button className="font-bold" onClick={() => setPlanError(false)}>
+                Закрыть
+              </button>
+            </div>
+          )}
           {conflict && (
             <section
               role="alert"
@@ -1128,6 +1140,7 @@ function Diary({
           />
 
           <RecipeGeneratorModal
+            key={'recipe-' + String(recipeModal.isOpen)}
             isOpen={recipeModal.isOpen}
             initialTab={recipeModal.initialTab}
             onClose={() => setRecipeModal({ ...recipeModal, isOpen: false })}
@@ -1159,6 +1172,7 @@ function Diary({
           />
 
           <FavoritesModal
+            key={'favorites-' + String(isFavoritesModalOpen)}
             isOpen={isFavoritesModalOpen}
             onClose={() => setIsFavoritesModalOpen(false)}
             favorites={favorites}

@@ -1,5 +1,4 @@
 import { getUserKeyPrefix, safeLocalStorage } from '../lib/storage';
-import { apiFetch } from '../lib/supabase';
 import React, { createContext, useContext, useState, useEffect, useMemo, useCallback } from 'react';
 import { UserProfile, DailyWorkout, WorkoutPlan, WorkoutLog } from '../types';
 import {
@@ -7,7 +6,6 @@ import {
   getDateForDayName,
   DAYS_OF_WEEK,
   generateScheduleForProfile,
-  adaptWorkoutForVenue,
 } from '../lib/workoutSchedule';
 
 interface WorkoutContextType {
@@ -25,7 +23,6 @@ interface WorkoutContextType {
   updateScheduleForDay: (dayName: string, updatedFields: Partial<DailyWorkout>) => void;
   setWorkoutPlan: (newPlan: WorkoutPlan) => void;
   logWorkoutForActiveDay: (workoutData?: Partial<DailyWorkout> & { duration_minutes?: number }) => void;
-  adaptActiveWorkoutVenue: (targetVenue: 'home' | 'outdoor' | 'gym') => Promise<void>;
   regeneratePlanFromProfile: () => void;
   toggleExerciseCheck: (exName: string) => void;
   setCompletedExercises: React.Dispatch<React.SetStateAction<Record<string, boolean>>>;
@@ -200,48 +197,6 @@ export const WorkoutProvider: React.FC<WorkoutProviderProps> = ({
     [profile, onSaveProfile],
   );
 
-  // Adapt active workout venue
-  const adaptActiveWorkoutVenue = useCallback(
-    async (targetVenue: 'home' | 'outdoor' | 'gym') => {
-      try {
-        const res = await apiFetch('/api/gemini/adapt-workout-venue', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            currentWorkout: activeWorkout,
-            day: activeWorkout.day,
-            targetVenue,
-            gender: profile.gender,
-            goal: profile.goal,
-          }),
-        });
-
-        let adaptedWorkout: DailyWorkout;
-        if (res.ok) {
-          const data = await res.json();
-          adaptedWorkout = {
-            ...activeWorkout,
-            workout_name: data.workout_name || activeWorkout.workout_name,
-            type: data.type || activeWorkout.type,
-            estimated_calories_burn: data.estimated_calories_burn || activeWorkout.estimated_calories_burn,
-            exercises: data.exercises || activeWorkout.exercises,
-            notes: data.notes || activeWorkout.notes,
-            duration_minutes: data.duration_minutes || activeWorkout.duration_minutes,
-            venue: targetVenue,
-          };
-        } else {
-          adaptedWorkout = adaptWorkoutForVenue(activeWorkout, targetVenue);
-        }
-
-        updateScheduleForDay(activeDayName, adaptedWorkout);
-      } catch {
-        const localAdapted = adaptWorkoutForVenue(activeWorkout, targetVenue);
-        updateScheduleForDay(activeDayName, localAdapted);
-      }
-    },
-    [activeWorkout, activeDayName, profile.gender, profile.goal, updateScheduleForDay],
-  );
-
   // Regenerate plan from profile parameters
   const regeneratePlanFromProfile = useCallback(() => {
     const newPlan = generateScheduleForProfile(profile);
@@ -282,7 +237,6 @@ export const WorkoutProvider: React.FC<WorkoutProviderProps> = ({
       updateScheduleForDay,
       setWorkoutPlan,
       logWorkoutForActiveDay,
-      adaptActiveWorkoutVenue,
       regeneratePlanFromProfile,
       toggleExerciseCheck,
       setCompletedExercises,
@@ -299,7 +253,6 @@ export const WorkoutProvider: React.FC<WorkoutProviderProps> = ({
       updateScheduleForDay,
       setWorkoutPlan,
       logWorkoutForActiveDay,
-      adaptActiveWorkoutVenue,
       regeneratePlanFromProfile,
       toggleExerciseCheck,
       setCompletedExercises,
