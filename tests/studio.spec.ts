@@ -115,7 +115,8 @@ test('Guest diary stays local and has no access to the private workout feed', as
   const external: string[] = [];
   await page.route('**/*', async (r) => {
     if (r.request().url().startsWith('http://127.0.0.1:39149/')) return r.continue();
-    if (r.request().url().includes('rest/v1/')) external.push('database');
+    if (r.request().url().includes('rest/v1/') || r.request().url().includes('telegram.org/js'))
+      external.push('external');
     return r.abort();
   });
   await page.goto('/');

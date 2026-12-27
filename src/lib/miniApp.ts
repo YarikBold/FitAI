@@ -50,12 +50,7 @@ export function useTelegramBack(active: boolean, close: () => void) {
 export function useTelegram() {
   useEffect(() => {
     const script = document.getElementById('telegram-sdk');
-    if (
-      !script ||
-      (!window.Telegram?.WebApp?.initData &&
-        !new URLSearchParams(location.hash.slice(1)).has('tgWebAppVersion'))
-    )
-      return;
+    if (!script) return;
     function connect() {
       const sdk = window.Telegram?.WebApp;
       if (!sdk || app) return;
