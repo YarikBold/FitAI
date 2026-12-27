@@ -17,6 +17,7 @@ import {
   Square,
 } from 'lucide-react';
 import { FastingLog } from '../types';
+import { getLocalDateString } from '../lib/storage';
 
 interface FastingHistoryModalProps {
   isOpen: boolean;
@@ -45,12 +46,14 @@ export const FastingHistoryModal: React.FC<FastingHistoryModalProps> = ({
   // 7-day stats calculation
   const sevenDaysStats = useMemo(() => {
     const now = Date.now();
-    const sevenDaysAgo = now - 7 * 24 * 3600 * 1000;
+    const first = new Date(now);
+    first.setDate(first.getDate() - 6);
+    first.setHours(0, 0, 0, 0);
 
     // Filter logs in last 7 days
     const recentLogs = fastingLogs.filter((log) => {
       const startMs = new Date(log.start_time).getTime();
-      return startMs >= sevenDaysAgo;
+      return startMs >= first.getTime() && startMs <= now;
     });
 
     const totalSessions = recentLogs.length;
@@ -86,8 +89,9 @@ export const FastingHistoryModal: React.FC<FastingHistoryModalProps> = ({
       hasFast: boolean;
     }[] = [];
     for (let i = 6; i >= 0; i--) {
-      const d = new Date(now - i * 24 * 3600 * 1000);
-      const isoDate = d.toISOString().split('T')[0];
+      const d = new Date(now);
+      d.setDate(d.getDate() - i);
+      const isoDate = getLocalDateString(d);
       const dayName = d.toLocaleDateString('ru-RU', { weekday: 'short' });
       const dayNumber = d.getDate();
 
@@ -99,7 +103,7 @@ export const FastingHistoryModal: React.FC<FastingHistoryModalProps> = ({
       recentLogs.forEach((l) => {
         const start = new Date(l.start_time);
         const end = l.end_time ? new Date(l.end_time) : l.status === 'active' ? new Date() : null;
-        const logDateStr = start.toISOString().split('T')[0];
+        const logDateStr = getLocalDateString(start);
 
         if (logDateStr === isoDate && end) {
           hadFast = true;
@@ -133,18 +137,15 @@ export const FastingHistoryModal: React.FC<FastingHistoryModalProps> = ({
 
   // Filtered session list
   const displayedLogs = useMemo(() => {
-    const now = Date.now();
-    const sevenDaysAgo = now - 7 * 24 * 3600 * 1000;
-
     let list = [...fastingLogs];
     if (filter === '7days') {
-      list = list.filter((l) => new Date(l.start_time).getTime() >= sevenDaysAgo);
+      list = [...sevenDaysStats.recentLogs];
     } else if (filter === 'completed') {
       list = list.filter((l) => l.status === 'completed');
     }
 
     return list.sort((a, b) => new Date(b.start_time).getTime() - new Date(a.start_time).getTime());
-  }, [fastingLogs, filter]);
+  }, [fastingLogs, filter, sevenDaysStats]);
 
   const handleDelete = async (id: string) => {
     if (deletingId) return;

@@ -23,7 +23,7 @@ import { WaterModal } from './components/WaterModal';
 import { SupabaseModal } from './components/SupabaseModal';
 import { AiCoachModal } from './components/AiCoachModal';
 import { RecipeGeneratorModal } from './components/RecipeGeneratorModal';
-import { ProgressChartModal } from './components/ProgressChartModal';
+import { recentWeights } from './lib/progress';
 import { NotificationBanner } from './components/NotificationBanner';
 import { useNotificationScheduler } from './hooks/useNotificationScheduler';
 import { WorkoutProvider } from './context/WorkoutContext';
@@ -234,6 +234,24 @@ function Diary({
   const [isWaterModalOpen, setIsWaterModalOpen] = useState(false);
   const [isFavoritesModalOpen, setIsFavoritesModalOpen] = useState(false);
   const [isStatsModalOpen, setIsStatsModalOpen] = useState(false);
+  const [Charts, setCharts] = useState<typeof import('./components/ProgressChartModal').ProgressChartModal>();
+  const [chartFailed, setChartFailed] = useState(false);
+  useEffect(() => {
+    if (!isStatsModalOpen || Charts) return;
+    let active = true;
+    setChartFailed(false);
+    import('./components/ProgressChartModal').then(
+      ({ ProgressChartModal }) => {
+        if (active) setCharts(() => ProgressChartModal);
+      },
+      () => {
+        if (active) setChartFailed(true);
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [isStatsModalOpen, Charts]);
   const [recipeModal, setRecipeModal] = useState<{ isOpen: boolean; initialTab: 'recipe' | 'fridge' }>({
     isOpen: false,
     initialTab: 'recipe',
@@ -608,6 +626,17 @@ function Diary({
     alert(`✅ Тренировка "${title}" записана в дневник на ${selectedDate}!`);
   };
 
+  const updateMeasurements = (updated: WeightLog[]) => {
+    setWeights(updated);
+    saveWeightLogs(updated, currentUserEmail);
+    const latest = recentWeights(updated)[0];
+    if (latest && latest.id !== recentWeights(weights)[0]?.id && latest.weight_kg !== profile.weight_kg) {
+      const next = { ...profile, weight_kg: latest.weight_kg };
+      setProfile(next);
+      saveProfile(next, currentUserEmail);
+    }
+  };
+
   const handleSaveWeight = (weightKg: number) => {
     if (selectedDate > getTodayString()) {
       alert('🔒 Запись веса на будущие дни заблокирована!');
@@ -617,38 +646,13 @@ function Diary({
       id: `weight_${Date.now()}`,
       date: selectedDate,
       weight_kg: weightKg,
-      logged_at: selectedDate,
+      logged_at: new Date().toISOString(),
     };
-    setWeights((prev) => {
-      const updated = [newWeight, ...prev];
-      saveWeightLogs(updated, currentUserEmail || undefined);
-      return updated;
-    });
-    setProfile((prev) => {
-      const updatedP = { ...prev, weight_kg: weightKg };
-      saveProfile(updatedP, currentUserEmail || undefined);
-      return updatedP;
-    });
+    updateMeasurements([newWeight, ...weights]);
   };
 
   const handleDeleteWeight = (id: string) => {
-    setWeights((prev) => {
-      const updated = prev.filter((w) => w.id !== id);
-      saveWeightLogs(updated, currentUserEmail || undefined);
-
-      // If we deleted the weight, adjust profile.weight_kg to the latest remaining weight if available
-      if (updated.length > 0) {
-        const sorted = [...updated].sort((a, b) => b.date.localeCompare(a.date));
-        if (sorted[0]?.weight_kg) {
-          setProfile((prevProf) => {
-            const updatedProf = { ...prevProf, weight_kg: sorted[0].weight_kg };
-            saveProfile(updatedProf, currentUserEmail || undefined);
-            return updatedProf;
-          });
-        }
-      }
-      return updated;
-    });
+    updateMeasurements(weights.filter((w) => w.id !== id));
   };
 
   const handleAddWater = (amountMl: number) => {
@@ -1197,6 +1201,8 @@ function Diary({
           />
 
           <WeightModal
+            key={String(isWeightModalOpen) + selectedDate}
+            selectedDate={selectedDate}
             isOpen={isWeightModalOpen}
             onClose={() => setIsWeightModalOpen(false)}
             currentWeight={profile.weight_kg}
@@ -1205,12 +1211,23 @@ function Diary({
             onDeleteWeight={handleDeleteWeight}
           />
 
-          <ProgressChartModal
-            isOpen={isStatsModalOpen}
-            onClose={() => setIsStatsModalOpen(false)}
-            weights={weights}
-            meals={meals}
-          />
+          {isStatsModalOpen &&
+            (Charts ? (
+              <Charts isOpen onClose={() => setIsStatsModalOpen(false)} weights={weights} meals={meals} />
+            ) : (
+              <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/60 p-4">
+                <div role="status" className="rounded-2xl bg-white dark:bg-slate-900 p-5 space-y-3">
+                  <p>
+                    {chartFailed
+                      ? 'Не удалось загрузить графики. Проверьте соединение и откройте их снова.'
+                      : 'Загружаем графики…'}
+                  </p>
+                  <button className="font-bold text-orange-600" onClick={() => setIsStatsModalOpen(false)}>
+                    Закрыть
+                  </button>
+                </div>
+              </div>
+            ))}
 
           <WaterModal
             isOpen={isWaterModalOpen}

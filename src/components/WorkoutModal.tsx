@@ -3,6 +3,7 @@ import { Dumbbell, Check, RefreshCw, X, Clock, Flame, Plus, Calendar, MapPin } f
 import { WorkoutPlan, WorkoutLog, UserProfile, DailyWorkout } from '../types';
 import { WorkoutRestTimer } from './WorkoutRestTimer';
 import { useWorkout } from '../context/WorkoutContext';
+import { getTodayString } from '../lib/storage';
 
 interface WorkoutModalProps {
   isOpen: boolean;
@@ -60,8 +61,7 @@ export const WorkoutModal: React.FC<WorkoutModalProps> = ({
       schedule: [],
     };
 
-  const currentDateStr =
-    propSelectedDate || workoutContext?.selectedDate || new Date().toISOString().split('T')[0];
+  const currentDateStr = propSelectedDate || workoutContext?.selectedDate || getTodayString();
   const activeDayLabel = workoutContext?.activeDayName || activeWorkout.day || 'Сегодня';
   const isRegenerating = propIsRegenerating ?? workoutContext?.isGeneratingAi ?? false;
 

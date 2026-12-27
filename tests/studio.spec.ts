@@ -205,10 +205,10 @@ test('Telegram, empty diary, selective import, two devices and offline conflict'
   expect(errors).toEqual([]);
 });
 
-test('Guest diary stays local and has no access to the private workout feed', async ({ page }) => {
+test('Guest diary stays local and has no access to the private workout feed', async ({ page, baseURL }) => {
   const external: string[] = [];
   await page.route('**/*', async (r) => {
-    if (r.request().url().startsWith('http://127.0.0.1:39149/')) return r.continue();
+    if (new URL(r.request().url()).origin === new URL(baseURL!).origin) return r.continue();
     if (r.request().url().includes('rest/v1/') || r.request().url().includes('telegram.org/js'))
       external.push('external');
     return r.abort();
@@ -547,6 +547,46 @@ test('Viewing another week does not trigger a water reminder for a completed slo
     .poll(() => page.evaluate(() => Object.keys(localStorage).some((k) => k.includes('notif_sent_food'))))
     .toBe(true);
   expect(sent).toHaveLength(2);
+});
+
+test('Backdated weight does not replace the current measurement and charts load on demand', async ({
+  page,
+}) => {
+  const { getRow, errors } = await openDiary(page);
+  const openWeight = async () => {
+    await page.getByTitle('Добавить запись').click();
+    await page.getByText('Записать вес', { exact: true }).first().click();
+  };
+  const input = page.getByLabel('Вес за выбранный день (кг)');
+  const save = async (value: string) => {
+    await openWeight();
+    await input.fill(value);
+    await page.getByText('Сохранить замер', { exact: true }).click();
+    await expect.poll(() => getRow()?.payload.weights[0]?.weight_kg).toBe(Number(value));
+  };
+  await save('73.5');
+  await save('73.2');
+  await page.getByTitle('Предыдущая неделя').click();
+  await save('75');
+  expect(getRow().payload.profile.weight_kg).toBe(73.2);
+  await page.getByRole('button', { name: 'Сегодня', exact: true }).click();
+  await openWeight();
+  await expect(input).toHaveValue('73.2');
+  await page.getByTitle('Удалить замер', { exact: true }).first().click();
+  await expect.poll(() => getRow().payload.profile.weight_kg).toBe(73.5);
+  await expect(input).toHaveValue('73.5');
+  if (process.env.FITAI_SCREENSHOTS)
+    await page.screenshot({ path: process.env.FITAI_SCREENSHOTS + '/measurements.png' });
+  await page.getByLabel('Закрыть замеры').click();
+  await page.getByTitle('Графики прогресса').click();
+  await expect(page.getByText('Статистика (30 дней)')).toBeVisible();
+  await expect(page.locator('.recharts-surface').first()).toBeVisible();
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+  if (process.env.FITAI_SCREENSHOTS)
+    await page.screenshot({ path: process.env.FITAI_SCREENSHOTS + '/progress.png', animations: 'disabled' });
+  await page.evaluate(() => window.dispatchEvent(new Event('tg-back')));
+  await expect(page.getByText('Статистика (30 дней)')).toHaveCount(0);
+  expect(errors).toEqual([]);
 });
 
 test('Time slots send one reminder per category and respect disabling', async ({ page }) => {

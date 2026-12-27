@@ -13,6 +13,7 @@ import {
   ResponsiveContainer,
 } from 'recharts';
 import { WeightLog, MealLog } from '../types';
+import { progressDays } from '../lib/progress';
 
 interface ProgressChartModalProps {
   isOpen: boolean;
@@ -27,57 +28,7 @@ export const ProgressChartModal: React.FC<ProgressChartModalProps> = ({
   weights,
   meals,
 }) => {
-  // Process data for the last 30 days
-  const chartData = useMemo(() => {
-    const data: Record<string, { date: string; weight?: number; calories?: number }> = {};
-    const today = new Date();
-
-    // Initialize last 30 days
-    for (let i = 29; i >= 0; i--) {
-      const d = new Date(today);
-      d.setDate(today.getDate() - i);
-      // Format as YYYY-MM-DD
-      const dateStr = d.toISOString().split('T')[0];
-      // Format for display DD.MM
-      const displayDate = `${d.getDate().toString().padStart(2, '0')}.${(d.getMonth() + 1).toString().padStart(2, '0')}`;
-
-      data[dateStr] = { date: displayDate };
-    }
-
-    // Aggregate weights
-    weights.forEach((w) => {
-      if (data[w.date]) {
-        // Keep the latest weight if multiple per day
-        data[w.date].weight = w.weight_kg;
-      }
-    });
-
-    // Aggregate calories
-    meals.forEach((m) => {
-      if (data[m.date]) {
-        data[m.date].calories = (data[m.date].calories || 0) + m.calories;
-      }
-    });
-
-    // Fill missing weight values with the last known weight (forward fill)
-    let lastKnownWeight: number | undefined = undefined;
-
-    // First pass to find the earliest known weight in the period (if missing on day 0)
-    for (const w of [...weights].sort((a, b) => a.date.localeCompare(b.date))) {
-      if (w.date < Object.keys(data)[0]) {
-        lastKnownWeight = w.weight_kg;
-      }
-    }
-
-    return Object.values(data).map((day) => {
-      if (day.weight !== undefined) {
-        lastKnownWeight = day.weight;
-      } else if (lastKnownWeight !== undefined) {
-        day.weight = lastKnownWeight;
-      }
-      return day;
-    });
-  }, [weights, meals]);
+  const chartData = useMemo(() => progressDays(weights, meals, new Date()), [weights, meals]);
 
   if (!isOpen) return null;
 
@@ -97,6 +48,7 @@ export const ProgressChartModal: React.FC<ProgressChartModalProps> = ({
               Статистика (30 дней)
             </h2>
             <button
+              aria-label="Закрыть статистику"
               onClick={onClose}
               className="p-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full transition-colors"
             >
@@ -145,7 +97,7 @@ export const ProgressChartModal: React.FC<ProgressChartModalProps> = ({
                       name="Вес (кг)"
                       stroke="#10b981"
                       strokeWidth={3}
-                      dot={false}
+                      dot={{ r: 2 }}
                       activeDot={{ r: 6, fill: '#10b981', stroke: '#fff', strokeWidth: 2 }}
                     />
                   </LineChart>
