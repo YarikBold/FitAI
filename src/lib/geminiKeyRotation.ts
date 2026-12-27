@@ -1,24 +1,15 @@
 import { GoogleGenAI } from '@google/genai';
+import { configuredKeys } from '../../server/geminiKeys.js';
+export { getGeminiModel } from '../../server/geminiKeys.js';
 
 // Retrieve all Gemini API keys from environment
 export function getGeminiApiKeys(): string[] {
-  const keys = [
-    process.env.GEMINI_API_KEY,
-    process.env.GEMINI_API_KEY_1,
-    process.env.GEMINI_API_KEY_2,
-    process.env.GEMINI_API_KEY_3,
-    process.env.GEMINI_API_KEY_4,
-  ].filter((k): k is string => Boolean(k && k.trim().length > 0));
-
-  // Deduplicate keys while maintaining order
-  return Array.from(new Set(keys));
+  return configuredKeys().map(({ key }) => key);
 }
 
 let currentKeyIndex = 0;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-export const getGeminiModel = () => process.env.GEMINI_MODEL?.trim() || 'gemini-flash-latest';
 
 /**
  * Executes a Gemini API call with automatic key rotation and exponential backoff

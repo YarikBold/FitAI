@@ -3,6 +3,7 @@ import { rateLimit } from 'express-rate-limit';
 import { createClient } from '@supabase/supabase-js';
 import { validate3rd } from '@tma.js/init-data-node';
 import { antigravity } from './antigravity.js';
+import { configuredKeys } from './geminiKeys.js';
 
 const requireUser: RequestHandler = async (req, res, next) => {
   const token = req.get('authorization')?.match(/^Bearer (\S+)$/i)?.[1];
@@ -64,7 +65,7 @@ export function installIntegrations(app: Express) {
   app.use('/api/antigravity', antigravity);
   app.use('/api/sync', (_req, res) => res.sendStatus(410));
   app.use('/api/gemini', (_req, res, next) => {
-    if (!process.env.GEMINI_API_KEY) return res.status(503).json({ error: 'Gemini не настроен на сервере.' });
+    if (!configuredKeys().length) return res.status(503).json({ error: 'Gemini не настроен на сервере.' });
     next();
   });
   app.post('/api/telegram/notify', async (req, res) => {

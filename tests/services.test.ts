@@ -4,6 +4,7 @@ import { once } from 'node:events';
 import type { AddressInfo } from 'node:net';
 import { app } from '../server/app';
 import { geminiStatus } from '../server/geminiValidation';
+import { keyNames } from '../server/geminiKeys';
 
 test('Local HTTP contracts with simulated Auth, Gemini, Telegram and workout source', async (t) => {
   const server = app.listen(0, '127.0.0.1');
@@ -13,10 +14,11 @@ test('Local HTTP contracts with simulated Auth, Gemini, Telegram and workout sou
   });
   const base = 'http://127.0.0.1:' + (server.address() as AddressInfo).port;
   const request = globalThis.fetch;
+  for (const name of keyNames) delete process.env[name];
   Object.assign(process.env, {
     VITE_SUPABASE_URL: 'https://auth.invalid',
     VITE_SUPABASE_ANON_KEY: 'test',
-    GEMINI_API_KEY: 'synthetic',
+    GEMINI_API_KEY_3: 'synthetic',
     TELEGRAM_BOT_TOKEN: 'test',
     TELEGRAM_WEBHOOK_SECRET: 'local',
     FITAI_APP_URL: 'https://fit.invalid',

@@ -13,7 +13,7 @@
     "test": "tsx --test tests/*.test.ts",
     "test:e2e": "playwright test",
     "check:client": "tsx scripts/check-client.ts",
-    "postbuild": "npm run check:client"
+    "postbuild": "npm run check:client && tsx scripts/check-gemini.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

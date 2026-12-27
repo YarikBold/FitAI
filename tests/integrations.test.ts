@@ -4,6 +4,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { convertLogs } from '../server/antigravity';
 import { telegramRecipient } from '../server/integrations';
+import { keyNames } from '../server/geminiKeys';
 
 test('Antigravity preview filters incomplete sessions and duplicate IDs', () => {
   const row = { user_id: 'demo', id: '1', date: '2026-01-01', completed: true };
@@ -30,7 +31,7 @@ test('FitAI guards APIs with a Supabase session and binds the preview to the acc
   const base = 'http://127.0.0.1:' + (local.address() as AddressInfo).port;
   process.env.VITE_SUPABASE_URL = 'http://127.0.0.1:' + (identity.address() as AddressInfo).port;
   process.env.VITE_SUPABASE_ANON_KEY = 'demo';
-  delete process.env.GEMINI_API_KEY;
+  for (const name of keyNames) delete process.env[name];
   delete process.env.TELEGRAM_BOT_TOKEN;
   const post = (path: string, id?: string) =>
     fetch(base + '/api/' + path, {
