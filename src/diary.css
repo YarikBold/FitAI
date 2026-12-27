@@ -798,3 +798,61 @@
     min-height: 72px;
   }
 }
+.fit-schedule-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+.fit-schedule-days button {
+  display: grid;
+  place-items: center;
+  gap: 6px;
+  min-height: 60px;
+  padding: 8px 0;
+  background: var(--surface);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--dim);
+  border-radius: 14px;
+}
+.fit-schedule-days button[aria-pressed='true'] {
+  background: var(--apricot);
+  color: #281c13;
+}
+.fit-workout,
+.fit-import {
+  background: var(--surface);
+  border: 1px solid var(--hair);
+  border-radius: var(--curve);
+  color: var(--ink);
+}
+.fit-import {
+  padding: 14px;
+  font-size: 13px;
+}
+.fit-import summary {
+  color: var(--pine);
+}
+.fit-training > div:first-child {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.fit-training > div:first-child button {
+  background: var(--apricot);
+  color: #281c13;
+  box-shadow: none;
+}
+.fit-training > div:first-child button svg {
+  color: inherit;
+}
+@media (max-width: 365px) {
+  .fit-workout {
+    padding: 11px;
+  }
+  .fit-schedule-days {
+    gap: 2px;
+  }
+  .fit-head .fit-brand svg {
+    display: none;
+  }
+}

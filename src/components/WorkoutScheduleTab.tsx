@@ -2,7 +2,6 @@ import { apiFetch } from '../lib/supabase';
 import React, { useState, useRef, useEffect } from 'react';
 import {
   Dumbbell,
-  Calendar,
   Sparkles,
   Edit3,
   CheckCircle2,
@@ -11,8 +10,6 @@ import {
   Save,
   X,
   Coffee,
-  ChevronLeft,
-  ChevronRight,
   Flame,
   Info,
   Clock,
@@ -92,15 +89,6 @@ export const WorkoutScheduleTab: React.FC<WorkoutScheduleTabProps> = ({
   // Checkbox state in edit modal (Stage 3)
   const [saveCopyToNotes, setSaveCopyToNotes] = useState<boolean>(false);
 
-  // Horizontal day selector scroll container and button refs
-  const daysContainerRef = useRef<HTMLDivElement>(null);
-  const dayButtonRefs = useRef<{ [key: string]: HTMLButtonElement | null }>({});
-
-  // Mouse drag-to-scroll state for desktop ribbon scrolling
-  const [isDragging, setIsDragging] = useState(false);
-  const [startX, setStartX] = useState(0);
-  const [scrollLeft, setScrollLeft] = useState(0);
-
   // AI Venue Adaptation loading state
   const [isAdaptingVenue, setIsAdaptingVenue] = useState(false);
   const [venueAdaptMessage, setVenueAdaptMessage] = useState<string | null>(null);
@@ -115,18 +103,6 @@ export const WorkoutScheduleTab: React.FC<WorkoutScheduleTabProps> = ({
   const [selectedVenue, setSelectedVenue] = useState<'home' | 'outdoor' | 'gym'>(
     profile.workout_venue || 'gym',
   );
-
-  // Auto-scroll active day into view when activeDayName changes
-  useEffect(() => {
-    const activeBtn = dayButtonRefs.current[activeDayName];
-    if (activeBtn && daysContainerRef.current) {
-      activeBtn.scrollIntoView({
-        behavior: 'smooth',
-        block: 'nearest',
-        inline: 'center',
-      });
-    }
-  }, [activeDayName]);
 
   // Synchronize active day when calendar date selectedDate changes
   useEffect(() => {
@@ -154,25 +130,6 @@ export const WorkoutScheduleTab: React.FC<WorkoutScheduleTabProps> = ({
     if (d === 'суббота') return 'в субботу';
     if (d === 'воскресенье') return 'в воскресенье';
     return `в ${d}`;
-  };
-
-  const handleMouseDown = (e: React.MouseEvent) => {
-    if (!daysContainerRef.current) return;
-    setIsDragging(true);
-    setStartX(e.pageX - daysContainerRef.current.offsetLeft);
-    setScrollLeft(daysContainerRef.current.scrollLeft);
-  };
-
-  const handleMouseLeaveOrUp = () => {
-    setIsDragging(false);
-  };
-
-  const handleMouseMove = (e: React.MouseEvent) => {
-    if (!isDragging || !daysContainerRef.current) return;
-    e.preventDefault();
-    const x = e.pageX - daysContainerRef.current.offsetLeft;
-    const walk = (x - startX) * 1.5;
-    daysContainerRef.current.scrollLeft = scrollLeft - walk;
   };
 
   // Find workout for active day
@@ -222,19 +179,6 @@ export const WorkoutScheduleTab: React.FC<WorkoutScheduleTabProps> = ({
       setEditCalories(targetW.estimated_calories_burn || 0);
       setEditExercises(targetW.exercises || []);
     }
-  };
-
-  // Switch to next or previous day
-  const handlePrevDay = () => {
-    const currentIndex = DAYS_OF_WEEK.indexOf(activeDayName);
-    const prevIndex = (currentIndex - 1 + 7) % 7;
-    handleSelectDay(DAYS_OF_WEEK[prevIndex]);
-  };
-
-  const handleNextDay = () => {
-    const currentIndex = DAYS_OF_WEEK.indexOf(activeDayName);
-    const nextIndex = (currentIndex + 1) % 7;
-    handleSelectDay(DAYS_OF_WEEK[nextIndex]);
   };
 
   // Start editing current day
@@ -635,95 +579,30 @@ export const WorkoutScheduleTab: React.FC<WorkoutScheduleTabProps> = ({
         </div>
       </div>
 
-      {/* Days of Week Tabs Switcher */}
-      <div className="bg-white dark:bg-slate-900 p-3 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-2.5">
-        <div className="flex items-center justify-between px-0.5">
-          <div>
-            <span className="text-xs font-black text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
-              <Calendar className="w-4 h-4 text-orange-500" />
-              <span>Выберите день недели:</span>
-              <strong className="text-orange-600 dark:text-orange-400 font-black ml-1 text-xs">
-                {activeDayName}
-              </strong>
-            </span>
-          </div>
-
-          <div className="flex items-center gap-1">
+      <div className="fit-schedule-days" role="group" aria-label="Дни тренировок">
+        {DAYS_OF_WEEK.map((day, index) => {
+          const w = workoutPlan.schedule.find((item) => item.day.toLowerCase() === day.toLowerCase());
+          const rest = !w || w.type === 'rest' || w.workout_name.toLowerCase().includes('выходной');
+          const Icon = rest ? Coffee : Dumbbell;
+          return (
             <button
-              onClick={handlePrevDay}
-              className="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition-colors flex items-center gap-0.5"
-              title="Предыдущий день"
+              key={day}
+              onClick={() => handleSelectDay(day)}
+              aria-pressed={day.toLowerCase() === activeDayName.toLowerCase()}
+              aria-label={day + ' · ' + (rest ? 'Отдых' : 'Тренировка')}
             >
-              <ChevronLeft className="w-4 h-4" />
-              <span>Пред.</span>
+              {['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'][index]}
+              <Icon size={16} aria-hidden="true" />
             </button>
-            <button
-              onClick={handleNextDay}
-              className="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition-colors flex items-center gap-0.5"
-              title="Следующий день"
-            >
-              <span>След.</span>
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-
-        {/* Days Pills Horizontal Scroll */}
-        <div
-          ref={daysContainerRef}
-          onMouseDown={handleMouseDown}
-          onMouseLeave={handleMouseLeaveOrUp}
-          onMouseUp={handleMouseLeaveOrUp}
-          onMouseMove={handleMouseMove}
-          className="flex gap-2 overflow-x-auto pb-2 pt-0.5 scrollbar-none snap-x touch-pan-x cursor-grab active:cursor-grabbing select-none"
-          style={{ WebkitOverflowScrolling: 'touch' }}
-        >
-          {DAYS_OF_WEEK.map((day) => {
-            const dayWorkout = workoutPlan.schedule.find((w) => w.day.toLowerCase() === day.toLowerCase());
-            const isDayRest =
-              !dayWorkout ||
-              dayWorkout.type === 'rest' ||
-              dayWorkout.workout_name.toLowerCase().includes('выходной');
-
-            const isSelected = activeDayName.toLowerCase() === day.toLowerCase();
-
-            return (
-              <button
-                key={day}
-                ref={(el) => {
-                  dayButtonRefs.current[day] = el;
-                }}
-                onClick={() => handleSelectDay(day)}
-                className={`px-3 py-2 rounded-2xl text-xs font-extrabold transition-all shrink-0 flex flex-col items-center justify-center gap-0.5 border min-w-[95px] snap-center ${
-                  isSelected
-                    ? 'bg-gradient-to-r from-orange-500 to-amber-500 text-white border-orange-500 shadow-md shadow-orange-500/20 scale-[1.02]'
-                    : isDayRest
-                      ? 'bg-slate-50 dark:bg-slate-800/60 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
-                      : 'bg-orange-50/80 dark:bg-orange-950/40 text-orange-950 dark:text-orange-200 border-orange-200 dark:border-orange-800/80 hover:bg-orange-100 dark:hover:bg-orange-900/60'
-                }`}
-              >
-                <span
-                  className={`text-xs font-extrabold ${isSelected ? 'text-white' : 'text-slate-900 dark:text-slate-100'}`}
-                >
-                  {day}
-                </span>
-                <span
-                  className={`text-[10px] font-bold ${isSelected ? 'text-orange-100' : isDayRest ? 'text-sky-600 dark:text-sky-400' : 'text-orange-600 dark:text-orange-400'}`}
-                >
-                  {isDayRest ? '😴 Выходной' : '🏋️ Тренировка'}
-                </span>
-              </button>
-            );
-          })}
-        </div>
+          );
+        })}
       </div>
-
       {/* Active Day Workout Card */}
-      <div className="bg-white dark:bg-slate-900 rounded-3xl p-4 shadow-lg border border-slate-200 dark:border-slate-800 space-y-4 relative text-slate-900 dark:text-slate-100">
+      <div className="fit-workout p-4 space-y-4 relative">
         {/* Status Badge & Workout Title */}
         <div className="border-b border-slate-100 dark:border-slate-800 pb-3.5 space-y-2">
           {/* Top Row: Status badge on Left, "В заметки" and Edit on Right */}
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <span
               className={`text-xs font-black px-2.5 py-1 rounded-full border whitespace-nowrap inline-flex items-center shrink-0 ${
                 isRestDay
@@ -731,7 +610,7 @@ export const WorkoutScheduleTab: React.FC<WorkoutScheduleTabProps> = ({
                   : 'bg-emerald-50 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
               }`}
             >
-              {isRestDay ? '😴 ВЫХОДНОЙ ДЕНЬ' : '🏋️‍♂️ ТРЕНИРОВОЧНЫЙ ДЕНЬ'}
+              {isRestDay ? 'Отдых' : 'Тренировка'}
             </span>
 
             <div className="flex items-center gap-1.5 shrink-0">

@@ -202,6 +202,26 @@ test('Telegram, empty diary, selective import, two devices and offline conflict'
   expect(errors).toEqual([]);
 });
 
+test('Weekly workout selector stays within a narrow viewport', async ({ page }) => {
+  await openDiary(page);
+  await page.setViewportSize({ width: 320, height: 680 });
+  await page.getByTitle('График тренировок').click();
+  const strip = page.getByRole('group', { name: 'Дни тренировок' });
+  const buttons = strip.getByRole('button');
+  await expect(buttons).toHaveCount(7);
+  await buttons.last().click();
+  await expect(buttons.last()).toHaveAttribute('aria-pressed', 'true');
+  await buttons.first().click();
+  await expect(buttons.first()).toHaveAttribute('aria-pressed', 'true');
+  await expect
+    .poll(() =>
+      strip.evaluate((e) => e.scrollWidth <= e.clientWidth && e.getBoundingClientRect().right <= innerWidth),
+    )
+    .toBe(true);
+  if (process.env.FITAI_SCREENSHOTS)
+    await page.screenshot({ path: process.env.FITAI_SCREENSHOTS + '/week-small.png' });
+});
+
 test('Guest diary stays local and has no access to the private workout feed', async ({ page, baseURL }) => {
   const external: string[] = [];
   await page.route('**/*', async (r) => {

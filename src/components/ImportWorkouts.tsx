@@ -47,7 +47,7 @@ export function ImportWorkouts({
     }
   }
   return (
-    <details className="mx-auto max-w-md bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 p-3 text-xs space-y-3">
+    <details className="fit-import mx-auto max-w-md space-y-3">
       <summary className="font-bold cursor-pointer">Импорт из Antigravity.me</summary>
       <p>
         Проверьте последние 50 тренировок с сервера или выберите JSON из /api/logs. Записи без расхода калорий
