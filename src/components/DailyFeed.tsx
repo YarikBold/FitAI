@@ -170,82 +170,24 @@ export const DailyFeed: React.FC<DailyFeedProps> = ({
   const hasEntries = meals.length > 0 || workouts.length > 0 || weights.length > 0;
 
   return (
-    <div className="max-w-md mx-auto my-4 px-1 pb-24">
-      {/* Section Header */}
-      <div className="flex items-center justify-between mb-3 px-1">
-        <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100 tracking-tight flex items-center gap-1.5">
-          <span>Лента активности за день</span>
-          {isFutureDate && (
-            <span className="text-[10px] bg-red-50 dark:bg-red-950/70 text-red-600 dark:text-red-400 px-2 py-0.5 rounded-full font-semibold border border-red-200 dark:border-red-900/80 flex items-center gap-1">
-              <Lock className="w-3 h-3 text-red-500" />
-              <span>Заблокировано</span>
-            </span>
-          )}
-        </h2>
-        <span className="text-[11px] text-slate-400 dark:text-slate-400 font-medium">
-          Нажмите на блюдо для ИИ-инфо
-        </span>
+    <div className="fit-feed">
+      <div className="fit-between">
+        <h2>{workouts.length || weights.length ? 'Записи за день' : 'Приёмы пищи'}</h2>
+        <small>{meals.reduce((n, m) => n + m.calories, 0).toLocaleString('ru-RU')} ккал</small>
       </div>
-
-      {/* AI Day Analysis Button Banner */}
-      {meals.length > 0 && !isFutureDate && (
-        <div className="mb-3.5">
-          <button
-            onClick={handleAnalyzeDay}
-            className="w-full p-3.5 bg-gradient-to-r from-amber-500 via-orange-500 to-amber-600 hover:from-amber-600 hover:to-orange-600 text-white font-extrabold text-xs rounded-2xl shadow-md shadow-orange-500/20 active:scale-[0.99] transition-all flex items-center justify-between group border border-orange-300/40"
-          >
-            <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-xl bg-white/20 backdrop-blur-sm flex items-center justify-center shrink-0">
-                <Sparkles className="w-4 h-4 text-amber-100 fill-amber-100 animate-pulse" />
-              </div>
-              <div className="text-left">
-                <span className="block leading-tight text-white text-xs font-black">
-                  Проанализировать день с ИИ
-                </span>
-                <span className="text-[10px] text-amber-100/90 font-medium block mt-0.5">
-                  Оценка рациона, КБЖУ и персональные советы
-                </span>
-              </div>
-            </div>
-            <span className="bg-white/20 text-white text-[10px] font-extrabold px-3 py-1.5 rounded-xl backdrop-blur-sm group-hover:bg-white group-hover:text-orange-600 transition-colors shrink-0 flex items-center gap-1">
-              <span>Анализ</span>
-              <Sparkles className="w-3 h-3" />
-            </span>
-          </button>
-        </div>
-      )}
-
       {!hasEntries ? (
-        /* Empty State Card */
-        <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 border border-slate-100 dark:border-slate-800 shadow-sm text-center my-2">
-          <div className="w-12 h-12 rounded-2xl bg-orange-50 dark:bg-orange-950/60 text-orange-500 dark:text-orange-400 flex items-center justify-center mx-auto mb-3">
-            {isFutureDate ? (
-              <Lock className="w-6 h-6 text-slate-400 dark:text-slate-500" />
-            ) : (
-              <Sparkles className="w-6 h-6 stroke-[1.75]" />
-            )}
-          </div>
-          <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">
-            {isFutureDate ? 'Запись на будущие дни недоступна' : 'Записей пока нет'}
-          </h3>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-xs mx-auto">
-            {isFutureDate
-              ? 'Этот день ещё не наступил. Выберите сегодняшний или прошедший день для ведения дневника.'
-              : 'Добавьте ваш первый прием пищи, тренировку или вес с помощью кнопки «+» внизу.'}
-          </p>
-          {!isFutureDate && (
-            <button
-              onClick={onOpenFAB}
-              className="mt-4 px-4 py-2 bg-gradient-to-r from-orange-500 to-amber-500 text-white text-xs font-semibold rounded-2xl shadow-md shadow-orange-500/20 inline-flex items-center gap-1.5 hover:opacity-95"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Добавить запись</span>
+        <div className="fit-empty">
+          {isFutureDate ? (
+            'Записи на будущие дни недоступны'
+          ) : (
+            <button onClick={onOpenFAB}>
+              <Plus size={18} />
+              Добавить запись
             </button>
           )}
         </div>
       ) : (
-        /* List of Meals and Workouts */
-        <div className="space-y-2.5">
+        <div className="fit-feed-list">
           <AnimatePresence initial={false} mode="popLayout">
             {/* Workouts First or Chronological */}
             {workouts.map((workout) => (
@@ -334,119 +276,78 @@ export const DailyFeed: React.FC<DailyFeedProps> = ({
                   whileTap={{ scale: 0.99 }}
                   exit={{ opacity: 0, scale: 0.9, x: 20, transition: { duration: 0.2 } }}
                   transition={{ type: 'spring', stiffness: 380, damping: 26 }}
-                  onClick={() => {
-                    setSelectedMealModal(meal);
-                    setPortionCount(meal.portion || 1);
-                  }}
-                  className="bg-white dark:bg-slate-900 rounded-2xl p-3.5 border border-slate-100 dark:border-slate-800 shadow-sm flex items-center justify-between hover:border-orange-300 dark:hover:border-orange-700 hover:shadow-md transition-all cursor-pointer group relative"
+                  className="fit-meal"
                 >
-                  <div className="flex items-center gap-3">
-                    {(() => {
-                      const thumbnailUrl = getFoodThumbnailUrl(meal.title, meal.meal_type, meal.photo_url);
-                      return (
-                        <div className="relative">
-                          <img
-                            src={thumbnailUrl}
-                            alt={meal.title}
-                            referrerPolicy="no-referrer"
-                            className="w-11 h-11 rounded-2xl object-cover flex-shrink-0 border border-slate-100 dark:border-slate-800 group-hover:scale-105 transition-transform shadow-xs"
-                          />
-                        </div>
-                      );
-                    })()}
-
-                    <div>
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <h3 className="text-xs font-bold text-slate-800 dark:text-slate-100 group-hover:text-orange-600 dark:group-hover:text-orange-400 transition-colors">
-                          {meal.title}
-                          {meal.portion && meal.portion !== 1 ? ` (${meal.portion} порц.)` : ''}
-                        </h3>
-                        <span
-                          className={`text-[9px] px-1.5 py-0.5 rounded-full font-semibold border ${getMealTypeColor(
-                            meal.meal_type,
-                          )}`}
-                        >
-                          {getMealTypeName(meal.meal_type)}
-                        </span>
-                      </div>
-
-                      {/* BZhUK Badges & Time */}
-                      <div className="flex items-center gap-2 text-[10px] text-slate-500 dark:text-slate-400 font-medium mt-1 flex-wrap">
-                        <span className="flex items-center gap-0.5 text-slate-400 dark:text-slate-500">
-                          <Clock className="w-3 h-3 text-slate-300 dark:text-slate-600" />
-                          <span>{formatLoggedAtTime(meal.logged_at)}</span>
-                        </span>
-                        <span>•</span>
-                        <span className="text-blue-600 dark:text-blue-400 font-semibold">
-                          Б {Math.round(meal.proteins_g)}г
-                        </span>
-                        <span className="text-amber-600 dark:text-amber-400 font-semibold">
-                          Ж {Math.round(meal.fats_g)}г
-                        </span>
-                        <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
-                          У {Math.round(meal.carbs_g)}г
-                        </span>
-                        {meal.fiber_g > 0 && (
-                          <span className="text-teal-600 dark:text-teal-400 font-semibold">
-                            Кл {Math.round(meal.fiber_g)}г
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-xs font-extrabold text-slate-900 dark:text-slate-100 bg-slate-50 dark:bg-slate-800 border border-slate-100 dark:border-slate-700/80 px-2.5 py-1 rounded-xl">
-                      {meal.calories} ккал
+                  <button
+                    className="fit-product"
+                    onClick={() => {
+                      setSelectedMealModal(meal);
+                      setPortionCount(meal.portion || 1);
+                    }}
+                  >
+                    <img
+                      alt=""
+                      referrerPolicy="no-referrer"
+                      src={getFoodThumbnailUrl(meal.meal_type, meal.photo_url)}
+                    />
+                    <span>
+                      <strong>{meal.title}</strong>
+                      <small>
+                        {getMealTypeName(meal.meal_type)} · {meal.logged_at?.slice(0, 5)}
+                      </small>
                     </span>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        const mealData: Omit<FavoriteMeal, 'id'> = {
-                          title: meal.title,
-                          calories: meal.calories,
-                          proteins_g: meal.proteins_g,
-                          fats_g: meal.fats_g,
-                          carbs_g: meal.carbs_g,
-                          fiber_g: meal.fiber_g || 0,
-                          meal_type: meal.meal_type,
-                          icon:
-                            meal.meal_type === 'breakfast'
-                              ? '🥣'
-                              : meal.meal_type === 'lunch'
-                                ? '🍗'
-                                : meal.meal_type === 'dinner'
-                                  ? '🥗'
-                                  : '🧀',
-                        };
-                        if (onToggleFavorite) {
-                          onToggleFavorite(mealData);
-                        } else if (!isFav && onSaveNewFavorite) {
-                          onSaveNewFavorite(mealData);
-                        }
-                      }}
-                      className={`p-2 sm:p-2.5 min-w-[42px] min-h-[42px] flex items-center justify-center rounded-2xl transition-all touch-manipulation active:scale-110 ${
-                        isFav
-                          ? 'text-amber-500 bg-amber-50 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-700 shadow-sm scale-105'
-                          : 'text-slate-300 dark:text-slate-600 hover:text-amber-500 hover:bg-amber-50 dark:hover:bg-amber-950/40 border border-transparent'
-                      }`}
-                      title={isFav ? 'Удалить из избранного' : 'Добавить в избранное'}
-                    >
-                      <Star className={`w-4 h-4 ${isFav ? 'fill-amber-400 text-amber-500' : ''}`} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onDeleteMeal(meal.id);
-                      }}
-                      className="p-1.5 rounded-lg text-slate-300 dark:text-slate-600 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/50 transition-colors"
-                      title="Удалить"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
+                    <b>
+                      {meal.calories}
+                      <small>ккал</small>
+                    </b>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      const mealData: Omit<FavoriteMeal, 'id'> = {
+                        title: meal.title,
+                        calories: meal.calories,
+                        proteins_g: meal.proteins_g,
+                        fats_g: meal.fats_g,
+                        carbs_g: meal.carbs_g,
+                        fiber_g: meal.fiber_g || 0,
+                        meal_type: meal.meal_type,
+                        icon:
+                          meal.meal_type === 'breakfast'
+                            ? '🥣'
+                            : meal.meal_type === 'lunch'
+                              ? '🍗'
+                              : meal.meal_type === 'dinner'
+                                ? '🥗'
+                                : '🧀',
+                      };
+                      if (onToggleFavorite) {
+                        onToggleFavorite(mealData);
+                      } else if (!isFav && onSaveNewFavorite) {
+                        onSaveNewFavorite(mealData);
+                      }
+                    }}
+                    className={`p-2 sm:p-2.5 min-w-[42px] min-h-[42px] flex items-center justify-center rounded-2xl transition-all touch-manipulation active:scale-110 ${
+                      isFav
+                        ? 'text-amber-500 bg-amber-50 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-700 shadow-sm scale-105'
+                        : 'text-slate-300 dark:text-slate-600 hover:text-amber-500 hover:bg-amber-50 dark:hover:bg-amber-950/40 border border-transparent'
+                    }`}
+                    title={isFav ? 'Удалить из избранного' : 'Добавить в избранное'}
+                  >
+                    <Star className={`w-4 h-4 ${isFav ? 'fill-amber-400 text-amber-500' : ''}`} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onDeleteMeal(meal.id);
+                    }}
+                    className="p-1.5 rounded-lg text-slate-300 dark:text-slate-600 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/50 transition-colors"
+                    title="Удалить"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
                 </motion.div>
               );
             })}
@@ -505,6 +406,12 @@ export const DailyFeed: React.FC<DailyFeedProps> = ({
         </div>
       )}
 
+      {meals.length > 0 && !isFutureDate && (
+        <button className="fit-insight" onClick={handleAnalyzeDay}>
+          <Sparkles size={17} />
+          Проанализировать день с ИИ
+        </button>
+      )}
       {/* Meal Details & AI Analysis Modal */}
       {selectedMealModal &&
         (() => {
@@ -707,7 +614,6 @@ export const DailyFeed: React.FC<DailyFeedProps> = ({
                 {/* Attached Photo or Generated Illustration */}
                 {(() => {
                   const imgUrl = getFoodThumbnailUrl(
-                    selectedMealModal.title,
                     selectedMealModal.meal_type,
                     selectedMealModal.photo_url,
                   );

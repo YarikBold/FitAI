@@ -5,7 +5,9 @@ export function MealEstimate({
   calories,
   macros,
   onChange,
+  manual = false,
 }: {
+  manual?: boolean;
   calories: number;
   macros: MacroNutrients;
   onChange: (calories: number, macros: MacroNutrients) => void;
@@ -20,7 +22,9 @@ export function MealEstimate({
   return (
     <fieldset className="grid grid-cols-2 gap-2 text-xs">
       <legend className="pb-2 font-semibold">
-        Оценка приблизительная. Проверьте порцию и исправьте значения перед сохранением.
+        {manual
+          ? 'Пищевая ценность за всю порцию'
+          : 'Оценка приблизительная. Проверьте порцию и исправьте значения перед сохранением.'}
       </legend>
       {(Object.keys(fields) as (keyof typeof fields)[]).map((key) => (
         <label key={key} className={key === 'calories' ? 'col-span-2' : ''}>

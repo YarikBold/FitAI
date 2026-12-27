@@ -1,3 +1,4 @@
+import { getLocalDateString, loadSteps, loadWaterIntake } from '../lib/storage';
 import React, { useMemo } from 'react';
 import { X, TrendingUp, Activity, Flame } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
@@ -20,6 +21,8 @@ interface ProgressChartModalProps {
   onClose: () => void;
   weights: WeightLog[];
   meals: MealLog[];
+  email?: string;
+  onDay: (date: string) => void;
 }
 
 export const ProgressChartModal: React.FC<ProgressChartModalProps> = ({
@@ -27,13 +30,28 @@ export const ProgressChartModal: React.FC<ProgressChartModalProps> = ({
   onClose,
   weights,
   meals,
+  email,
+  onDay,
 }) => {
+  const [metric, setMetric] = React.useState(0);
+  const [index, setIndex] = React.useState(6);
   const chartData = useMemo(() => progressDays(weights, meals, new Date()), [weights, meals]);
   const measurements = chartData.filter((day) => day.weight !== undefined);
   const last = measurements.at(-1);
   const hasMeals = chartData.some((day) => day.calories !== undefined);
 
   if (!isOpen) return null;
+  const today = new Date();
+  const week = chartData.slice(-7).map((day, i) => {
+    const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() + i - 6);
+    const key = getLocalDateString(date);
+    const value =
+      metric === 0 ? (day.calories ?? 0) : metric === 1 ? loadWaterIntake(key, email) : loadSteps(key, email);
+    return { key, value, day: date.toLocaleDateString('ru-RU', { weekday: 'short' }), label: day.date };
+  });
+  const unit = ['ккал', 'мл', 'шагов'][metric],
+    max = Math.max(1, ...week.map((d) => d.value));
+  const point = week[index];
 
   return (
     <AnimatePresence>
@@ -48,7 +66,7 @@ export const ProgressChartModal: React.FC<ProgressChartModalProps> = ({
           <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex justify-between items-center bg-slate-50/50 dark:bg-slate-900/50">
             <h2 className="text-lg font-bold text-slate-800 dark:text-white flex items-center gap-2">
               <TrendingUp className="w-5 h-5 text-indigo-500" />
-              Статистика (30 дней)
+              Прогресс
             </h2>
             <button
               aria-label="Закрыть статистику"
@@ -61,6 +79,38 @@ export const ProgressChartModal: React.FC<ProgressChartModalProps> = ({
 
           {/* Charts Container */}
           <div className="p-4 overflow-y-auto space-y-6 flex-1">
+            <section className="fit-week">
+              <h3>Последние 7 дней</h3>
+              <div>
+                {['Калории', 'Вода', 'Шаги'].map((m, i) => (
+                  <button key={m} aria-pressed={metric === i} onClick={() => setMetric(i)}>
+                    {m}
+                  </button>
+                ))}
+              </div>
+              <strong aria-live="polite">
+                {point.label} · {point.value.toLocaleString('ru-RU')} {unit}
+              </strong>
+              <div className="fit-bars">
+                {week.map((d, i) => (
+                  <button
+                    key={d.key}
+                    aria-label={d.label + ' · ' + d.value + ' ' + unit}
+                    aria-pressed={i === index}
+                    onClick={() => setIndex(i)}
+                  >
+                    <span>
+                      <i style={{ height: (100 * d.value) / max + '%' }} />
+                    </span>
+                    {d.day}
+                  </button>
+                ))}
+              </div>
+              <button className="fit-insight" onClick={() => onDay(point.key)}>
+                Открыть дневник за {point.label}
+              </button>
+            </section>
+            <h3 className="font-bold">Статистика (30 дней)</h3>
             {/* Weight Chart */}
             <div className="bg-slate-50 dark:bg-slate-800/50 rounded-2xl p-4 border border-slate-100 dark:border-slate-800">
               <h3 className="text-sm font-bold text-slate-700 dark:text-slate-300 mb-4 flex items-center gap-2">

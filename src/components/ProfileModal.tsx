@@ -219,6 +219,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
       target_calories: Number(formData.target_calories) || calc.target_calories,
       macros: formData.macros || calc.macros,
       water_ml: Number(formData.water_ml) || calc.water_ml,
+      daily_steps: Number(formData.daily_steps) || profile.daily_steps || 10000,
       updated_at: Date.now(),
     };
 
@@ -761,6 +762,25 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               />
             </div>
 
+            {(['water_ml', 'daily_steps'] as const).map((key) => (
+              <label key={key} className="flex items-center justify-between text-xs font-bold">
+                {key === 'water_ml' ? 'Вода за день (мл)' : 'Шаги за день'}
+                <input
+                  className="w-24 rounded-xl border p-1.5 text-right"
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  required
+                  value={formData[key] ?? ''}
+                  onChange={(e) =>
+                    setFormData({
+                      ...formData,
+                      [key]: e.target.value ? Math.max(1, Math.round(Number(e.target.value))) : undefined,
+                    })
+                  }
+                />
+              </label>
+            ))}
             {/* Macros */}
             <div className="grid grid-cols-4 gap-1.5 text-center text-xs pt-1">
               <div>

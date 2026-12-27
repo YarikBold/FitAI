@@ -128,10 +128,7 @@ test('Telegram, empty diary, selective import, two devices and offline conflict'
   for (const key of ['meals', 'weights', 'workouts', 'notes', 'favorites', 'fasting_logs'])
     expect(getRow().payload[key]).toEqual([]);
   expect(getRow().payload.steps).toEqual({});
-  await page
-    .getByText(/График тренировок/)
-    .first()
-    .click();
+  await page.getByTitle('График тренировок').first().click();
   await page.getByText('Импорт из Antigravity.me').click();
   await page.getByText('Проверить сервер').click();
   await page.getByLabel('Начиная с').fill('2026-01-01');
@@ -216,10 +213,7 @@ test('Guest diary stays local and has no access to the private workout feed', as
   await page.goto('/');
   await page.getByText('Открыть демо без входа').click();
   await page.getByTitle('Добавить 250 мл').click();
-  await page
-    .getByText(/График тренировок/)
-    .first()
-    .click();
+  await page.getByTitle('График тренировок').first().click();
   await expect(page.getByText('Импорт из Antigravity.me')).toHaveCount(0);
   await page.getByTitle('Выйти из аккаунта').click();
   await expect(page.getByText('Открыть демо без входа')).toBeVisible();
@@ -282,6 +276,7 @@ for (const type of ['invite', 'recovery']) {
 
 test('Mini App theme, safe area, text correction, native close and expired session', async ({ page }) => {
   const { getRow, expire, errors } = await openDiary(page);
+  await page.getByTitle('Выбрать дату').click();
   await page.getByTitle('Предыдущая неделя').click();
   const expectedDate = await page.evaluate(() => {
     const d = new Date();
@@ -461,7 +456,7 @@ test('Telegram notifications require opt-in for this launch and stop after disab
 
 test('Telegram header keeps cloud status clear of controls on small screens', async ({ page }) => {
   const { errors } = await openDiary(page);
-  const header = page.locator('header').filter({ has: page.locator('#header-ai-btn') });
+  const header = page.locator('header').filter({ has: page.getByTitle('Профиль и настройки') });
   await expect(header.getByText('В облаке')).toBeVisible();
   for (const width of [320, 360, 375, 390, 430, 480]) {
     await page.setViewportSize({ width, height: 812 });
@@ -472,7 +467,7 @@ test('Telegram header keeps cloud status clear of controls on small screens', as
             el.getBoundingClientRect(),
           ).filter((r) => r.width > 0);
           return (
-            rects.length >= 6 &&
+            rects.length >= 5 &&
             rects.every(
               (r, i) => r.left >= 0 && r.right <= innerWidth && (!i || r.left >= rects[i - 1].right),
             )
@@ -486,6 +481,78 @@ test('Telegram header keeps cloud status clear of controls on small screens', as
     await page.screenshot({ path: process.env.FITAI_SCREENSHOTS + '/header.png' });
   await header.getByTitle('Статус синхронизации').click();
   await expect(page.getByRole('dialog', { name: 'Синхронизация' })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('Add card, manual nutrition, navigation and reduced motion', async ({ page }) => {
+  const { getRow, errors } = await openDiary(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const add = page.getByTitle('Добавить запись');
+  const card = page.getByRole('dialog', { name: 'Добавить в дневник' });
+  await add.click();
+  await expect(card).toBeVisible();
+  await expect(page.getByTitle('Добавить 250 мл')).toBeAttached();
+  if (process.env.FITAI_SCREENSHOTS) {
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: process.env.FITAI_SCREENSHOTS + '/sheet.png' });
+  }
+  await page.getByText('Вручную', { exact: true }).click();
+  await page.evaluate(() => window.dispatchEvent(new Event('tg-back')));
+  await expect(card).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(card).toHaveCount(0);
+  await expect(add).toBeFocused();
+  await page.setViewportSize({ width: 320, height: 560 });
+  await add.click();
+  await card.getByText('Шаги', { exact: true }).click();
+  await page.getByLabel('Шагов за день').fill('1400');
+  await page.getByRole('button', { name: 'Сохранить', exact: true }).click();
+  await expect.poll(() => Object.values(getRow()?.payload.steps || {})).toEqual([1400]);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await add.click();
+  await page.getByText('Вручную', { exact: true }).click();
+  await page.getByLabel('Название блюда').fill('Домашняя овсянка с ягодами');
+  await page.getByLabel('ккал', { exact: true }).fill('320');
+  await page.getByLabel('Белки, г', { exact: true }).fill('12');
+  await page.getByText('Сохранить в дневник', { exact: true }).click();
+  await expect.poll(() => getRow()?.payload.meals?.length).toBe(1);
+  await expect
+    .poll(() =>
+      page
+        .locator('.fit-product img')
+        .first()
+        .evaluate((el: HTMLImageElement) => el.naturalWidth),
+    )
+    .toBeGreaterThan(0);
+  expect(getRow().payload.meals[0]).toMatchObject({
+    title: 'Домашняя овсянка с ягодами',
+    calories: 320,
+    proteins_g: 12,
+  });
+  await page.getByTitle('Тёмная тема').click();
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  await page.getByTitle('Добавить 250 мл').click();
+  await expect(page.getByText('250 мл', { exact: true })).toBeVisible();
+  if (process.env.FITAI_SCREENSHOTS)
+    await page.screenshot({ path: process.env.FITAI_SCREENSHOTS + '/home.png' });
+  await page.getByTitle('Предыдущий день').click();
+  await expect(page.getByText('Домашняя овсянка с ягодами')).toHaveCount(0);
+  await page.getByTitle('Следующий день').click();
+  await expect(page.getByText('Домашняя овсянка с ягодами')).toBeVisible();
+  await page.getByTitle('Графики прогресса').click();
+  const week = page.locator('.fit-week');
+  await week.getByText('Вода', { exact: true }).click();
+  await expect(week.getByRole('strong')).toContainText('250 мл');
+  await week.getByText('Калории', { exact: true }).click();
+  await expect(week.getByRole('strong')).toContainText('320 ккал');
+  await week.getByText(/Открыть дневник за/).click();
+  await page.getByText('Текст и голос', { exact: true }).click();
+  await expect(page.getByPlaceholder(/Съел 200г/)).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new Event('tg-back')));
+  await page.getByText('Фото еды', { exact: true }).click();
+  await expect(page.getByLabel('Закрыть сканер')).toBeVisible();
+  await page.getByLabel('Закрыть сканер').click();
   expect(errors).toEqual([]);
 });
 
@@ -565,6 +632,7 @@ test('Viewing another week does not trigger a water reminder for a completed slo
   const { getRow } = await openDiary(page);
   for (let i = 0; i < 3; i++) await page.getByTitle('Добавить 250 мл').click();
   await expect.poll(() => Object.values(getRow()?.payload.water ?? {})).toEqual([750]);
+  await page.getByTitle('Выбрать дату').click();
   await page.getByTitle('Предыдущая неделя').click();
   await expect(page.getByText('0 мл', { exact: true })).toBeVisible();
   await page.getByTitle('Профиль и настройки').click();
@@ -596,6 +664,7 @@ test('Backdated weight does not replace the current measurement and charts load 
   };
   await save('73.5');
   await save('73.2');
+  await page.getByTitle('Выбрать дату').click();
   await page.getByTitle('Предыдущая неделя').click();
   await save('75');
   expect(getRow().payload.profile.weight_kg).toBe(73.2);
@@ -737,10 +806,7 @@ test('JSON import selects only one completed workout and a repeat stays empty', 
       ],
     });
   });
-  await page
-    .getByText(/График тренировок/)
-    .first()
-    .click();
+  await page.getByTitle('График тренировок').first().click();
   await page.getByText('Импорт из Antigravity.me').click();
   const load = (text: string) =>
     page
@@ -794,10 +860,7 @@ test('Weekly plan changes only the requested day and keeps it intact on provider
       },
     });
   });
-  await page
-    .getByText(/График тренировок/)
-    .first()
-    .click();
+  await page.getByTitle('График тренировок').first().click();
   const ai = 'Сгенерировать индивидуальный ИИ-план';
   await page.getByTitle(ai).click();
   await page.getByText(ai, { exact: true }).click();

@@ -1,7 +1,7 @@
 import { apiFetch } from './lib/supabase';
 import React, { useState, useEffect, useRef } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
-import { X } from 'lucide-react';
+import { motion, AnimatePresence, MotionConfig, useReducedMotion } from 'motion/react';
+import { X, Camera, Mic } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { Header } from './components/Header';
 import { CalendarBar } from './components/CalendarBar';
@@ -10,7 +10,7 @@ import { CalorieWidget } from './components/CalorieWidget';
 import { ActivityGrid } from './components/ActivityGrid';
 import { DailyFeed } from './components/DailyFeed';
 import { WorkoutScheduleTab } from './components/WorkoutScheduleTab';
-import { BottomSheet, CentralFAB } from './components/BottomSheet';
+import { BottomSheet, DiaryNav, type SheetPage } from './components/BottomSheet';
 
 import { LoginScreen } from './components/LoginScreen';
 import { FoodScannerModal } from './components/FoodScannerModal';
@@ -27,7 +27,6 @@ import { recentWeights } from './lib/progress';
 import { NotificationBanner } from './components/NotificationBanner';
 import { useNotificationScheduler } from './hooks/useNotificationScheduler';
 import { WorkoutProvider } from './context/WorkoutContext';
-import { getFoodThumbnailUrl } from './lib/foodImage';
 import { useTelegram, useTelegramBack } from './lib/miniApp';
 import { ImportWorkouts } from './components/ImportWorkouts';
 
@@ -223,7 +222,15 @@ function Diary({
   };
 
   // Modals Visibility States
-  const [isBottomSheetOpen, setIsBottomSheetOpen] = useState(false);
+  const [sheet, setSheet] = useState<SheetPage | null>(null);
+  const [fromMenu, setFromMenu] = useState(false);
+  const reduce = useReducedMotion();
+  const [dark, setDark] = useState(document.documentElement.classList.contains('dark'));
+  function openSheet(page: SheetPage) {
+    if (selectedDate > getTodayString()) return;
+    setFromMenu(false);
+    setSheet(page);
+  }
   const [foodScannerModal, setFoodScannerModal] = useState<{ isOpen: boolean; mode: 'camera' | 'gallery' }>({
     isOpen: false,
     mode: 'camera',
@@ -277,7 +284,13 @@ function Diary({
 
   useTelegramBack(activeTab === 'schedule', () => setActiveTab('diary'));
   const closeOverlay = [
-    isBottomSheetOpen && (() => setIsBottomSheetOpen(false)),
+    sheet &&
+      (() => {
+        if (fromMenu) {
+          setFromMenu(false);
+          setSheet('menu');
+        } else setSheet(null);
+      }),
     isVoiceTextOpen && (() => setIsVoiceTextOpen(false)),
     isWorkoutModalOpen && (() => setIsWorkoutModalOpen(false)),
     isWaterModalOpen && (() => setIsWaterModalOpen(false)),
@@ -298,6 +311,7 @@ function Diary({
     function applyTheme() {
       const dark = profile.is_dark_mode ?? window.Telegram?.WebApp?.colorScheme === 'dark';
       document.documentElement.classList.toggle('dark', dark);
+      setDark(dark);
     }
     applyTheme();
     window.addEventListener('fitai-theme', applyTheme);
@@ -400,6 +414,7 @@ function Diary({
       setAchievementToast(null);
     }, 4500);
 
+    if (reduce) return;
     const colors =
       type === 'water'
         ? ['#3b82f6', '#60a5fa', '#93c5fd', '#38bdf8', '#0ea5e9', '#ffffff']
@@ -469,7 +484,7 @@ function Diary({
       isInitialLoadRef.current = false;
       return;
     }
-    const targetSteps = profile.steps_target || 10000;
+    const targetSteps = profile.daily_steps || profile.steps_target || 10000;
     const prevSteps = prevStepsRef.current;
     if (prevSteps < targetSteps && stepsCount >= targetSteps && stepsCount > 0) {
       triggerGoalCelebration(
@@ -479,7 +494,7 @@ function Diary({
       );
     }
     prevStepsRef.current = stepsCount;
-  }, [stepsCount, profile.steps_target]);
+  }, [stepsCount, profile.steps_target, profile.daily_steps]);
 
   // Dates with logged activity for calendar ribbon indicators
   const activeDatesWithData = new Set<string>([
@@ -540,10 +555,8 @@ function Diary({
       alert('🔒 Запись приёмов пищи на будущие дни заблокирована!');
       return;
     }
-    const finalPhotoUrl = getFoodThumbnailUrl(mealData.title, mealData.meal_type, mealData.photo_url);
     const newMeal: MealLog = {
       ...mealData,
-      photo_url: finalPhotoUrl,
       id: `meal_${Date.now()}`,
     };
     setMeals((prev) => {
@@ -819,7 +832,17 @@ function Diary({
 
   // Bottom Sheet Action Dispatcher
   const handleSelectBottomSheetAction = (key: string) => {
+    if (selectedDate > getTodayString()) return;
+    if (key === 'manual' || key === 'steps' || key === 'menu') {
+      setFromMenu(key !== 'menu');
+      setSheet(key);
+      return;
+    }
+    setSheet(null);
     switch (key) {
+      case 'water':
+        setIsWaterModalOpen(true);
+        break;
       case 'camera':
         setFoodScannerModal({ isOpen: true, mode: 'camera' });
         break;
@@ -850,427 +873,420 @@ function Diary({
   };
 
   return (
-    <WorkoutProvider
-      profile={profile}
-      selectedDate={selectedDate}
-      onSelectDate={setSelectedDate}
-      onSaveProfile={handleSaveProfile}
-      onLogWorkout={handleSaveWorkout}
-      onGenerateAiPlan={handleGenerateAiPlan}
-      isGeneratingAi={isGeneratingAiPlan}
-      currentUserEmail={currentUserEmail || undefined}
-    >
-      <div className="fitai-frame min-h-screen bg-slate-100 dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-sans selection:bg-orange-500 selection:text-white flex flex-col items-center justify-start antialiased transition-colors">
-        {/* Container wrapper for PWA / Telegram Mini App mobile viewport */}
-        <div className="fitai-scroll w-full min-h-screen bg-slate-50 dark:bg-slate-900 relative flex flex-col transition-all duration-300 max-w-xl">
-          {temporary && (
-            <section role="alert" className="sticky top-0 z-50 p-3 bg-amber-100 text-amber-950 text-sm">
-              Не удалось сохранить изменения на устройстве.{' '}
-              {endDemo
-                ? 'После закрытия демо они могут пропасть.'
-                : 'Не закрывайте FitAI до синхронизации с облаком.'}
-            </section>
-          )}
-          {planError && (
-            <div
-              role="alert"
-              className="fixed top-12 z-[150] mx-3 p-3 rounded-xl text-sm bg-amber-100 text-amber-950"
-            >
-              Не удалось составить план. Текущий план сохранён.{' '}
-              <button className="font-bold" onClick={() => setPlanError(false)}>
-                Закрыть
-              </button>
-            </div>
-          )}
-          {conflict && (
-            <section
-              role="alert"
-              className="sticky top-0 z-50 p-4 bg-amber-100 text-slate-950 text-sm space-y-2"
-            >
-              <strong>Две версии дневника. Синхронизация приостановлена.</strong>
-              <p>Количество записей на устройстве / в облаке (версия {conflict.version})</p>
-              <ul>
-                {conflict.differences.map((item) => (
-                  <li key={item}>{item}</li>
-                ))}
-              </ul>
-              <div className="flex flex-wrap gap-2">
-                <button className="bg-white rounded-lg p-2" onClick={() => resolve('remote')}>
-                  Принять облачную
-                </button>
-                <button className="bg-white rounded-lg p-2" onClick={() => resolve('local')}>
-                  Оставить местную
+    <MotionConfig reducedMotion="user">
+      <WorkoutProvider
+        profile={profile}
+        selectedDate={selectedDate}
+        onSelectDate={setSelectedDate}
+        onSaveProfile={handleSaveProfile}
+        onLogWorkout={handleSaveWorkout}
+        onGenerateAiPlan={handleGenerateAiPlan}
+        isGeneratingAi={isGeneratingAiPlan}
+        currentUserEmail={currentUserEmail || undefined}
+      >
+        <div className="fitai-frame min-h-screen bg-slate-100 dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-sans selection:bg-orange-500 selection:text-white flex flex-col items-center justify-start antialiased transition-colors">
+          {/* Container wrapper for PWA / Telegram Mini App mobile viewport */}
+          <div className="fitai-scroll w-full min-h-screen relative flex flex-col">
+            {temporary && (
+              <section role="alert" className="sticky top-0 z-50 p-3 bg-amber-100 text-amber-950 text-sm">
+                Не удалось сохранить изменения на устройстве.{' '}
+                {endDemo
+                  ? 'После закрытия демо они могут пропасть.'
+                  : 'Не закрывайте FitAI до синхронизации с облаком.'}
+              </section>
+            )}
+            {planError && (
+              <div
+                role="alert"
+                className="fixed top-12 z-[150] mx-3 p-3 rounded-xl text-sm bg-amber-100 text-amber-950"
+              >
+                Не удалось составить план. Текущий план сохранён.{' '}
+                <button className="font-bold" onClick={() => setPlanError(false)}>
+                  Закрыть
                 </button>
               </div>
-            </section>
-          )}
-          {/* Celebratory Goal Achievement Toast Popup */}
-          <AnimatePresence>
-            {achievementToast && (
-              <motion.div
-                initial={{ opacity: 0, y: -40, scale: 0.9 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -20, scale: 0.95 }}
-                transition={{ type: 'spring', stiffness: 400, damping: 25 }}
-                className="fixed top-14 left-1/2 -translate-x-1/2 z-50 w-11/12 max-w-sm pointer-events-auto"
+            )}
+            {conflict && (
+              <section
+                role="alert"
+                className="sticky top-0 z-50 p-4 bg-amber-100 text-slate-950 text-sm space-y-2"
               >
-                <div
-                  className={`p-3.5 rounded-3xl border shadow-2xl backdrop-blur-xl flex items-start gap-3 ${
-                    achievementToast.type === 'water'
-                      ? 'bg-gradient-to-r from-blue-600/95 via-sky-600/95 to-cyan-500/95 border-sky-300/50 text-white shadow-sky-500/30'
-                      : 'bg-gradient-to-r from-orange-500/95 via-amber-500/95 to-yellow-500/95 border-amber-300/50 text-white shadow-orange-500/30'
-                  }`}
-                >
-                  <div className="w-10 h-10 rounded-2xl bg-white/20 backdrop-blur-md flex items-center justify-center shrink-0 text-xl shadow-inner">
-                    {achievementToast.type === 'water' ? '💧' : '🏆'}
-                  </div>
-                  <div className="flex-1 pr-1">
-                    <h4 className="text-xs font-extrabold tracking-tight leading-snug">
-                      {achievementToast.title}
-                    </h4>
-                    <p className="text-[11px] font-medium text-white/95 mt-0.5 leading-relaxed">
-                      {achievementToast.message}
-                    </p>
-                  </div>
-                  <button
-                    onClick={() => setAchievementToast(null)}
-                    className="w-6 h-6 rounded-full bg-black/15 hover:bg-black/30 text-white flex items-center justify-center shrink-0 transition-colors"
-                  >
-                    <X className="w-3.5 h-3.5" />
+                <strong>Две версии дневника. Синхронизация приостановлена.</strong>
+                <p>Количество записей на устройстве / в облаке (версия {conflict.version})</p>
+                <ul>
+                  {conflict.differences.map((item) => (
+                    <li key={item}>{item}</li>
+                  ))}
+                </ul>
+                <div className="flex flex-wrap gap-2">
+                  <button className="bg-white rounded-lg p-2" onClick={() => resolve('remote')}>
+                    Принять облачную
+                  </button>
+                  <button className="bg-white rounded-lg p-2" onClick={() => resolve('local')}>
+                    Оставить местную
                   </button>
                 </div>
-              </motion.div>
+              </section>
             )}
-          </AnimatePresence>
-
-          {/* Notification Permission Request Banner (OS-aware & PWA-aware) */}
-          <NotificationBanner />
-
-          {/* Top Sticky Header */}
-          {endDemo && (
-            <div className="text-center text-xs py-2 bg-amber-100 text-amber-950">
-              Демо на этом устройстве · Без ИИ и облака
-            </div>
-          )}
-          <Header
-            onSyncNow={handleManualSync}
-            currentUserEmail={currentUserEmail}
-            onLogout={handleLogout}
-            onOpenProfile={() => setIsProfileModalOpen(true)}
-            onOpenSupabase={() =>
-              endDemo ? alert('Для синхронизации войдите в CalZen.') : setIsSupabaseModalOpen(true)
-            }
-            onOpenAiAssistant={(tab) => setAiCoachModal({ isOpen: true, tab: tab || 'chat' })}
-            onOpenStats={() => setIsStatsModalOpen(true)}
-          />
-
-          {/* Calendar Ribbon */}
-          <CalendarBar
-            selectedDate={selectedDate}
-            onSelectDate={setSelectedDate}
-            activeDatesWithData={activeDatesWithData}
-          />
-
-          {/* Main Navigation Tabs */}
-          <div className="max-w-md mx-auto px-2 pt-2 pb-1">
-            <div className="bg-slate-200/90 dark:bg-slate-800/90 p-1 rounded-2xl flex items-center justify-between gap-1 border border-slate-300/60 dark:border-slate-700/60 shadow-inner">
-              <button
-                onClick={() => setActiveTab('diary')}
-                className={`flex-1 py-2 px-3 rounded-xl font-extrabold text-xs transition-all flex items-center justify-center gap-1.5 ${
-                  activeTab === 'diary'
-                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-md scale-[1.01]'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                }`}
-              >
-                <span>📊 Дневник питания</span>
-              </button>
-
-              <button
-                onClick={() => setActiveTab('schedule')}
-                className={`flex-1 py-2 px-3 rounded-xl font-extrabold text-xs transition-all flex items-center justify-center gap-1.5 ${
-                  activeTab === 'schedule'
-                    ? 'bg-gradient-to-r from-orange-500 to-amber-500 text-white shadow-md scale-[1.01]'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                }`}
-              >
-                <span className="flex items-center gap-1">
-                  <span>📅 График тренировок</span>
-                  <span className="bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-200 text-[9px] px-1.5 py-0.2 rounded-full font-black">
-                    NEW
-                  </span>
-                </span>
-              </button>
-            </div>
-          </div>
-
-          {/* Dashboard Content */}
-          <main className="flex-1 overflow-y-auto px-2 pt-1 pb-20 space-y-1">
-            <AnimatePresence mode="wait">
-              {activeTab === 'schedule' ? (
+            {/* Celebratory Goal Achievement Toast Popup */}
+            <AnimatePresence>
+              {achievementToast && (
                 <motion.div
-                  key="schedule"
-                  initial={{ opacity: 0, y: 10, scale: 0.98 }}
+                  initial={{ opacity: 0, y: -40, scale: 0.9 }}
                   animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: -10, scale: 0.98 }}
-                  transition={{ duration: 0.22, ease: 'easeOut' }}
+                  exit={{ opacity: 0, y: -20, scale: 0.95 }}
+                  transition={{ type: 'spring', stiffness: 400, damping: 25 }}
+                  className="fixed top-14 left-1/2 -translate-x-1/2 z-50 w-11/12 max-w-sm pointer-events-auto"
                 >
-                  {!endDemo && (
-                    <ImportWorkouts
-                      id={currentUserId}
-                      workouts={workouts}
-                      onImport={(rows) => {
-                        const ids = new Set(workouts.map((w) => w.id));
-                        const merged = [...rows.filter((w) => !ids.has(w.id)), ...workouts];
-                        setWorkouts(merged);
-                        saveWorkoutLogs(merged, currentUserEmail);
-                      }}
-                    />
-                  )}
-                  <WorkoutScheduleTab
-                    profile={profile}
-                    selectedDate={selectedDate}
-                    onSelectDate={setSelectedDate}
-                    onSaveProfile={handleSaveProfile}
-                    onLogWorkout={handleLogWorkoutFromSchedule}
-                    onGenerateAiPlan={handleGenerateAiPlan}
-                    isGeneratingAi={isGeneratingAiPlan}
-                    notes={notes}
-                    onSaveNotes={handleSaveNotes}
-                    currentUserEmail={currentUserEmail || undefined}
-                  />
-                </motion.div>
-              ) : (
-                <motion.div
-                  key="diary"
-                  initial={{ opacity: 0, y: 10, scale: 0.98 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: -10, scale: 0.98 }}
-                  transition={{ duration: 0.22, ease: 'easeOut' }}
-                  className="space-y-1"
-                >
-                  {/* Fasting Banner Widget */}
-                  <FastingBanner
-                    userEmail={currentUserEmail || undefined}
-                    profile={profile}
-                    onSaveProfileField={handleSaveProfileField}
-                  />
-
-                  {/* Future Date Lock Banner */}
-                  {isFutureDate && (
-                    <div className="max-w-md mx-auto my-2 p-3 bg-red-500/10 border border-red-200 rounded-2xl flex items-center justify-between text-xs text-red-700 font-semibold shadow-sm">
-                      <span className="flex items-center gap-1.5">
-                        <span>🔒</span>
-                        <span>Выбран будущий день ({selectedDate}). Запись заблокирована.</span>
-                      </span>
-                      <button
-                        onClick={() => setSelectedDate(getTodayString())}
-                        className="bg-red-600 text-white text-[10px] px-2.5 py-1 rounded-xl shadow-sm hover:bg-red-700 transition-colors"
-                      >
-                        На сегодня
-                      </button>
+                  <div
+                    className={`p-3.5 rounded-3xl border shadow-2xl backdrop-blur-xl flex items-start gap-3 ${
+                      achievementToast.type === 'water'
+                        ? 'bg-gradient-to-r from-blue-600/95 via-sky-600/95 to-cyan-500/95 border-sky-300/50 text-white shadow-sky-500/30'
+                        : 'bg-gradient-to-r from-orange-500/95 via-amber-500/95 to-yellow-500/95 border-amber-300/50 text-white shadow-orange-500/30'
+                    }`}
+                  >
+                    <div className="w-10 h-10 rounded-2xl bg-white/20 backdrop-blur-md flex items-center justify-center shrink-0 text-xl shadow-inner">
+                      {achievementToast.type === 'water' ? '💧' : '🏆'}
                     </div>
-                  )}
-
-                  {/* Main Calorie Balance Ring */}
-                  <CalorieWidget
-                    targetCalories={baseDayCalories}
-                    eatenCalories={eatenCalories}
-                    burnedCalories={burnedCalories}
-                    stepsBurnedCalories={stepsBurnedCalories}
-                    macrosLogged={macrosLogged}
-                    macrosTarget={dynamicMacrosTarget}
-                    hasWorkoutToday={dailyWorkouts.length > 0}
-                    dayName={dayTargetInfo.dayName}
-                    dayOffset={dayTargetInfo.offset}
-                  />
-
-                  {/* 3 Activity Cards Grid (Steps, Water, Workout) */}
-                  <ActivityGrid
-                    stepsCount={stepsCount}
-                    stepsTarget={profile.daily_steps || 8000}
-                    onUpdateSteps={handleUpdateSteps}
-                    waterMl={waterMl}
-                    waterTargetMl={profile.water_ml || 2500}
-                    onAddWater={handleAddWater}
-                    onOpenWaterModal={() => setIsWaterModalOpen(true)}
-                    burnedCalories={burnedCalories}
-                    onOpenWorkoutModal={() => setIsWorkoutModalOpen(true)}
-                    isFutureDate={isFutureDate}
-                  />
-
-                  {/* Daily Timeline Activity Feed */}
-                  <DailyFeed
-                    meals={dailyMeals}
-                    workouts={dailyWorkouts}
-                    weights={dailyWeights}
-                    favorites={favorites}
-                    onDeleteMeal={handleDeleteMeal}
-                    onUpdateMeal={handleUpdateMeal}
-                    onDeleteWorkout={handleDeleteWorkout}
-                    onDeleteWeight={handleDeleteWeight}
-                    onSaveNewFavorite={handleSaveNewFavorite}
-                    onToggleFavorite={handleToggleFavorite}
-                    targetCalories={baseDayCalories}
-                    targetMacros={dynamicMacrosTarget}
-                    selectedDate={selectedDate}
-                    onOpenFAB={() => {
-                      if (isFutureDate) {
-                        alert('🔒 Нельзя вносить записи на будущие дни!');
-                        return;
-                      }
-                      setIsBottomSheetOpen(true);
-                    }}
-                    isFutureDate={isFutureDate}
-                  />
+                    <div className="flex-1 pr-1">
+                      <h4 className="text-xs font-extrabold tracking-tight leading-snug">
+                        {achievementToast.title}
+                      </h4>
+                      <p className="text-[11px] font-medium text-white/95 mt-0.5 leading-relaxed">
+                        {achievementToast.message}
+                      </p>
+                    </div>
+                    <button
+                      onClick={() => setAchievementToast(null)}
+                      className="w-6 h-6 rounded-full bg-black/15 hover:bg-black/30 text-white flex items-center justify-center shrink-0 transition-colors"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </motion.div>
               )}
             </AnimatePresence>
-          </main>
 
-          {/* Floating Action Button (FAB) + */}
-          <CentralFAB
-            onClick={() => {
-              if (isFutureDate) {
-                alert('🔒 Нельзя вносить записи на будущие дни!');
-                return;
+            <Header
+              name={profile.name}
+              dark={dark}
+              onTheme={() => handleSaveProfileField('is_dark_mode', !dark)}
+              onNotes={() => setAiCoachModal({ isOpen: true, tab: 'notes' })}
+              onSyncNow={handleManualSync}
+              currentUserEmail={currentUserEmail}
+              onLogout={handleLogout}
+              onOpenProfile={() => setIsProfileModalOpen(true)}
+              onOpenSupabase={() =>
+                endDemo ? alert('Для синхронизации войдите в CalZen.') : setIsSupabaseModalOpen(true)
               }
-              setIsBottomSheetOpen(true);
-            }}
-            isFutureDate={isFutureDate}
-          />
+            />
 
-          {/* Bottom Sheet Modal Menu */}
-          <BottomSheet
-            isOpen={isBottomSheetOpen}
-            onClose={() => setIsBottomSheetOpen(false)}
-            onSelectAction={handleSelectBottomSheetAction}
-            isFutureDate={isFutureDate}
-            selectedDate={selectedDate}
-          />
+            {/* Calendar Ribbon */}
+            <CalendarBar
+              selectedDate={selectedDate}
+              onSelectDate={setSelectedDate}
+              activeDatesWithData={activeDatesWithData}
+            />
 
-          {/* All Interactive Modals */}
-          <FoodScannerModal
-            key={'scanner-' + String(foodScannerModal.isOpen)}
-            isOpen={foodScannerModal.isOpen}
-            initialMode={foodScannerModal.mode}
-            onClose={() => setFoodScannerModal({ isOpen: false, mode: 'camera' })}
-            onSaveMeal={handleSaveMeal}
-            selectedDate={selectedDate}
-          />
+            <main className="fit-main">
+              <AnimatePresence mode="wait" initial={false}>
+                {activeTab === 'schedule' ? (
+                  <motion.div
+                    key="schedule"
+                    initial={{ opacity: 0, x: 18 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={{ opacity: 0 }}
+                    transition={{ duration: reduce ? 0 : 0.18, ease: 'easeOut' }}
+                  >
+                    {!endDemo && (
+                      <ImportWorkouts
+                        id={currentUserId}
+                        workouts={workouts}
+                        onImport={(rows) => {
+                          const ids = new Set(workouts.map((w) => w.id));
+                          const merged = [...rows.filter((w) => !ids.has(w.id)), ...workouts];
+                          setWorkouts(merged);
+                          saveWorkoutLogs(merged, currentUserEmail);
+                        }}
+                      />
+                    )}
+                    <WorkoutScheduleTab
+                      profile={profile}
+                      selectedDate={selectedDate}
+                      onSelectDate={setSelectedDate}
+                      onSaveProfile={handleSaveProfile}
+                      onLogWorkout={handleLogWorkoutFromSchedule}
+                      onGenerateAiPlan={handleGenerateAiPlan}
+                      isGeneratingAi={isGeneratingAiPlan}
+                      notes={notes}
+                      onSaveNotes={handleSaveNotes}
+                      currentUserEmail={currentUserEmail || undefined}
+                    />
+                  </motion.div>
+                ) : (
+                  <motion.div
+                    key="diary"
+                    initial={{ opacity: 0, x: -18 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={{ opacity: 0 }}
+                    transition={{ duration: reduce ? 0 : 0.18, ease: 'easeOut' }}
+                    className="space-y-1"
+                  >
+                    {/* Future Date Lock Banner */}
+                    {isFutureDate && (
+                      <div className="max-w-md mx-auto my-2 p-3 bg-red-500/10 border border-red-200 rounded-2xl flex items-center justify-between text-xs text-red-700 font-semibold shadow-sm">
+                        <span className="flex items-center gap-1.5">
+                          <span>🔒</span>
+                          <span>Выбран будущий день ({selectedDate}). Запись заблокирована.</span>
+                        </span>
+                        <button
+                          onClick={() => setSelectedDate(getTodayString())}
+                          className="bg-red-600 text-white text-[10px] px-2.5 py-1 rounded-xl shadow-sm hover:bg-red-700 transition-colors"
+                        >
+                          На сегодня
+                        </button>
+                      </div>
+                    )}
 
-          <RecipeGeneratorModal
-            key={'recipe-' + String(recipeModal.isOpen)}
-            isOpen={recipeModal.isOpen}
-            initialTab={recipeModal.initialTab}
-            onClose={() => setRecipeModal({ ...recipeModal, isOpen: false })}
-            onSaveMeal={handleSaveMeal}
-            onSaveFavorite={handleSaveNewFavorite}
-            userGoal={profile.goal}
-            selectedDate={selectedDate}
-          />
+                    {/* Main Calorie Balance Ring */}
+                    <CalorieWidget
+                      targetCalories={baseDayCalories}
+                      eatenCalories={eatenCalories}
+                      burnedCalories={burnedCalories}
+                      stepsBurnedCalories={stepsBurnedCalories}
+                      macrosLogged={macrosLogged}
+                      macrosTarget={dynamicMacrosTarget}
 
-          <VoiceTextModal
-            key={String(isVoiceTextOpen)}
-            isOpen={isVoiceTextOpen}
-            onClose={() => setIsVoiceTextOpen(false)}
-            onSaveMeal={handleSaveMeal}
-            onSaveWorkout={handleSaveWorkout}
-            onSaveWeight={handleSaveWeight}
-            selectedDate={selectedDate}
-          />
+                      dayName={dayTargetInfo.dayName}
+                      dayOffset={dayTargetInfo.offset}
+                    />
 
-          <WorkoutModal
-            isOpen={isWorkoutModalOpen}
-            onClose={() => setIsWorkoutModalOpen(false)}
-            workoutPlan={profile.workout_plan}
-            onRegeneratePlan={handleGenerateAiPlan}
-            onLogWorkout={handleSaveWorkout}
-            selectedDate={selectedDate}
-            isRegenerating={isGeneratingAiPlan}
-            profile={profile}
-          />
+                    <div className="fit-pair fit-actions">
+                      <button
+                        className="fit-primary"
+                        disabled={isFutureDate}
+                        onClick={() => handleSelectBottomSheetAction('camera')}
+                      >
+                        <Camera size={19} />
+                        Фото еды
+                      </button>
+                      <button disabled={isFutureDate} onClick={() => handleSelectBottomSheetAction('voice')}>
+                        <Mic size={19} />
+                        Текст и голос
+                      </button>
+                    </div>
+                    <ActivityGrid
+                      stepsCount={stepsCount}
+                      stepsTarget={profile.daily_steps || profile.steps_target || 10000}
+                      onEditSteps={() => openSheet('steps')}
+                      waterMl={waterMl}
+                      waterTargetMl={profile.water_ml || 2500}
+                      onAddWater={handleAddWater}
+                      onOpenWaterModal={() => setIsWaterModalOpen(true)}
+                      isFutureDate={isFutureDate}
+                    />
+                    {/* Daily Timeline Activity Feed */}
+                    <DailyFeed
+                      meals={dailyMeals}
+                      workouts={dailyWorkouts}
+                      weights={dailyWeights}
+                      favorites={favorites}
+                      onDeleteMeal={handleDeleteMeal}
+                      onUpdateMeal={handleUpdateMeal}
+                      onDeleteWorkout={handleDeleteWorkout}
+                      onDeleteWeight={handleDeleteWeight}
+                      onSaveNewFavorite={handleSaveNewFavorite}
+                      onToggleFavorite={handleToggleFavorite}
+                      targetCalories={baseDayCalories}
+                      targetMacros={dynamicMacrosTarget}
+                      selectedDate={selectedDate}
+                      onOpenFAB={() => {
+                        if (isFutureDate) {
+                          alert('🔒 Нельзя вносить записи на будущие дни!');
+                          return;
+                        }
+                        openSheet('menu');
+                      }}
+                      isFutureDate={isFutureDate}
+                    />
+                    <FastingBanner
+                      userEmail={currentUserEmail || undefined}
+                      profile={profile}
+                      onSaveProfileField={handleSaveProfileField}
+                    />
+                  </motion.div>
+                )}
+              </AnimatePresence>
+              <NotificationBanner />
+              <a
+                className="fit-bot"
+                href="https://t.me/fitai_67Bot"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Открыть FitAI в Telegram
+              </a>
+            </main>
+            <DiaryNav
+              tab={activeTab}
+              onTab={(tab) => {
+                setActiveTab(tab);
+                window.scrollTo({ top: 0, behavior: reduce ? 'instant' : 'smooth' });
+              }}
+              onStats={() => setIsStatsModalOpen(true)}
+              onCoach={() => setAiCoachModal({ isOpen: true, tab: 'chat' })}
+              onAdd={() => openSheet('menu')}
+              future={isFutureDate}
+            />
+            {/* Release native dialog focus before the next editor mounts. */}
+            {(!closeOverlay || sheet) && (
+              <BottomSheet
+                page={sheet}
+                back={fromMenu}
+                onClose={() => setSheet(null)}
+                onSelectAction={handleSelectBottomSheetAction}
+                selectedDate={selectedDate}
+                steps={stepsCount}
+                onSteps={handleUpdateSteps}
+                onMeal={handleSaveMeal}
+              />
+            )}
+            {/* All Interactive Modals */}
+            <FoodScannerModal
+              key={'scanner-' + String(foodScannerModal.isOpen)}
+              isOpen={foodScannerModal.isOpen}
+              initialMode={foodScannerModal.mode}
+              onClose={() => setFoodScannerModal({ isOpen: false, mode: 'camera' })}
+              onSaveMeal={handleSaveMeal}
+              selectedDate={selectedDate}
+            />
 
-          <FavoritesModal
-            key={'favorites-' + String(isFavoritesModalOpen)}
-            isOpen={isFavoritesModalOpen}
-            onClose={() => setIsFavoritesModalOpen(false)}
-            favorites={favorites}
-            onAddFavoriteToLog={handleAddFavoriteToLog}
-            onSaveNewFavorite={handleSaveNewFavorite}
-            onDeleteFavorite={handleDeleteFavorite}
-          />
+            <RecipeGeneratorModal
+              key={'recipe-' + String(recipeModal.isOpen)}
+              isOpen={recipeModal.isOpen}
+              initialTab={recipeModal.initialTab}
+              onClose={() => setRecipeModal({ ...recipeModal, isOpen: false })}
+              onSaveMeal={handleSaveMeal}
+              onSaveFavorite={handleSaveNewFavorite}
+              userGoal={profile.goal}
+              selectedDate={selectedDate}
+            />
 
-          <WeightModal
-            key={String(isWeightModalOpen) + selectedDate}
-            selectedDate={selectedDate}
-            isOpen={isWeightModalOpen}
-            onClose={() => setIsWeightModalOpen(false)}
-            currentWeight={profile.weight_kg}
-            weightHistory={weights}
-            onSaveWeight={handleSaveWeight}
-            onDeleteWeight={handleDeleteWeight}
-          />
+            <VoiceTextModal
+              key={String(isVoiceTextOpen)}
+              isOpen={isVoiceTextOpen}
+              onClose={() => setIsVoiceTextOpen(false)}
+              onSaveMeal={handleSaveMeal}
+              onSaveWorkout={handleSaveWorkout}
+              onSaveWeight={handleSaveWeight}
+              selectedDate={selectedDate}
+            />
 
-          {isStatsModalOpen &&
-            (Charts ? (
-              <Charts isOpen onClose={() => setIsStatsModalOpen(false)} weights={weights} meals={meals} />
-            ) : (
-              <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/60 p-4">
-                <div role="status" className="rounded-2xl bg-white dark:bg-slate-900 p-5 space-y-3">
-                  <p>
-                    {chartFailed
-                      ? 'Не удалось загрузить графики. Проверьте соединение и откройте их снова.'
-                      : 'Загружаем графики…'}
-                  </p>
-                  <button className="font-bold text-orange-600" onClick={() => setIsStatsModalOpen(false)}>
-                    Закрыть
-                  </button>
+            <WorkoutModal
+              isOpen={isWorkoutModalOpen}
+              onClose={() => setIsWorkoutModalOpen(false)}
+              workoutPlan={profile.workout_plan}
+              onRegeneratePlan={handleGenerateAiPlan}
+              onLogWorkout={handleSaveWorkout}
+              selectedDate={selectedDate}
+              isRegenerating={isGeneratingAiPlan}
+              profile={profile}
+            />
+
+            <FavoritesModal
+              key={'favorites-' + String(isFavoritesModalOpen)}
+              isOpen={isFavoritesModalOpen}
+              onClose={() => setIsFavoritesModalOpen(false)}
+              favorites={favorites}
+              onAddFavoriteToLog={handleAddFavoriteToLog}
+              onSaveNewFavorite={handleSaveNewFavorite}
+              onDeleteFavorite={handleDeleteFavorite}
+            />
+
+            <WeightModal
+              key={String(isWeightModalOpen) + selectedDate}
+              selectedDate={selectedDate}
+              isOpen={isWeightModalOpen}
+              onClose={() => setIsWeightModalOpen(false)}
+              currentWeight={profile.weight_kg}
+              weightHistory={weights}
+              onSaveWeight={handleSaveWeight}
+              onDeleteWeight={handleDeleteWeight}
+            />
+
+            {isStatsModalOpen &&
+              (Charts ? (
+                <Charts
+                  isOpen
+                  onClose={() => setIsStatsModalOpen(false)}
+                  weights={weights}
+                  meals={meals}
+                  email={currentUserEmail || undefined}
+                  onDay={(date) => {
+                    setSelectedDate(date);
+                    setActiveTab('diary');
+                    setIsStatsModalOpen(false);
+                    window.scrollTo(0, 0);
+                  }}
+                />
+              ) : (
+                <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/60 p-4">
+                  <div role="status" className="rounded-2xl bg-white dark:bg-slate-900 p-5 space-y-3">
+                    <p>
+                      {chartFailed
+                        ? 'Не удалось загрузить графики. Проверьте соединение и откройте их снова.'
+                        : 'Загружаем графики…'}
+                    </p>
+                    <button className="font-bold text-orange-600" onClick={() => setIsStatsModalOpen(false)}>
+                      Закрыть
+                    </button>
+                  </div>
                 </div>
-              </div>
-            ))}
+              ))}
 
-          <WaterModal
-            isOpen={isWaterModalOpen}
-            onClose={() => setIsWaterModalOpen(false)}
-            currentWaterMl={waterMl}
-            waterTargetMl={profile.water_ml || 2500}
-            onUpdateWater={handleUpdateWater}
-          />
+            <WaterModal
+              isOpen={isWaterModalOpen}
+              onClose={() => setIsWaterModalOpen(false)}
+              currentWaterMl={waterMl}
+              waterTargetMl={profile.water_ml || 2500}
+              onUpdateWater={handleUpdateWater}
+            />
 
-          <ProfileModal
-            isOpen={isProfileModalOpen}
-            onClose={() => setIsProfileModalOpen(false)}
-            profile={profile}
-            currentUserEmail={currentUserEmail}
-            onSaveProfile={handleSaveProfile}
-            onGenerateAiPlan={handleGenerateAiPlan}
+            <ProfileModal
+              isOpen={isProfileModalOpen}
+              onClose={() => setIsProfileModalOpen(false)}
+              profile={profile}
+              currentUserEmail={currentUserEmail}
+              onSaveProfile={handleSaveProfile}
+              onGenerateAiPlan={handleGenerateAiPlan}
 
-            onLogout={handleLogout}
-            onOpenSupabase={() =>
-              endDemo ? alert('Для синхронизации войдите в CalZen.') : setIsSupabaseModalOpen(true)
-            }
-            onSyncNow={endDemo ? undefined : handleManualSync}
-            isGenerating={isGeneratingAiPlan}
-          />
+              onLogout={handleLogout}
+              onOpenSupabase={() =>
+                endDemo ? alert('Для синхронизации войдите в CalZen.') : setIsSupabaseModalOpen(true)
+              }
+              onSyncNow={endDemo ? undefined : handleManualSync}
+              isGenerating={isGeneratingAiPlan}
+            />
 
-          <SupabaseModal
-            temporary={temporary}
-            isOpen={isSupabaseModalOpen}
-            onClose={() => setIsSupabaseModalOpen(false)}
-            onSyncNow={handleSyncSupabase}
-            isSyncing={isSyncingSupabase}
-          />
+            <SupabaseModal
+              temporary={temporary}
+              isOpen={isSupabaseModalOpen}
+              onClose={() => setIsSupabaseModalOpen(false)}
+              onSyncNow={handleSyncSupabase}
+              isSyncing={isSyncingSupabase}
+            />
 
-          <AiCoachModal
-            isOpen={aiCoachModal.isOpen}
-            onClose={() => setAiCoachModal({ ...aiCoachModal, isOpen: false })}
-            profile={profile}
-            notes={notes}
-            onSaveNotes={handleSaveNotes}
-            initialTab={aiCoachModal.tab}
-          />
+            <AiCoachModal
+              isOpen={aiCoachModal.isOpen}
+              onClose={() => setAiCoachModal({ ...aiCoachModal, isOpen: false })}
+              profile={profile}
+              notes={notes}
+              onSaveNotes={handleSaveNotes}
+              initialTab={aiCoachModal.tab}
+            />
+          </div>
         </div>
-      </div>
-    </WorkoutProvider>
+      </WorkoutProvider>
+    </MotionConfig>
   );
 }

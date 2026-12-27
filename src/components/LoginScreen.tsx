@@ -79,25 +79,15 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onDemo }) => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950 flex items-center justify-center p-4 overflow-y-auto">
-      {/* Background ambient lighting */}
-      <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-96 h-96 bg-orange-500/20 rounded-full blur-[120px] pointer-events-none" />
-      <div className="absolute bottom-1/4 left-1/3 w-80 h-80 bg-amber-500/15 rounded-full blur-[100px] pointer-events-none" />
-
-      <div className="relative w-full max-w-md bg-slate-900/95 border border-slate-800 backdrop-blur-xl rounded-3xl p-6 sm:p-8 shadow-2xl text-white my-auto animate-in fade-in zoom-in-95 duration-200">
-        {/* Header Branding */}
-        <div className="text-center mb-5">
-          <div className="w-16 h-16 rounded-3xl bg-gradient-to-tr from-orange-500 via-amber-500 to-yellow-400 flex items-center justify-center text-white mx-auto shadow-xl shadow-orange-500/25 mb-3">
-            <Flame className="w-9 h-9 fill-white/20 stroke-[2.5]" />
-          </div>
-          <h1 className="text-2xl font-extrabold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-white via-slate-100 to-slate-400">
-            FitAI App
+    <div className="fit-login fixed inset-0 flex overflow-y-auto p-4">
+      <div className="w-full max-w-sm m-auto rounded-[28px] p-6 text-white bg-[#173b32]">
+        <div className="mb-6">
+          <h1 className="flex items-center gap-2 text-3xl tracking-tight font-bold">
+            <Flame color="#ff8956" fill="#ffb57d" />
+            FitAI
           </h1>
-          <p className="text-xs text-slate-400 mt-1 font-medium">
-            {configured ? 'Войдите с почтой и паролем CalZen' : 'Дневник питания и тренировок'}
-          </p>
+          <p className="text-sm text-[#c2e0d4] mt-2">Дневник питания и тренировок</p>
         </div>
-
         {/* Error Notification */}
         {error && (
           <div className="mb-4 p-3 bg-rose-500/15 border border-rose-500/30 rounded-xl text-rose-300 text-xs flex items-start gap-2 animate-in fade-in">
@@ -110,16 +100,17 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onDemo }) => {
         {configured && (
           <form onSubmit={handleLoginSubmit} className="space-y-3.5">
             <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1.5">Логин / E-mail</label>
+              <label className="block text-xs font-semibold text-slate-300 mb-1.5">Электронная почта</label>
               <div className="relative">
-                <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#b2cec3]" />
                 <input
-                  type="text"
+                  type="email"
+                  autoComplete="email"
                   value={login}
                   onChange={(e) => setLogin(e.target.value)}
                   placeholder="Почта аккаунта CalZen"
                   required
-                  className="w-full bg-slate-800/80 border border-slate-700 focus:border-orange-500 focus:ring-1 focus:ring-orange-500 text-white placeholder-slate-500 pl-10 pr-3 py-2.5 rounded-xl text-xs font-medium focus:outline-none transition-all"
+                  className="w-full bg-[#244b40] border border-[#42675b] focus:border-orange-500 focus:ring-1 focus:ring-orange-500 text-white placeholder-[#b2cec3] pl-10 pr-3 py-2.5 rounded-xl text-xs font-medium focus:outline-none transition-all"
                 />
               </div>
             </div>
@@ -127,19 +118,20 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onDemo }) => {
             <div>
               <label className="block text-xs font-semibold text-slate-300 mb-1.5">Пароль</label>
               <div className="relative">
-                <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#b2cec3]" />
                 <input
                   type={showPassword ? 'text' : 'password'}
+                  autoComplete="current-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••••••"
                   required
-                  className="w-full bg-slate-800/80 border border-slate-700 focus:border-orange-500 focus:ring-1 focus:ring-orange-500 text-white placeholder-slate-500 pl-10 pr-10 py-2.5 rounded-xl text-xs font-medium focus:outline-none transition-all"
+                  className="w-full bg-[#244b40] border border-[#42675b] focus:border-orange-500 focus:ring-1 focus:ring-orange-500 text-white placeholder-[#b2cec3] pl-10 pr-10 py-2.5 rounded-xl text-xs font-medium focus:outline-none transition-all"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[#b2cec3] hover:text-slate-200"
                 >
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
@@ -150,7 +142,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onDemo }) => {
             <button
               type="submit"
               disabled={isLoading}
-              className="w-full mt-2 py-3.5 bg-gradient-to-r from-orange-500 via-amber-500 to-yellow-500 hover:from-orange-600 hover:to-amber-600 text-slate-950 font-extrabold text-xs rounded-xl shadow-lg shadow-orange-500/20 flex items-center justify-center gap-2 active:scale-98 transition-all disabled:opacity-50"
+              className="w-full mt-2 py-3.5 bg-[#ff915d] text-[#281c13] font-bold text-sm rounded-2xl flex items-center justify-center gap-2 active:scale-98 transition-all disabled:opacity-50"
             >
               {isLoading ? (
                 <span className="animate-spin text-sm">⏳</span>
@@ -184,10 +176,10 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onDemo }) => {
           Открыть демо без входа
         </button>
         <div className="mt-5 pt-3 border-t border-slate-800/80 text-center space-y-1">
-          <p className="text-[11px] text-slate-400 flex items-center justify-center gap-1">
+          <p className="text-[11px] text-[#b2cec3] flex items-center justify-center gap-1">
             <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
             <span>
-              {configured ? 'Вход через Supabase Auth' : 'Демо сохраняет записи только в этом браузере'}
+              {configured ? 'Вход через аккаунт CalZen' : 'Демо сохраняет записи только в этом браузере'}
             </span>
           </p>
         </div>

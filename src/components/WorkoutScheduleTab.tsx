@@ -567,15 +567,15 @@ export const WorkoutScheduleTab: React.FC<WorkoutScheduleTabProps> = ({
   return (
     <div className="space-y-4 max-w-md mx-auto pb-10">
       {/* Header Banner: Activity Level Context & Profile Synergy */}
-      <div className="bg-gradient-to-br from-slate-900 via-slate-800 to-indigo-950 text-white rounded-3xl p-4 shadow-xl border border-slate-700/60 relative overflow-hidden space-y-3">
+      <div className="fit-training text-white rounded-3xl p-4 relative overflow-hidden space-y-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <div className="w-9 h-9 rounded-2xl bg-orange-500/20 text-orange-400 border border-orange-500/30 flex items-center justify-center">
               <Dumbbell className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-base font-extrabold text-white leading-none">График Тренировок</h2>
-              <p className="text-[11px] text-slate-300 mt-0.5">Умный план на неделю с ИИ-тренером</p>
+              <h2 className="text-base font-extrabold text-white leading-none">Тренировки</h2>
+              <p className="text-[11px] text-slate-300 mt-0.5">План на неделю</p>
             </div>
           </div>
 

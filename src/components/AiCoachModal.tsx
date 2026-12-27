@@ -251,19 +251,18 @@ export const AiCoachModal: React.FC<AiCoachModalProps> = ({
         <div className="pb-3 border-b border-slate-100 dark:border-slate-800 flex-shrink-0 space-y-2.5">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-violet-600 to-indigo-600 text-white flex items-center justify-center shadow-md shadow-violet-600/20">
+              <div className="w-8 h-8 rounded-xl bg-[#176048] text-white flex items-center justify-center shadow-md shadow-violet-600/20">
                 <Sparkles className="w-4 h-4 text-yellow-300" />
               </div>
               <div>
-                <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                  ИИ Консультант & Заметки
-                </h2>
+                <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">ИИ-тренер</h2>
                 <p className="text-[10px] text-slate-500 dark:text-slate-400 font-medium">
-                  Персональный нутрициолог и архив советов
+                  Чат и сохранённые заметки
                 </p>
               </div>
             </div>
             <button
+              aria-label="Закрыть тренера"
               onClick={onClose}
               className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-500 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700"
             >
@@ -414,7 +413,7 @@ export const AiCoachModal: React.FC<AiCoachModalProps> = ({
               <button
                 type="submit"
                 disabled={!inputMsg.trim() || isLoading}
-                className="w-10 h-10 rounded-2xl bg-gradient-to-r from-violet-600 to-indigo-600 disabled:opacity-50 text-white flex items-center justify-center shadow-md shadow-violet-600/20 active:scale-95 transition-transform"
+                className="w-10 h-10 rounded-2xl bg-[#176048] disabled:opacity-50 text-white flex items-center justify-center shadow-md shadow-violet-600/20 active:scale-95 transition-transform"
               >
                 <Send className="w-4 h-4" />
               </button>
