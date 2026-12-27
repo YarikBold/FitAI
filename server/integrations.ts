@@ -1,0 +1,83 @@
+import express, { type Express, type RequestHandler } from 'express';
+import { rateLimit } from 'express-rate-limit';
+import { createClient } from '@supabase/supabase-js';
+import { validate3rd } from '@tma.js/init-data-node';
+import { antigravity } from './antigravity.js';
+
+const requireUser: RequestHandler = async (req, res, next) => {
+  const token = req.get('authorization')?.match(/^Bearer (\S+)$/i)?.[1];
+  if (!token) return res.status(401).json({ error: 'Войдите в FitAI.' });
+  const url = process.env.VITE_SUPABASE_URL;
+  const key = process.env.VITE_SUPABASE_ANON_KEY;
+  if (!url || !key) return res.status(503).json({ error: 'CalZen не настроен.' });
+  try {
+    const sb = createClient(url, key, {
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+    });
+    const { data, error } = await sb.auth.getUser(token);
+    if (error || !data.user) return res.status(401).json({ error: 'Войдите в FitAI заново.' });
+    res.locals.id = data.user.id;
+    next();
+  } catch {
+    res.status(503).json({ error: 'CalZen временно недоступен.' });
+  }
+};
+
+export async function telegramRecipient(raw: unknown, botId: number) {
+  if (typeof raw !== 'string' || raw.length > 8192 || !Number.isSafeInteger(botId) || botId <= 0)
+    throw Error();
+  const params = new URLSearchParams(raw);
+  if (new Set(params.keys()).size !== params.size || Number(params.get('auth_date')) > Date.now() / 1000 + 30)
+    throw Error();
+  await validate3rd(raw, botId, { expiresIn: 3600 });
+  const id = JSON.parse(params.get('user') || '{}').id;
+  if (!Number.isSafeInteger(id) || id <= 0) throw Error();
+  return id;
+}
+
+export function installIntegrations(app: Express) {
+  app.use(
+    ['/api/gemini', '/api/telegram', '/api/antigravity'],
+    requireUser,
+    rateLimit({
+      windowMs: 60_000,
+      limit: 30,
+      keyGenerator: (_req, res) => res.locals.id,
+      message: { error: 'Повторите через минуту.' },
+    }),
+  );
+  app.use('/api/telegram', express.json({ limit: '24kb' }));
+  app.use('/api/telegram-webhook', express.json({ limit: '128kb' }));
+  app.use(express.json({ limit: '4mb' }));
+  app.use('/api/antigravity', antigravity);
+  app.use('/api/sync', (_req, res) => res.sendStatus(410));
+  app.use('/api/gemini', (_req, res, next) => {
+    if (!process.env.GEMINI_API_KEY) return res.status(503).json({ error: 'Gemini не настроен на сервере.' });
+    next();
+  });
+  app.post('/api/telegram/notify', async (req, res) => {
+    const token = process.env.TELEGRAM_BOT_TOKEN;
+    if (!token) return res.sendStatus(503);
+    const { text, initData } = req.body || {};
+    if (typeof text !== 'string' || !text.trim() || text.length > 4000) return res.sendStatus(400);
+    let chat_id;
+    try {
+      chat_id = await telegramRecipient(initData, Number(token.split(':')[0]));
+    } catch {
+      return res.sendStatus(403);
+    }
+    try {
+      const result = await fetch('https://api.telegram.org/bot' + token + '/sendMessage', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ chat_id, text }),
+        redirect: 'error',
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!result.ok || !(await result.json()).ok) return res.sendStatus(502);
+      res.json({ ok: true });
+    } catch {
+      res.sendStatus(502);
+    }
+  });
+}

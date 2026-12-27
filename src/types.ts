@@ -15,6 +15,7 @@ export interface ExerciseItem {
   sets: number;
   reps: string;
   weight_kg?: number;
+  notes?: string;
   completed?: boolean;
 }
 
@@ -24,6 +25,8 @@ export interface DailyWorkout {
   type: 'strength' | 'cardio' | 'flexibility' | 'hiit' | 'rest';
   venue?: 'home' | 'outdoor' | 'gym';
   estimated_calories_burn: number;
+  duration_minutes?: number;
+  notes?: string;
   exercises: ExerciseItem[];
 }
 
@@ -31,6 +34,7 @@ export interface WorkoutPlan {
   weekly_frequency: number;
   focus: string;
   schedule: DailyWorkout[];
+  weekly_json?: Record<string, any>;
 }
 
 export interface UserProfile {
@@ -47,11 +51,28 @@ export interface UserProfile {
   weekly_loss_rate_kg?: number; // 0.4, 0.6, 0.8, 1.0, 1.2 kg/week
   city?: string; // Saved city for weather widget
   workout_venue?: 'home' | 'outdoor' | 'gym'; // Preferred workout place
+  target_muscle_focus?: string; // E.g., 'Ягодицы', 'Грудь', 'Спина', 'Фуллбоди'
   target_calories: number;
   macros: MacroNutrients;
   water_ml: number;
   daily_steps: number;
+  steps_target?: number;
+  is_dark_mode?: boolean;
+  telegram_chat_id?: number | string;
+  preferred_fasting_plan?: '16:8' | '14:10' | '18:6' | '20:4' | string;
+  updated_at?: string | number;
   workout_plan: WorkoutPlan;
+}
+
+export interface FastingLog {
+  id: string;
+  user_id?: string;
+  start_time: string; // ISO 8601 UTC timestamp
+  end_time?: string | null; // ISO 8601 UTC timestamp (nullable)
+  target_hours: number; // e.g. 16, 14, 18, 20
+  status: 'active' | 'completed' | 'failed';
+  fasting_plan?: string; // e.g. '16:8', '14:10', '18:6', '20:4'
+  created_at?: string;
 }
 
 export interface MealLog {
@@ -79,6 +100,7 @@ export interface WorkoutLog {
   date: string; // YYYY-MM-DD
   title: string;
   type?: string;
+  calories_unknown?: boolean;
   calories_burned: number;
   duration_minutes: number;
   logged_at: string;

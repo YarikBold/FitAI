@@ -1,5 +1,17 @@
 import React from 'react';
-import { Camera, Image as ImageIcon, Mic, Star, Dumbbell, Scale, X, Plus, Lock, Sparkles, ChefHat } from 'lucide-react';
+import {
+  Camera,
+  Image as ImageIcon,
+  Mic,
+  Star,
+  Dumbbell,
+  Scale,
+  X,
+  Plus,
+  Lock,
+  Sparkles,
+  ChefHat,
+} from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 
 interface BottomSheetProps {
@@ -15,7 +27,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
   onClose,
   onSelectAction,
   isFutureDate = false,
-  selectedDate
+  selectedDate,
 }) => {
   const actions = [
     {
@@ -24,7 +36,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
       subtitle: 'ИИ-анализ по фото',
       icon: Camera,
       color: 'bg-orange-500 text-white shadow-orange-500/25',
-      badge: 'ИИ'
+      badge: 'ИИ',
     },
     {
       key: 'gallery',
@@ -32,7 +44,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
       subtitle: 'Загрузить из фото',
       icon: ImageIcon,
       color: 'bg-amber-500 text-white shadow-amber-500/25',
-      badge: 'ИИ'
+      badge: 'ИИ',
     },
     {
       key: 'recipe',
@@ -40,7 +52,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
       subtitle: 'По ккал и цели',
       icon: Sparkles,
       color: 'bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-amber-500/25',
-      badge: 'ИИ Chef'
+      badge: 'ИИ Chef',
     },
     {
       key: 'fridge',
@@ -48,7 +60,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
       subtitle: 'ИИ-шеф по фото',
       icon: ChefHat,
       color: 'bg-gradient-to-r from-orange-500 to-red-500 text-white shadow-orange-500/25',
-      badge: 'ИИ Fridge'
+      badge: 'ИИ Fridge',
     },
     {
       key: 'voice',
@@ -56,7 +68,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
       subtitle: '«Съел 200г творога...»',
       icon: Mic,
       color: 'bg-violet-600 text-white shadow-violet-600/25',
-      badge: 'ИИ Voice'
+      badge: 'ИИ Voice',
     },
     {
       key: 'favorites',
@@ -64,7 +76,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
       subtitle: 'Любимые блюда',
       icon: Star,
       color: 'bg-yellow-500 text-white shadow-yellow-500/25',
-      badge: 'Быстро'
+      badge: 'Быстро',
     },
     {
       key: 'workout',
@@ -72,7 +84,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
       subtitle: 'Калории и время',
       icon: Dumbbell,
       color: 'bg-emerald-500 text-white shadow-emerald-500/25',
-      badge: 'Активность'
+      badge: 'Активность',
     },
     {
       key: 'weight',
@@ -80,8 +92,8 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
       subtitle: 'Прогресс замера',
       icon: Scale,
       color: 'bg-sky-500 text-white shadow-sky-500/25',
-      badge: 'Тело'
-    }
+      badge: 'Тело',
+    },
   ];
 
   return (
@@ -103,21 +115,23 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
             animate={{ y: 0 }}
             exit={{ y: '100%' }}
             transition={{ type: 'spring', damping: 28, stiffness: 300 }}
-            className="fixed bottom-0 left-0 right-0 z-50 max-w-md mx-auto bg-white rounded-t-[32px] p-5 shadow-2xl border-t border-slate-100"
+            className="fixed bottom-0 left-0 right-0 z-50 max-w-md mx-auto bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded-t-[32px] p-5 shadow-2xl border-t border-slate-100 dark:border-slate-800 transition-colors"
           >
             {/* Grab Handle Header */}
-            <div className="w-12 h-1.5 bg-slate-200 rounded-full mx-auto mb-4" />
+            <div className="w-12 h-1.5 bg-slate-200 dark:bg-slate-700 rounded-full mx-auto mb-4" />
 
             <div className="flex items-center justify-between mb-3 px-1">
               <div>
-                <h2 className="text-base font-bold text-slate-900 tracking-tight">Добавить в дневник</h2>
-                <p className="text-xs text-slate-500">
+                <h2 className="text-base font-bold text-slate-900 dark:text-white tracking-tight">
+                  Добавить в дневник
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
                   {isFutureDate ? 'Запись на будущее недоступна' : 'Выберите способ записи'}
                 </p>
               </div>
               <button
                 onClick={onClose}
-                className="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-slate-500 hover:bg-slate-200 transition-colors"
+                className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-500 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -125,10 +139,11 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
 
             {/* Future Date Lock Warning Banner */}
             {isFutureDate && (
-              <div className="bg-red-50 border border-red-200 p-3 rounded-2xl mb-4 flex items-center gap-2.5 text-xs text-red-700 font-medium">
+              <div className="bg-red-50 dark:bg-red-950/60 border border-red-200 dark:border-red-800/80 p-3 rounded-2xl mb-4 flex items-center gap-2.5 text-xs text-red-700 dark:text-red-300 font-medium">
                 <Lock className="w-4 h-4 text-red-500 shrink-0" />
                 <span>
-                  Запись приёмов пищи и тренировок на будущие дни ({selectedDate}) заблокирована! Выберите текущий или прошлый день.
+                  Запись приёмов пищи и тренировок на будущие дни ({selectedDate}) заблокирована! Выберите
+                  текущий или прошлый день.
                 </span>
               </div>
             )}
@@ -149,26 +164,32 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
                       onClose();
                       onSelectAction(act.key);
                     }}
-                    className={`p-3.5 rounded-2xl border border-slate-100 transition-all text-left flex items-start gap-3 group ${
+                    className={`p-3.5 rounded-2xl border border-slate-100 dark:border-slate-800 transition-all text-left flex items-start gap-3 group ${
                       isFutureDate
-                        ? 'opacity-40 bg-slate-100 cursor-not-allowed'
-                        : 'bg-slate-50 hover:bg-slate-100 active:scale-[0.98]'
+                        ? 'opacity-40 bg-slate-100 dark:bg-slate-800/50 cursor-not-allowed'
+                        : 'bg-slate-50 dark:bg-slate-800/60 hover:bg-slate-100 dark:hover:bg-slate-800 active:scale-[0.98]'
                     }`}
                   >
-                    <div className={`w-10 h-10 rounded-2xl flex items-center justify-center flex-shrink-0 shadow-md ${act.color}`}>
+                    <div
+                      className={`w-10 h-10 rounded-2xl flex items-center justify-center flex-shrink-0 shadow-md ${act.color}`}
+                    >
                       <IconComponent className="w-5 h-5 stroke-[2]" />
                     </div>
 
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-1">
-                        <h3 className="text-xs font-bold text-slate-900 truncate">{act.title}</h3>
+                        <h3 className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
+                          {act.title}
+                        </h3>
                         {act.badge && (
-                          <span className="text-[9px] font-bold text-slate-500 bg-white px-1.5 py-0.2 rounded-full border border-slate-200">
+                          <span className="text-[9px] font-bold text-slate-500 dark:text-slate-400 bg-white dark:bg-slate-900 px-1.5 py-0.2 rounded-full border border-slate-200 dark:border-slate-700">
                             {act.badge}
                           </span>
                         )}
                       </div>
-                      <p className="text-[10px] text-slate-500 mt-0.5 truncate">{act.subtitle}</p>
+                      <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+                        {act.subtitle}
+                      </p>
                     </div>
                   </button>
                 );

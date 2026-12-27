@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Scale, X, Check, TrendingDown } from 'lucide-react';
+import { Scale, X, Check, TrendingDown, Trash2 } from 'lucide-react';
 import { WeightLog } from '../types';
 
 interface WeightModalProps {
@@ -8,6 +8,7 @@ interface WeightModalProps {
   currentWeight: number;
   weightHistory: WeightLog[];
   onSaveWeight: (weightKg: number) => void;
+  onDeleteWeight?: (id: string) => void;
 }
 
 export const WeightModal: React.FC<WeightModalProps> = ({
@@ -15,7 +16,8 @@ export const WeightModal: React.FC<WeightModalProps> = ({
   onClose,
   currentWeight,
   weightHistory,
-  onSaveWeight
+  onSaveWeight,
+  onDeleteWeight,
 }) => {
   const [weightVal, setWeightVal] = useState(currentWeight.toString());
 
@@ -35,45 +37,47 @@ export const WeightModal: React.FC<WeightModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
-      <div className="bg-white w-full max-w-md rounded-t-[32px] sm:rounded-3xl p-5 shadow-2xl border border-slate-100 max-h-[90vh] overflow-y-auto">
+      <div className="bg-white dark:bg-slate-900 w-full max-w-md rounded-t-[32px] sm:rounded-3xl p-5 shadow-2xl border border-slate-100 dark:border-slate-800 max-h-[90vh] overflow-y-auto">
         {/* Header */}
-        <div className="flex items-center justify-between mb-3 pb-2 border-b border-slate-100">
+        <div className="flex items-center justify-between mb-3 pb-2 border-b border-slate-100 dark:border-slate-800">
           <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center">
+            <div className="w-8 h-8 rounded-xl bg-sky-50 dark:bg-sky-950/80 text-sky-600 dark:text-sky-400 flex items-center justify-center">
               <Scale className="w-4 h-4" />
             </div>
             <div>
-              <h2 className="text-sm font-bold text-slate-900">Замер веса</h2>
-              <p className="text-[10px] text-slate-500">Динамика и трекинг веса</p>
+              <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">Замер веса</h2>
+              <p className="text-[10px] text-slate-500 dark:text-slate-400">Динамика и трекинг веса</p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-slate-500 hover:bg-slate-200"
+            className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-500 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="bg-sky-50/60 p-4 rounded-2xl border border-sky-100 text-center">
-            <label className="text-xs font-bold text-slate-600 uppercase tracking-wider">Текущий вес (кг)</label>
+          <div className="bg-sky-50/60 dark:bg-slate-800/80 p-4 rounded-2xl border border-sky-100 dark:border-slate-700/80 text-center">
+            <label className="text-xs font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider">
+              Текущий вес (кг)
+            </label>
             <div className="flex items-center justify-center gap-2 mt-2">
               <input
                 type="number"
                 step="0.1"
                 value={weightVal}
                 onChange={(e) => setWeightVal(e.target.value)}
-                className="w-32 text-center text-3xl font-black text-slate-900 bg-white p-2 rounded-2xl border border-sky-200 focus:outline-none focus:border-sky-500 shadow-sm"
+                className="w-32 text-center text-3xl font-black text-slate-900 dark:text-white bg-white dark:bg-slate-900 p-2 rounded-2xl border border-sky-200 dark:border-sky-700/80 focus:outline-none focus:border-sky-500 shadow-sm"
                 required
               />
-              <span className="text-sm font-bold text-slate-500">кг</span>
+              <span className="text-sm font-bold text-slate-500 dark:text-slate-400">кг</span>
             </div>
           </div>
 
           <button
             type="submit"
-            className="w-full py-3 bg-sky-500 hover:bg-sky-600 text-white font-bold text-xs rounded-2xl shadow-md shadow-sky-500/20 flex items-center justify-center gap-1.5"
+            className="w-full py-3 bg-sky-500 hover:bg-sky-600 text-white font-bold text-xs rounded-2xl shadow-md shadow-sky-500/20 flex items-center justify-center gap-1.5 active:scale-98 transition-transform"
           >
             <Check className="w-4 h-4" />
             <span>Сохранить замер</span>
@@ -82,20 +86,36 @@ export const WeightModal: React.FC<WeightModalProps> = ({
 
         {/* Weight History List */}
         {recentHistory.length > 0 && (
-          <div className="mt-5 pt-3 border-t border-slate-100">
+          <div className="mt-5 pt-3 border-t border-slate-100 dark:border-slate-800">
             <div className="flex items-center justify-between mb-2">
-              <span className="text-xs font-bold text-slate-800">История замеров</span>
-              <span className="text-[10px] text-slate-400 font-medium">Последние записи</span>
+              <span className="text-xs font-bold text-slate-800 dark:text-slate-200">История замеров</span>
+              <span className="text-[10px] text-slate-400 dark:text-slate-500 font-medium">
+                Последние записи
+              </span>
             </div>
 
             <div className="space-y-1.5">
               {recentHistory.map((item) => (
                 <div
                   key={item.id}
-                  className="p-2.5 bg-slate-50 rounded-xl border border-slate-100 flex items-center justify-between text-xs"
+                  className="p-2.5 bg-slate-50 dark:bg-slate-800/80 rounded-xl border border-slate-100 dark:border-slate-700/80 flex items-center justify-between text-xs group"
                 >
-                  <span className="text-slate-500 font-medium">{item.date}</span>
-                  <span className="font-extrabold text-slate-900">{item.weight_kg} кг</span>
+                  <span className="text-slate-500 dark:text-slate-400 font-medium">{item.date}</span>
+                  <div className="flex items-center gap-2">
+                    <span className="font-extrabold text-slate-900 dark:text-slate-100">
+                      {item.weight_kg} кг
+                    </span>
+                    {onDeleteWeight && (
+                      <button
+                        type="button"
+                        onClick={() => onDeleteWeight(item.id)}
+                        className="p-1 rounded-lg text-slate-300 dark:text-slate-600 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/50 transition-colors"
+                        title="Удалить замер"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
                 </div>
               ))}
             </div>

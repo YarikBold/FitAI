@@ -1,3 +1,4 @@
+import { apiFetch } from '../lib/supabase';
 import React, { useState } from 'react';
 import { Star, Plus, X, Check, Utensils, Trash2, Camera, Sparkles, RefreshCw } from 'lucide-react';
 import { FavoriteMeal, MealLog } from '../types';
@@ -12,9 +13,36 @@ interface FavoritesModalProps {
 }
 
 const FOOD_EMOJIS = [
-  '🥗', '🥣', '🍳', '🥩', '🍗', '🥪', '🥑', '🍎', '🍕', '🍝',
-  '🍣', '🍙', '🥞', '🍜', '🍤', '🍔', '🌯', '🍇', '🍓', '🥐',
-  '🥤', '🍨', '🍰', '🧀', '🍉', '🍊', '🍌', '🥔', '☕', '🍲'
+  '🥗',
+  '🥣',
+  '🍳',
+  '🥩',
+  '🍗',
+  '🥪',
+  '🥑',
+  '🍎',
+  '🍕',
+  '🍝',
+  '🍣',
+  '🍙',
+  '🥞',
+  '🍜',
+  '🍤',
+  '🍔',
+  '🌯',
+  '🍇',
+  '🍓',
+  '🥐',
+  '🥤',
+  '🍨',
+  '🍰',
+  '🧀',
+  '🍉',
+  '🍊',
+  '🍌',
+  '🥔',
+  '☕',
+  '🍲',
 ];
 
 export const FavoritesModal: React.FC<FavoritesModalProps> = ({
@@ -23,7 +51,7 @@ export const FavoritesModal: React.FC<FavoritesModalProps> = ({
   favorites = [],
   onAddFavoriteToLog,
   onSaveNewFavorite,
-  onDeleteFavorite
+  onDeleteFavorite,
 }) => {
   const [isAddingNew, setIsAddingNew] = useState(false);
   const [title, setTitle] = useState('');
@@ -49,13 +77,13 @@ export const FavoritesModal: React.FC<FavoritesModalProps> = ({
       setIsAnalyzingPhoto(true);
 
       try {
-        const res = await fetch('/api/gemini/analyze-food', {
+        const res = await apiFetch('/api/gemini/analyze-food', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             imageBase64: base64,
-            mimeType: file.type || 'image/jpeg'
-          })
+            mimeType: file.type || 'image/jpeg',
+          }),
         });
 
         if (res.ok) {
@@ -96,7 +124,7 @@ export const FavoritesModal: React.FC<FavoritesModalProps> = ({
       carbs_g: parseFloat(carbs) || 0,
       fiber_g: 0,
       meal_type: mealType,
-      icon: selectedIcon
+      icon: selectedIcon,
     });
 
     setTitle('');
@@ -143,7 +171,8 @@ export const FavoritesModal: React.FC<FavoritesModalProps> = ({
             <div className="space-y-2">
               {(favorites || []).length === 0 ? (
                 <div className="p-6 text-center bg-slate-50 rounded-2xl border border-slate-100 text-slate-500 text-xs">
-                  У вас пока нет сохраненных шаблонных блюд. Нажмите «Создать новое шаблонное блюдо» выше, чтобы добавить первый рецепт!
+                  У вас пока нет сохраненных шаблонных блюд. Нажмите «Создать новое шаблонное блюдо» выше,
+                  чтобы добавить первый рецепт!
                 </div>
               ) : (
                 (favorites || []).map((fav) => (
@@ -248,7 +277,9 @@ export const FavoritesModal: React.FC<FavoritesModalProps> = ({
             <div>
               <div className="flex items-center justify-between mb-1">
                 <label className="text-xs font-bold text-slate-700">Иконка блюда (смайлик)</label>
-                <span className="text-xl bg-amber-50 p-1 rounded-lg border border-amber-200">{selectedIcon}</span>
+                <span className="text-xl bg-amber-50 p-1 rounded-lg border border-amber-200">
+                  {selectedIcon}
+                </span>
               </div>
               <div className="grid grid-cols-6 gap-1.5 max-h-32 overflow-y-auto p-2 bg-slate-50 border border-slate-200 rounded-2xl">
                 {FOOD_EMOJIS.map((emoji) => (

@@ -57,7 +57,7 @@ export const ActivityGrid: React.FC<ActivityGridProps> = ({
   onOpenWaterModal,
   burnedCalories,
   onOpenWorkoutModal,
-  isFutureDate = false
+  isFutureDate = false,
 }) => {
   const [isEditingSteps, setIsEditingSteps] = useState(false);
   const [tempSteps, setTempSteps] = useState(stepsCount.toString());
@@ -81,7 +81,7 @@ export const ActivityGrid: React.FC<ActivityGridProps> = ({
       particleCount: 15,
       spread: 40,
       origin: { y: 0.8 },
-      colors: ['#38BDF8', '#0284C7', '#60A5FA']
+      colors: ['#38BDF8', '#0284C7', '#60A5FA'],
     });
   };
 
@@ -111,29 +111,33 @@ export const ActivityGrid: React.FC<ActivityGridProps> = ({
             setTempSteps(stepsCount.toString());
             setIsEditingSteps(true);
           }}
-          className={`bg-white p-3 rounded-2xl border border-slate-100 shadow-sm flex flex-col justify-between transition-all cursor-pointer relative group ${
-            isFutureDate ? 'opacity-60 bg-slate-50/50' : 'hover:border-slate-200'
+          className={`bg-white dark:bg-slate-900 p-3 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-sm flex flex-col justify-between transition-all cursor-pointer relative group ${
+            isFutureDate
+              ? 'opacity-60 bg-slate-50/50 dark:bg-slate-800/30'
+              : 'hover:border-slate-200 dark:hover:border-slate-700'
           }`}
         >
           <div className="flex items-center justify-between">
-            <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
+            <div className="w-8 h-8 rounded-xl bg-amber-50 dark:bg-amber-950/80 text-amber-600 dark:text-amber-400 flex items-center justify-center">
               <Footprints className="w-4 h-4" />
             </div>
-            <span className="text-[10px] font-bold text-slate-400 bg-slate-50 px-1.5 py-0.5 rounded-full">
+            <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 bg-slate-50 dark:bg-slate-800 px-1.5 py-0.5 rounded-full">
               {stepsPercent}%
             </span>
           </div>
 
           <div className="mt-2">
-            <h3 className="text-xs font-bold text-slate-800">Шаги</h3>
-            <p className="text-xs font-extrabold text-slate-900 mt-0.5">
+            <h3 className="text-xs font-bold text-slate-800 dark:text-slate-200">Шаги</h3>
+            <p className="text-xs font-extrabold text-slate-900 dark:text-slate-100 mt-0.5">
               {animSteps.toLocaleString('ru-RU')}
             </p>
-            <p className="text-[10px] text-slate-400 font-medium">из {stepsTarget.toLocaleString('ru-RU')}</p>
+            <p className="text-[10px] text-slate-400 dark:text-slate-500 font-medium">
+              из {stepsTarget.toLocaleString('ru-RU')}
+            </p>
           </div>
 
           {/* Progress bar */}
-          <div className="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden mt-2">
+          <div className="w-full bg-slate-100 dark:bg-slate-800 h-1.5 rounded-full overflow-hidden mt-2">
             <div
               className="bg-amber-500 h-full rounded-full transition-all duration-500"
               style={{ width: `${stepsPercent}%` }}
@@ -144,11 +148,11 @@ export const ActivityGrid: React.FC<ActivityGridProps> = ({
         {/* 2. Water Card (Вода + Quick Add Button) */}
         <div
           onClick={onOpenWaterModal}
-          className="bg-white p-3 rounded-2xl border border-slate-100 shadow-sm flex flex-col justify-between relative overflow-hidden group hover:border-sky-200 transition-all cursor-pointer"
+          className="bg-white dark:bg-slate-900 p-3 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-sm flex flex-col justify-between relative overflow-hidden group hover:border-sky-200 dark:hover:border-sky-800 transition-all cursor-pointer"
         >
           <div className="flex items-center justify-between">
-            <div className="w-8 h-8 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center">
-              <Droplets className="w-4 h-4 fill-sky-200 stroke-sky-600" />
+            <div className="w-8 h-8 rounded-xl bg-sky-50 dark:bg-sky-950/80 text-sky-600 dark:text-sky-400 flex items-center justify-center">
+              <Droplets className="w-4 h-4 fill-sky-200 dark:fill-sky-900 stroke-sky-600 dark:stroke-sky-400" />
             </div>
             {/* Quick Add + Button */}
             <button
@@ -161,15 +165,18 @@ export const ActivityGrid: React.FC<ActivityGridProps> = ({
           </div>
 
           <div className="mt-2">
-            <h3 className="text-xs font-bold text-slate-800">Вода</h3>
-            <p className="text-xs font-extrabold text-sky-700 mt-0.5">
-              {animWater} <span className="text-[10px] font-normal text-slate-500">мл</span>
+            <h3 className="text-xs font-bold text-slate-800 dark:text-slate-200">Вода</h3>
+            <p className="text-xs font-extrabold text-sky-700 dark:text-sky-400 mt-0.5">
+              {animWater}{' '}
+              <span className="text-[10px] font-normal text-slate-500 dark:text-slate-400">мл</span>
             </p>
-            <p className="text-[10px] text-slate-400 font-medium">из {waterTargetMl} мл</p>
+            <p className="text-[10px] text-slate-400 dark:text-slate-500 font-medium">
+              из {waterTargetMl} мл
+            </p>
           </div>
 
           {/* Progress bar */}
-          <div className="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden mt-2">
+          <div className="w-full bg-slate-100 dark:bg-slate-800 h-1.5 rounded-full overflow-hidden mt-2">
             <div
               className="bg-sky-500 h-full rounded-full transition-all duration-500"
               style={{ width: `${waterPercent}%` }}
@@ -180,29 +187,29 @@ export const ActivityGrid: React.FC<ActivityGridProps> = ({
         {/* 3. Workout Card (Тренировки) */}
         <div
           onClick={onOpenWorkoutModal}
-          className="bg-white p-3 rounded-2xl border border-slate-100 shadow-sm flex flex-col justify-between hover:border-orange-200 transition-all cursor-pointer relative group"
+          className="bg-white dark:bg-slate-900 p-3 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-sm flex flex-col justify-between hover:border-orange-200 dark:hover:border-orange-800 transition-all cursor-pointer relative group"
         >
           <div className="flex items-center justify-between">
-            <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+            <div className="w-8 h-8 rounded-xl bg-emerald-50 dark:bg-emerald-950/80 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
               <Dumbbell className="w-4 h-4" />
             </div>
-            <span className="text-[9px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded-full">
+            <span className="text-[9px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/80 px-1.5 py-0.5 rounded-full">
               ИИ-план
             </span>
           </div>
 
           <div className="mt-2">
-            <h3 className="text-xs font-bold text-slate-800">Тренировки</h3>
-            <p className="text-xs font-extrabold text-emerald-600 mt-0.5">
+            <h3 className="text-xs font-bold text-slate-800 dark:text-slate-200">Тренировки</h3>
+            <p className="text-xs font-extrabold text-emerald-600 dark:text-emerald-400 mt-0.5">
               {animBurned > 0 ? `🔥 ${animBurned} ккал` : '0 ккал'}
             </p>
-            <p className="text-[10px] text-orange-600 font-semibold underline underline-offset-2 mt-0.5">
+            <p className="text-[10px] text-orange-600 dark:text-orange-400 font-semibold underline underline-offset-2 mt-0.5">
               План на сегодня →
             </p>
           </div>
 
           {/* Indicator */}
-          <div className="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden mt-2">
+          <div className="w-full bg-slate-100 dark:bg-slate-800 h-1.5 rounded-full overflow-hidden mt-2">
             <div
               className="bg-emerald-500 h-full rounded-full transition-all duration-500"
               style={{ width: burnedCalories > 0 ? '100%' : '15%' }}
@@ -213,16 +220,18 @@ export const ActivityGrid: React.FC<ActivityGridProps> = ({
 
       {/* Edit Steps Modal */}
       {isEditingSteps && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl p-5 max-w-xs w-full shadow-xl border border-slate-100">
-            <h3 className="text-base font-bold text-slate-900 mb-1">Записать шаги</h3>
-            <p className="text-xs text-slate-500 mb-4">Укажите количество пройденных шагов за день:</p>
+        <div className="fixed inset-0 z-50 bg-slate-900/40 dark:bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded-3xl p-5 max-w-xs w-full shadow-xl border border-slate-100 dark:border-slate-800">
+            <h3 className="text-base font-bold text-slate-900 dark:text-white mb-1">Записать шаги</h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mb-4">
+              Укажите количество пройденных шагов за день:
+            </p>
 
             <input
               type="number"
               value={tempSteps}
               onChange={(e) => setTempSteps(e.target.value)}
-              className="w-full text-center text-2xl font-bold p-3 border border-slate-200 rounded-2xl focus:border-orange-500 focus:outline-none mb-4"
+              className="w-full text-center text-2xl font-bold p-3 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white rounded-2xl focus:border-orange-500 focus:outline-none mb-4"
               placeholder="0"
               autoFocus
             />
@@ -230,7 +239,7 @@ export const ActivityGrid: React.FC<ActivityGridProps> = ({
             <div className="flex gap-2">
               <button
                 onClick={() => setIsEditingSteps(false)}
-                className="flex-1 py-2.5 bg-slate-100 text-slate-600 text-xs font-semibold rounded-xl hover:bg-slate-200"
+                className="flex-1 py-2.5 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-semibold rounded-xl hover:bg-slate-200 dark:hover:bg-slate-700"
               >
                 Отмена
               </button>

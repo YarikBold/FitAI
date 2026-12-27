@@ -1,5 +1,20 @@
+import { apiFetch } from '../lib/supabase';
 import React, { useState, useRef, useEffect } from 'react';
-import { Sparkles, Send, Bot, User, X, Bookmark, FileText, Plus, Trash2, Copy, Check, Search, Tag } from 'lucide-react';
+import {
+  Sparkles,
+  Send,
+  Bot,
+  User,
+  X,
+  Bookmark,
+  FileText,
+  Plus,
+  Trash2,
+  Copy,
+  Check,
+  Search,
+  Tag,
+} from 'lucide-react';
 import { UserProfile, NoteItem } from '../types';
 
 interface Message {
@@ -22,14 +37,14 @@ export const AiCoachModal: React.FC<AiCoachModalProps> = ({
   profile,
   notes = [],
   onSaveNotes,
-  initialTab = 'chat'
+  initialTab = 'chat',
 }) => {
   const [activeTab, setActiveTab] = useState<'chat' | 'notes'>(initialTab);
   const [messages, setMessages] = useState<Message[]>([
     {
       role: 'assistant',
-      content: `Привет, ${profile.name}! Я твой персональный ИИ-тренер и нутрициолог FitAI. Задай мне любой вопрос о тренировках, сушке, наборе массы или питании!`
-    }
+      content: `Привет, ${profile.name}! Я твой персональный ИИ-тренер и нутрициолог FitAI. Задай мне любой вопрос о тренировках, сушке, наборе массы или питании!`,
+    },
   ]);
   const [inputMsg, setInputMsg] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -41,7 +56,9 @@ export const AiCoachModal: React.FC<AiCoachModalProps> = ({
   const [isCreatingNote, setIsCreatingNote] = useState(false);
   const [newNoteTitle, setNewNoteTitle] = useState('');
   const [newNoteContent, setNewNoteContent] = useState('');
-  const [newNoteCategory, setNewNoteCategory] = useState<'coaching' | 'nutrition' | 'workout' | 'general'>('coaching');
+  const [newNoteCategory, setNewNoteCategory] = useState<'coaching' | 'nutrition' | 'workout' | 'general'>(
+    'coaching',
+  );
   const [copiedNoteId, setCopiedNoteId] = useState<string | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -70,14 +87,27 @@ export const AiCoachModal: React.FC<AiCoachModalProps> = ({
   };
 
   const handleSaveMessageToNotes = (text: string) => {
+    const cleanContent = text.trim().toLowerCase();
+    const isDuplicate = notesList.some((n) => n.content.trim().toLowerCase() === cleanContent);
+
+    if (isDuplicate) {
+      alert('⚠️ Этот совет ИИ уже есть в ваших заметках!');
+      return;
+    }
+
     const summaryTitle = text.slice(0, 40).replace(/\n/g, ' ') + '...';
     const newNote: NoteItem = {
       id: `note_${Date.now()}`,
       title: `Совет ИИ: ${summaryTitle}`,
       content: text,
-      created_at: new Date().toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }),
+      created_at: new Date().toLocaleDateString('ru-RU', {
+        day: 'numeric',
+        month: 'short',
+        hour: '2-digit',
+        minute: '2-digit',
+      }),
       category: 'coaching',
-      tags: ['ИИ Тренер', 'Совет']
+      tags: ['ИИ Тренер', 'Совет'],
     };
 
     const updated = [newNote, ...notesList];
@@ -90,13 +120,29 @@ export const AiCoachModal: React.FC<AiCoachModalProps> = ({
     e.preventDefault();
     if (!newNoteTitle.trim() || !newNoteContent.trim()) return;
 
+    const isDuplicate = notesList.some(
+      (n) =>
+        n.title.trim().toLowerCase() === newNoteTitle.trim().toLowerCase() &&
+        n.content.trim().toLowerCase() === newNoteContent.trim().toLowerCase(),
+    );
+
+    if (isDuplicate) {
+      alert('⚠️ Заметка с таким заголовком и текстом уже существует!');
+      return;
+    }
+
     const newNote: NoteItem = {
       id: `note_${Date.now()}`,
       title: newNoteTitle.trim(),
       content: newNoteContent.trim(),
-      created_at: new Date().toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }),
+      created_at: new Date().toLocaleDateString('ru-RU', {
+        day: 'numeric',
+        month: 'short',
+        hour: '2-digit',
+        minute: '2-digit',
+      }),
       category: newNoteCategory,
-      tags: ['Заметка']
+      tags: ['Заметка'],
     };
 
     updateNotes([newNote, ...notesList]);
@@ -128,10 +174,10 @@ export const AiCoachModal: React.FC<AiCoachModalProps> = ({
     setIsLoading(true);
 
     try {
-      const res = await fetch('/api/gemini/chat', {
+      const res = await apiFetch('/api/gemini/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ messages: newMsgs })
+        body: JSON.stringify({ messages: newMsgs }),
       });
 
       if (!res.ok) {
@@ -145,53 +191,58 @@ export const AiCoachModal: React.FC<AiCoachModalProps> = ({
         ...newMsgs,
         {
           role: 'assistant',
-          content: 'Извините, произошел сбой соединения с ИИ. Проверьте подключение и повторите попытку.'
-        }
+          content: 'Извините, произошел сбой соединения с ИИ. Проверьте подключение и повторите попытку.',
+        },
       ]);
     } finally {
       setIsLoading(false);
     }
   };
 
-  const filteredNotes = notesList.filter((note) =>
-    note.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    note.content.toLowerCase().includes(searchQuery.toLowerCase())
+  const filteredNotes = notesList.filter(
+    (note) =>
+      note.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      note.content.toLowerCase().includes(searchQuery.toLowerCase()),
   );
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
-      <div className="bg-white w-full max-w-md rounded-t-[32px] sm:rounded-3xl p-4 shadow-2xl border border-slate-100 h-[85vh] flex flex-col">
+      <div className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 w-full max-w-md rounded-t-[32px] sm:rounded-3xl p-4 shadow-2xl border border-slate-100 dark:border-slate-800 h-[85vh] flex flex-col">
         {/* Header & Tab Switcher */}
-        <div className="pb-3 border-b border-slate-100 flex-shrink-0 space-y-2.5">
+        <div className="pb-3 border-b border-slate-100 dark:border-slate-800 flex-shrink-0 space-y-2.5">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-violet-600 to-indigo-600 text-white flex items-center justify-center shadow-md shadow-violet-600/20">
                 <Sparkles className="w-4 h-4 text-yellow-300" />
               </div>
               <div>
-                <h2 className="text-sm font-bold text-slate-900">ИИ Консультант & Заметки</h2>
-                <p className="text-[10px] text-slate-500 font-medium">Персональный нутрициолог и архив советов</p>
+                <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                  ИИ Консультант & Заметки
+                </h2>
+                <p className="text-[10px] text-slate-500 dark:text-slate-400 font-medium">
+                  Персональный нутрициолог и архив советов
+                </p>
               </div>
             </div>
             <button
               onClick={onClose}
-              className="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-slate-500 hover:bg-slate-200"
+              className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-500 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
 
           {/* Tab Switcher */}
-          <div className="bg-slate-100 p-1 rounded-2xl flex items-center gap-1 border border-slate-200/80">
+          <div className="bg-slate-100 dark:bg-slate-800 p-1 rounded-2xl flex items-center gap-1 border border-slate-200/80 dark:border-slate-700">
             <button
               onClick={() => setActiveTab('chat')}
               className={`flex-1 py-1.5 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${
                 activeTab === 'chat'
-                  ? 'bg-white text-slate-900 shadow-sm'
-                  : 'text-slate-500 hover:text-slate-900'
+                  ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-100 shadow-sm'
+                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
               }`}
             >
-              <Sparkles className="w-3.5 h-3.5 text-violet-600" />
+              <Sparkles className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400" />
               <span>Чат с ИИ</span>
             </button>
 
@@ -200,7 +251,7 @@ export const AiCoachModal: React.FC<AiCoachModalProps> = ({
               className={`flex-1 py-1.5 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${
                 activeTab === 'notes'
                   ? 'bg-amber-500 text-white shadow-sm'
-                  : 'text-slate-500 hover:text-slate-900'
+                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
               }`}
             >
               <FileText className="w-3.5 h-3.5" />
@@ -221,8 +272,8 @@ export const AiCoachModal: React.FC<AiCoachModalProps> = ({
                   <div
                     className={`w-7 h-7 rounded-xl flex items-center justify-center flex-shrink-0 text-xs font-bold ${
                       m.role === 'user'
-                        ? 'bg-slate-900 text-white'
-                        : 'bg-violet-100 text-violet-700'
+                        ? 'bg-violet-600 text-white'
+                        : 'bg-violet-100 dark:bg-violet-950/80 text-violet-700 dark:text-violet-300'
                     }`}
                   >
                     {m.role === 'user' ? <User className="w-3.5 h-3.5" /> : <Bot className="w-3.5 h-3.5" />}
@@ -232,30 +283,42 @@ export const AiCoachModal: React.FC<AiCoachModalProps> = ({
                     <div
                       className={`p-3 rounded-2xl text-xs leading-relaxed whitespace-pre-wrap ${
                         m.role === 'user'
-                          ? 'bg-slate-900 text-white rounded-tr-none'
-                          : 'bg-slate-100 text-slate-800 rounded-tl-none border border-slate-200/60'
+                          ? 'bg-violet-600 text-white rounded-tr-none'
+                          : 'bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 rounded-tl-none border border-slate-200/60 dark:border-slate-700'
                       }`}
                     >
                       {m.content}
                     </div>
 
                     {/* Option to Save Assistant Reply to Notes */}
-                    {m.role === 'assistant' && (
-                      <button
-                        type="button"
-                        onClick={() => handleSaveMessageToNotes(m.content)}
-                        className="px-2.5 py-1 bg-amber-50 hover:bg-amber-100 text-amber-900 text-[10px] font-bold rounded-xl border border-amber-200/80 flex items-center gap-1 transition-all active:scale-95 shadow-2xs"
-                      >
-                        <Bookmark className="w-3 h-3 text-amber-600 fill-amber-300" />
-                        <span>{savedNoteText === m.content ? '✓ Сохранено в заметки!' : 'Сохранить в заметки'}</span>
-                      </button>
-                    )}
+                    {m.role === 'assistant' &&
+                      (() => {
+                        const isSaved = notesList.some(
+                          (n) => n.content.trim().toLowerCase() === m.content.trim().toLowerCase(),
+                        );
+                        return (
+                          <button
+                            type="button"
+                            onClick={() => handleSaveMessageToNotes(m.content)}
+                            className={`px-2.5 py-1 text-[10px] font-bold rounded-xl border flex items-center gap-1 transition-all active:scale-95 shadow-2xs ${
+                              isSaved
+                                ? 'bg-emerald-50 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 border-emerald-200/80 dark:border-emerald-800'
+                                : 'bg-amber-50 dark:bg-amber-950/60 hover:bg-amber-100 text-amber-900 dark:text-amber-200 border-amber-200/80 dark:border-amber-800'
+                            }`}
+                          >
+                            <Bookmark
+                              className={`w-3 h-3 ${isSaved ? 'text-emerald-600 dark:text-emerald-400 fill-emerald-400' : 'text-amber-600 dark:text-amber-400 fill-amber-300'}`}
+                            />
+                            <span>{isSaved ? '✓ Сохранено в заметках' : 'Сохранить в заметки'}</span>
+                          </button>
+                        );
+                      })()}
                   </div>
                 </div>
               ))}
 
               {isLoading && (
-                <div className="flex items-center gap-2 text-xs text-slate-400 font-medium italic">
+                <div className="flex items-center gap-2 text-xs text-slate-400 dark:text-slate-500 font-medium italic">
                   <Sparkles className="w-4 h-4 animate-spin text-violet-500" />
                   <span>ИИ-тренер печатает ответ...</span>
                 </div>
@@ -265,13 +328,16 @@ export const AiCoachModal: React.FC<AiCoachModalProps> = ({
             </div>
 
             {/* Chat Input Form */}
-            <form onSubmit={handleSend} className="pt-2 border-t border-slate-100 flex gap-2 flex-shrink-0">
+            <form
+              onSubmit={handleSend}
+              className="pt-2 border-t border-slate-100 dark:border-slate-800 flex gap-2 flex-shrink-0"
+            >
               <input
                 type="text"
                 value={inputMsg}
                 onChange={(e) => setInputMsg(e.target.value)}
                 placeholder="Спроси о дефиците калорий или тренировках..."
-                className="flex-1 p-2.5 bg-slate-50 border border-slate-200 rounded-2xl text-xs font-medium focus:outline-none focus:border-violet-500"
+                className="flex-1 p-2.5 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 border border-slate-200 dark:border-slate-700 rounded-2xl text-xs font-medium focus:outline-none focus:border-violet-500"
               />
               <button
                 type="submit"
@@ -294,7 +360,7 @@ export const AiCoachModal: React.FC<AiCoachModalProps> = ({
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Поиск по заметкам..."
-                  className="w-full bg-slate-50 text-xs pl-8 pr-3 py-2 rounded-xl border border-slate-200 focus:outline-none focus:border-amber-500 font-medium"
+                  className="w-full bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 text-xs pl-8 pr-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 focus:outline-none focus:border-amber-500 font-medium"
                 />
               </div>
 
@@ -309,9 +375,12 @@ export const AiCoachModal: React.FC<AiCoachModalProps> = ({
 
             {/* Create Manual Note Inline Form */}
             {isCreatingNote && (
-              <form onSubmit={handleCreateManualNote} className="bg-amber-50/70 border border-amber-200/80 p-3 rounded-2xl space-y-2 flex-shrink-0">
-                <h4 className="text-xs font-bold text-amber-950 flex items-center gap-1">
-                  <FileText className="w-3.5 h-3.5 text-amber-600" />
+              <form
+                onSubmit={handleCreateManualNote}
+                className="bg-amber-50/70 dark:bg-slate-800/90 border border-amber-200/80 dark:border-amber-800/80 p-3 rounded-2xl space-y-2 flex-shrink-0"
+              >
+                <h4 className="text-xs font-bold text-amber-950 dark:text-amber-300 flex items-center gap-1">
+                  <FileText className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
                   <span>Создание заметки</span>
                 </h4>
 
@@ -320,7 +389,7 @@ export const AiCoachModal: React.FC<AiCoachModalProps> = ({
                   placeholder="Заголовок заметки"
                   value={newNoteTitle}
                   onChange={(e) => setNewNoteTitle(e.target.value)}
-                  className="w-full p-2 bg-white border border-slate-200 rounded-xl text-xs font-semibold focus:outline-none focus:border-amber-500"
+                  className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold focus:outline-none focus:border-amber-500"
                   required
                 />
 
@@ -329,7 +398,7 @@ export const AiCoachModal: React.FC<AiCoachModalProps> = ({
                   value={newNoteContent}
                   onChange={(e) => setNewNoteContent(e.target.value)}
                   rows={3}
-                  className="w-full p-2 bg-white border border-slate-200 rounded-xl text-xs font-medium focus:outline-none focus:border-amber-500"
+                  className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-medium focus:outline-none focus:border-amber-500"
                   required
                 />
 
@@ -337,7 +406,7 @@ export const AiCoachModal: React.FC<AiCoachModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setIsCreatingNote(false)}
-                    className="px-3 py-1.5 bg-slate-100 text-slate-600 text-xs font-bold rounded-lg"
+                    className="px-3 py-1.5 bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-200 text-xs font-bold rounded-lg"
                   >
                     Отмена
                   </button>
@@ -354,29 +423,33 @@ export const AiCoachModal: React.FC<AiCoachModalProps> = ({
             {/* Notes List */}
             <div className="flex-1 overflow-y-auto space-y-2.5 pr-1">
               {filteredNotes.length === 0 ? (
-                <div className="p-8 text-center bg-slate-50 rounded-2xl border border-slate-100 text-slate-400 text-xs space-y-2">
-                  <FileText className="w-8 h-8 text-slate-300 mx-auto" />
+                <div className="p-8 text-center bg-slate-50 dark:bg-slate-800/50 rounded-2xl border border-slate-100 dark:border-slate-800 text-slate-400 dark:text-slate-400 text-xs space-y-2">
+                  <FileText className="w-8 h-8 text-slate-300 dark:text-slate-600 mx-auto" />
                   <p>У вас нет сохраненных заметок.</p>
-                  <p className="text-[10px] text-slate-400">Нажмите «Сохранить в заметки» под ответом ИИ или создайте свою через кнопку «Новая»!</p>
+                  <p className="text-[10px] text-slate-400 dark:text-slate-500">
+                    Нажмите «Сохранить в заметки» под ответом ИИ или создайте свою через кнопку «Новая»!
+                  </p>
                 </div>
               ) : (
                 filteredNotes.map((note) => (
                   <div
                     key={note.id}
-                    className="p-3.5 bg-slate-50/90 rounded-2xl border border-slate-200/80 hover:border-amber-300 transition-all space-y-2 group"
+                    className="p-3.5 bg-slate-50/90 dark:bg-slate-800/80 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 hover:border-amber-300 transition-all space-y-2 group"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex items-center gap-2">
                         <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" />
-                        <h4 className="text-xs font-bold text-slate-900 leading-snug">{note.title}</h4>
+                        <h4 className="text-xs font-bold text-slate-900 dark:text-slate-100 leading-snug">
+                          {note.title}
+                        </h4>
                       </div>
 
-                      <span className="text-[9px] text-slate-400 font-semibold shrink-0">
+                      <span className="text-[9px] text-slate-400 dark:text-slate-500 font-semibold shrink-0">
                         {note.created_at}
                       </span>
                     </div>
 
-                    <p className="text-xs text-slate-700 font-normal leading-relaxed whitespace-pre-wrap bg-white p-2.5 rounded-xl border border-slate-100">
+                    <p className="text-xs text-slate-700 dark:text-slate-200 font-normal leading-relaxed whitespace-pre-wrap bg-white dark:bg-slate-900/80 p-2.5 rounded-xl border border-slate-100 dark:border-slate-800">
                       {note.content}
                     </p>
 
@@ -385,7 +458,7 @@ export const AiCoachModal: React.FC<AiCoachModalProps> = ({
                         {(note.tags || []).map((tag, idx) => (
                           <span
                             key={idx}
-                            className="text-[9px] bg-amber-100/70 text-amber-800 px-2 py-0.5 rounded-full font-bold"
+                            className="text-[9px] bg-amber-100/70 dark:bg-amber-950/80 text-amber-800 dark:text-amber-200 px-2 py-0.5 rounded-full font-bold"
                           >
                             #{tag}
                           </span>
@@ -396,15 +469,19 @@ export const AiCoachModal: React.FC<AiCoachModalProps> = ({
                         <button
                           type="button"
                           onClick={() => handleCopyNote(note.id, note.content)}
-                          className="p-1.5 rounded-lg text-slate-400 hover:text-amber-600 hover:bg-amber-50 transition-colors"
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-amber-600 dark:hover:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/60 transition-colors"
                           title="Скопировать текст"
                         >
-                          {copiedNoteId === note.id ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                          {copiedNoteId === note.id ? (
+                            <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                          ) : (
+                            <Copy className="w-3.5 h-3.5" />
+                          )}
                         </button>
                         <button
                           type="button"
                           onClick={() => handleDeleteNote(note.id)}
-                          className="p-1.5 rounded-lg text-slate-300 hover:text-red-500 hover:bg-red-50 transition-colors"
+                          className="p-1.5 rounded-lg text-slate-300 dark:text-slate-500 hover:text-red-500 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/60 transition-colors"
                           title="Удалить заметку"
                         >
                           <Trash2 className="w-3.5 h-3.5" />

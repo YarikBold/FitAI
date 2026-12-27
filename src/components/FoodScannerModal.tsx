@@ -1,3 +1,4 @@
+import { apiFetch } from '../lib/supabase';
 import React, { useState, useRef } from 'react';
 import { Camera, Upload, X, Sparkles, Check, RefreshCw, AlertCircle } from 'lucide-react';
 import { MealLog, GeminiFoodAnalysis } from '../types';
@@ -15,7 +16,7 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
   initialMode,
   onClose,
   onSaveMeal,
-  selectedDate
+  selectedDate,
 }) => {
   const [imagesPreview, setImagesPreview] = useState<string[]>([]);
   const [userNote, setUserNote] = useState('');
@@ -27,37 +28,48 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
   const videoRef = useRef<HTMLVideoElement>(null);
   const [isCameraActive, setIsCameraActive] = useState(false);
 
+  const streamRef = useRef<MediaStream | null>(null);
+  React.useEffect(
+    () => () => {
+      streamRef.current?.getTracks().forEach((t) => t.stop());
+    },
+    [],
+  );
   if (!isOpen) return null;
-
-  // Handle file uploads (supports selecting multiple files, max 10 total)
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(e.target.files || []);
-    if (files.length === 0) return;
-
-    const remainingSlots = 10 - imagesPreview.length;
-    const filesToProcess = files.slice(0, remainingSlots);
-
-    let loadedCount = 0;
-    const newBase64s: string[] = [];
-
-    filesToProcess.forEach((file: File) => {
-      const reader = new FileReader();
-      reader.onload = () => {
-        if (typeof reader.result === 'string') {
-          newBase64s.push(reader.result);
-        }
-        loadedCount++;
-        if (loadedCount === filesToProcess.length) {
-          setImagesPreview((prev) => [...prev, ...newBase64s].slice(0, 10));
-        }
-      };
-      reader.readAsDataURL(file);
-    });
-
-    // Reset input so user can pick same file if needed
-    if (e.target) {
-      e.target.value = '';
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []).slice(0, 10 - imagesPreview.length);
+    e.target.value = '';
+    setErrorMsg(null);
+    const photos: string[] = [];
+    for (const file of files) {
+      try {
+        const img = new Image();
+        await new Promise<void>((resolve, reject) => {
+          const reader = new FileReader();
+          img.onload = () => resolve();
+          img.onerror = reject;
+          reader.onerror = reject;
+          reader.onabort = reject;
+          reader.onload = () => {
+            img.src = String(reader.result);
+          };
+          reader.readAsDataURL(file);
+        });
+        const scale = Math.min(1, 1280 / Math.max(img.naturalWidth, img.naturalHeight));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+        canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+        const ctx = canvas.getContext('2d');
+        if (!ctx) throw Error();
+        ctx.fillStyle = 'white';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        photos.push(canvas.toDataURL('image/jpeg', 0.78));
+      } catch {
+        setErrorMsg('Не удалось прочитать снимок. Попробуйте JPEG или PNG.');
+      }
     }
+    setImagesPreview((prev) => [...prev, ...photos].slice(0, 10));
   };
 
   // Remove single image from list
@@ -70,11 +82,12 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
     try {
       setIsCameraActive(true);
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'environment' }
+        video: { facingMode: 'environment' },
       });
       if (videoRef.current) {
+        streamRef.current = stream;
         videoRef.current.srcObject = stream;
-      }
+      } else stream.getTracks().forEach((t) => t.stop());
     } catch (err) {
       console.warn('Camera access error:', err);
       setIsCameraActive(false);
@@ -86,12 +99,13 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
   const capturePhoto = () => {
     if (videoRef.current) {
       const canvas = document.createElement('canvas');
-      canvas.width = videoRef.current.videoWidth || 640;
-      canvas.height = videoRef.current.videoHeight || 480;
+      const scale = Math.min(1, 1280 / Math.max(videoRef.current.videoWidth, videoRef.current.videoHeight));
+      canvas.width = (videoRef.current.videoWidth || 640) * scale;
+      canvas.height = (videoRef.current.videoHeight || 480) * scale;
       const ctx = canvas.getContext('2d');
       if (ctx) {
-        ctx.drawImage(videoRef.current, 0, 0);
-        const dataUrl = canvas.toDataURL('image/jpeg');
+        ctx.drawImage(videoRef.current, 0, 0, canvas.width, canvas.height);
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.78);
         setImagesPreview((prev) => [...prev, dataUrl].slice(0, 10));
 
         // Stop stream
@@ -106,6 +120,7 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
       const stream = videoRef.current.srcObject as MediaStream;
       stream?.getTracks().forEach((track) => track.stop());
     }
+    streamRef.current = null;
     setIsCameraActive(false);
   };
 
@@ -121,15 +136,17 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
     setAnalysisResult(null);
 
     try {
-      const res = await fetch('/api/gemini/analyze-food', {
+      const res = await apiFetch('/api/gemini/analyze-food', {
         method: 'POST',
+        signal: AbortSignal.timeout(45000),
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           imagesBase64: imagesPreview,
-          userNotes: userNote.trim() || undefined
-        })
+          userNotes: userNote.trim() || undefined,
+        }),
       });
 
+      if (res.status === 413) throw Error('Фотографии слишком большие. Выберите меньше снимков.');
       if (!res.ok) {
         const errData = await res.json();
         throw new Error(errData.details || errData.error || 'Ошибка сканирования');
@@ -152,15 +169,15 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
       date: selectedDate,
       title: analysisResult.title,
       meal_type: analysisResult.meal_type || 'snack',
-      calories: Math.round(analysisResult.calories),
-      proteins_g: Math.round(analysisResult.macros.proteins_g),
-      fats_g: Math.round(analysisResult.macros.fats_g),
-      carbs_g: Math.round(analysisResult.macros.carbs_g),
-      fiber_g: Math.round(analysisResult.macros.fiber_g || 0),
+      calories: Math.round(Number(analysisResult.calories) || 0),
+      proteins_g: Math.round(Number(analysisResult.macros?.proteins_g) || 0),
+      fats_g: Math.round(Number(analysisResult.macros?.fats_g) || 0),
+      carbs_g: Math.round(Number(analysisResult.macros?.carbs_g) || 0),
+      fiber_g: Math.round(Number(analysisResult.macros?.fiber_g) || 0),
       photo_url: imagesPreview[0] || undefined,
       ai_comment: analysisResult.health_tip || undefined,
       confidence: analysisResult.confidence || undefined,
-      logged_at: new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
+      logged_at: new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }),
     });
 
     stopCamera();
@@ -169,16 +186,18 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
-      <div className="bg-white w-full max-w-md rounded-t-[32px] sm:rounded-3xl p-5 shadow-2xl border border-slate-100 max-h-[90vh] overflow-y-auto space-y-4">
+      <div className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 w-full max-w-md rounded-t-[32px] sm:rounded-3xl p-5 shadow-2xl border border-slate-100 dark:border-slate-800 max-h-[90vh] overflow-y-auto space-y-4">
         {/* Header */}
-        <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+        <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
           <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-xl bg-orange-50 text-orange-500 flex items-center justify-center">
+            <div className="w-8 h-8 rounded-xl bg-orange-50 dark:bg-orange-950/80 text-orange-500 flex items-center justify-center">
               <Camera className="w-4 h-4" />
             </div>
             <div>
-              <h2 className="text-sm font-bold text-slate-900">ИИ-Сканер Еды</h2>
-              <p className="text-[10px] text-slate-500">Загружайте до 10 фото и добавляйте комментарии</p>
+              <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">ИИ-Сканер Еды</h2>
+              <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                Загружайте до 10 фото и добавляйте комментарии
+              </p>
             </div>
           </div>
           <button
@@ -186,7 +205,7 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
               stopCamera();
               onClose();
             }}
-            className="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-slate-500 hover:bg-slate-200"
+            className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-500 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700"
           >
             <X className="w-4 h-4" />
           </button>
@@ -210,7 +229,7 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
           {imagesPreview.length > 0 && (
             <div>
               <div className="flex items-center justify-between mb-1.5">
-                <span className="text-xs font-extrabold text-slate-800">
+                <span className="text-xs font-extrabold text-slate-800 dark:text-slate-200">
                   Загруженные фото ({imagesPreview.length} из 10)
                 </span>
                 <button
@@ -225,7 +244,10 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
               {/* Thumbnails grid */}
               <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
                 {imagesPreview.map((img, idx) => (
-                  <div key={idx} className="relative aspect-square rounded-2xl overflow-hidden border border-slate-200 bg-slate-100 group">
+                  <div
+                    key={idx}
+                    className="relative aspect-square rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 group"
+                  >
                     <img src={img} alt={`Food photo ${idx + 1}`} className="w-full h-full object-cover" />
                     <button
                       type="button"
@@ -245,7 +267,7 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="aspect-square rounded-2xl border-2 border-dashed border-slate-200 hover:border-orange-400 bg-slate-50 hover:bg-orange-50/30 flex flex-col items-center justify-center text-slate-500 hover:text-orange-600 transition-all text-[10px] font-bold gap-1"
+                    className="aspect-square rounded-2xl border-2 border-dashed border-slate-200 dark:border-slate-700 hover:border-orange-400 dark:hover:border-orange-500 bg-slate-50 dark:bg-slate-800 hover:bg-orange-50/30 text-slate-500 dark:text-slate-400 hover:text-orange-600 transition-all text-[10px] font-bold gap-1 flex flex-col items-center justify-center"
                   >
                     <Upload className="w-4 h-4 text-orange-500" />
                     <span>+ Ещё фото</span>
@@ -262,9 +284,9 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
                 type="button"
                 onClick={startCamera}
                 disabled={imagesPreview.length >= 10}
-                className="py-2.5 px-3 rounded-2xl bg-orange-50 hover:bg-orange-100 border border-orange-200 text-orange-950 font-bold text-xs flex items-center justify-center gap-1.5 active:scale-98 transition-all disabled:opacity-50"
+                className="py-2.5 px-3 rounded-2xl bg-orange-50 dark:bg-orange-950/60 border border-orange-200 dark:border-orange-900/60 text-orange-950 dark:text-orange-200 font-bold text-xs flex items-center justify-center gap-1.5 active:scale-98 transition-all disabled:opacity-50"
               >
-                <Camera className="w-4 h-4 text-orange-600" />
+                <Camera className="w-4 h-4 text-orange-600 dark:text-orange-400" />
                 <span>Сделать фото</span>
               </button>
 
@@ -272,9 +294,9 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
                 disabled={imagesPreview.length >= 10}
-                className="py-2.5 px-3 rounded-2xl bg-slate-50 border border-slate-200 text-slate-700 font-bold text-xs flex items-center justify-center gap-1.5 hover:bg-slate-100 active:scale-98 transition-all disabled:opacity-50"
+                className="py-2.5 px-3 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs flex items-center justify-center gap-1.5 hover:bg-slate-100 dark:hover:bg-slate-700 active:scale-98 transition-all disabled:opacity-50"
               >
-                <Upload className="w-4 h-4 text-slate-500" />
+                <Upload className="w-4 h-4 text-slate-500 dark:text-slate-400" />
                 <span>Загрузить файлы</span>
               </button>
 
@@ -291,7 +313,7 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
 
           {/* User Comment Input for AI */}
           <div>
-            <label className="text-xs font-extrabold text-slate-800 block mb-1">
+            <label className="text-xs font-extrabold text-slate-800 dark:text-slate-200 block mb-1">
               Комментарии для ИИ (чтобы лучше понял блюдо)
             </label>
             <textarea
@@ -299,7 +321,7 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
               value={userNote}
               onChange={(e) => setUserNote(e.target.value)}
               placeholder="Например: Это 200г запеченной курицы, 150г риса и овощной салат с заправкой..."
-              className="w-full p-2.5 border border-slate-200 rounded-2xl text-xs font-medium text-slate-800 focus:border-orange-500 focus:outline-none resize-none"
+              className="w-full p-2.5 border border-slate-200 dark:border-slate-700 rounded-2xl text-xs font-medium bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:border-orange-500 focus:outline-none resize-none"
             />
           </div>
 
@@ -327,7 +349,7 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
 
           {/* Error Message */}
           {errorMsg && (
-            <div className="p-3 bg-red-50 text-red-700 text-xs rounded-2xl border border-red-200 flex items-start gap-2">
+            <div className="p-3 bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-300 text-xs rounded-2xl border border-red-200 dark:border-red-800 flex items-start gap-2">
               <AlertCircle className="w-4 h-4 text-red-500 flex-shrink-0 mt-0.5" />
               <div>
                 <p className="font-bold">Ошибка анализа</p>
@@ -338,50 +360,60 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
 
           {/* AI Analysis Result Display */}
           {analysisResult && (
-            <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200 space-y-3">
+            <div className="bg-slate-50 dark:bg-slate-800/80 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 space-y-3">
               <div className="flex items-center justify-between">
-                <span className="text-[10px] uppercase font-bold text-orange-600 bg-orange-100 px-2 py-0.5 rounded-full">
+                <span className="text-[10px] uppercase font-bold text-orange-600 dark:text-orange-400 bg-orange-100 dark:bg-orange-950/80 px-2 py-0.5 rounded-full">
                   Точность {Math.round(analysisResult.confidence * 100)}%
                 </span>
-                <span className="text-xs font-bold text-slate-900 bg-white px-2.5 py-1 rounded-xl border border-slate-200">
+                <span className="text-xs font-bold text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-900 px-2.5 py-1 rounded-xl border border-slate-200 dark:border-slate-700">
                   {analysisResult.calories} ккал
                 </span>
               </div>
 
               {/* Editable Title */}
               <div>
-                <label className="text-[10px] font-bold text-slate-400 uppercase">Название блюда</label>
+                <label className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase">
+                  Название блюда
+                </label>
                 <input
                   type="text"
                   value={analysisResult.title}
                   onChange={(e) => setAnalysisResult({ ...analysisResult, title: e.target.value })}
-                  className="w-full text-sm font-bold text-slate-900 bg-white p-2 rounded-xl border border-slate-200 focus:outline-none focus:border-orange-500 mt-0.5"
+                  className="w-full text-sm font-bold text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-900 p-2 rounded-xl border border-slate-200 dark:border-slate-700 focus:outline-none focus:border-orange-500 mt-0.5"
                 />
               </div>
 
               {/* Macros breakdown */}
               <div className="grid grid-cols-4 gap-1.5 text-center text-xs pt-1">
-                <div className="bg-white p-2 rounded-xl border border-slate-200">
+                <div className="bg-white dark:bg-slate-900 p-2 rounded-xl border border-slate-200 dark:border-slate-700">
                   <p className="text-[9px] text-slate-400 font-semibold">Белки</p>
-                  <p className="font-extrabold text-blue-600">{Math.round(analysisResult.macros.proteins_g)}г</p>
+                  <p className="font-extrabold text-blue-600 dark:text-blue-400">
+                    {Math.round(analysisResult.macros.proteins_g)}г
+                  </p>
                 </div>
-                <div className="bg-white p-2 rounded-xl border border-slate-200">
+                <div className="bg-white dark:bg-slate-900 p-2 rounded-xl border border-slate-200 dark:border-slate-700">
                   <p className="text-[9px] text-slate-400 font-semibold">Жиры</p>
-                  <p className="font-extrabold text-amber-600">{Math.round(analysisResult.macros.fats_g)}г</p>
+                  <p className="font-extrabold text-amber-600 dark:text-amber-400">
+                    {Math.round(analysisResult.macros.fats_g)}г
+                  </p>
                 </div>
-                <div className="bg-white p-2 rounded-xl border border-slate-200">
+                <div className="bg-white dark:bg-slate-900 p-2 rounded-xl border border-slate-200 dark:border-slate-700">
                   <p className="text-[9px] text-slate-400 font-semibold">Углеводы</p>
-                  <p className="font-extrabold text-emerald-600">{Math.round(analysisResult.macros.carbs_g)}г</p>
+                  <p className="font-extrabold text-emerald-600 dark:text-emerald-400">
+                    {Math.round(analysisResult.macros.carbs_g)}г
+                  </p>
                 </div>
-                <div className="bg-white p-2 rounded-xl border border-slate-200">
+                <div className="bg-white dark:bg-slate-900 p-2 rounded-xl border border-slate-200 dark:border-slate-700">
                   <p className="text-[9px] text-slate-400 font-semibold">Клетчатка</p>
-                  <p className="font-extrabold text-teal-600">{Math.round(analysisResult.macros.fiber_g || 0)}г</p>
+                  <p className="font-extrabold text-teal-600 dark:text-teal-400">
+                    {Math.round(analysisResult.macros.fiber_g || 0)}г
+                  </p>
                 </div>
               </div>
 
               {/* Health Tip */}
               {analysisResult.health_tip && (
-                <p className="text-[11px] text-slate-600 italic bg-amber-50/80 p-2.5 rounded-xl border border-amber-100">
+                <p className="text-[11px] text-slate-600 dark:text-amber-200 italic bg-amber-50/80 dark:bg-amber-950/60 p-2.5 rounded-xl border border-amber-100 dark:border-amber-900/60">
                   💡 {analysisResult.health_tip}
                 </p>
               )}

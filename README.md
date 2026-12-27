@@ -1,20 +1,38 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://ai.google.dev/static/site-assets/images/share-ais-513315318.png" />
-</div>
+# FitAI
 
-# Run and deploy your AI Studio app
+Мобильный дневник питания, веса и тренировок для браузера и Telegram Mini Apps. В деморежиме записи хранятся в текущем браузере. Вход в личный дневник требует действующего аккаунта Supabase Auth.
 
-This contains everything you need to run your app locally.
+## Локальный запуск
 
-View your app in AI Studio: https://ai.studio/apps/9744ebc8-a47d-444f-8106-4a4e6ffb29fe
+Для разработки и CI используется Node.js 24.
 
-## Run Locally
+```sh
+npm ci
+npm run dev
+```
 
-**Prerequisites:**  Node.js
+Скопируйте .env.example в .env.local и заполните нужные переменные. Без настроек доступно локальное демо. Для проверки собранного приложения выполните `npm run build` и `npm start`.
 
+## Настройки
 
-1. Install dependencies:
-   `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
-3. Run the app:
-   `npm run dev`
+- VITE_SUPABASE_URL и VITE_SUPABASE_ANON_KEY задают адрес проекта и публичный ключ Supabase. Переменные VITE видны в браузере. Секретные ключи в них недопустимы.
+- Для полноценной синхронизации установите calzen-stage1.sql на тестовой базе с существующими таблицами profiles, food_logs и fasting_sessions. Проверьте права чтения владельца и политики RLS этих таблиц до подключения приложения. Миграция создаёт fitai_diaries с проверкой владельца. Старые таблицы остаются без изменений. При конфликте версий запись приостанавливается. Не очищайте локальные данные до сверки.
+- GEMINI_API_KEY и необязательная GEMINI_MODEL используются на сервере. Фото сжимаются до 1280 пикселей по большей стороне. Запрос до 4 МБ.
+- Для Telegram задайте TELEGRAM_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET и FITAI_APP_URL только на сервере. Webhook принимает POST на /api/telegram-webhook с секретом из setWebhook. Отправка уведомлений из приложения требует сессии Supabase и свежих подписанных данных запуска Telegram. Автоматического входа по Telegram ID нет.
+- Для импорта тренировок задайте на сервере ANTIGRAVITY_URL и ANTIGRAVITY_USERS. Последняя переменная содержит JSON с соответствием проверенных UUID Supabase и идентификаторов владельцев тренировок. Связывайте профили после подтверждения владельца. Импорт по подтверждению, без обратной записи. Можно проверить JSON без подключения внешнего сервера.
+
+## Vercel
+
+Используется Vite, каталог dist/client и отдельная функция api/index.ts. Для проверки ветки используйте Preview. Секреты размещайте только в доверенном окружении. Для переноса на другой домен понадобится повторный вход. Данные прежнего браузерного хранилища автоматически не копируются и не удаляются.
+
+## Проверки
+
+```sh
+npm run lint
+npm test
+npm run build
+npx playwright install chromium webkit
+npm run test:e2e
+```
+
+Тесты используют локальный PostgreSQL через PGlite и имитацию внешних API. Проверка реальных ключей, устройств и переноса профилей выполняется отдельно.
