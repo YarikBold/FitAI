@@ -1,1 +1,12 @@
-*
+node_modules/
+dist/
+.env*
+!.env.example
+*.log
+*.sqlite*
+cloud_users_db.json*
+.data/
+playwright-report/
+test-results/
+.DS_Store
+.vscode/

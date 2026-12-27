@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { User, Sparkles, Save, X, Calculator } from 'lucide-react';
 import { UserProfile } from '../types';
 import { calculateKbzhu } from '../lib/storage';
-import { generateScheduleForProfile } from '../lib/workoutSchedule';
+
 
 interface ProfileModalProps {
   isOpen: boolean;
@@ -11,7 +11,8 @@ interface ProfileModalProps {
   currentUserEmail?: string | null;
   onSaveProfile: (profile: UserProfile) => void;
   onGenerateAiPlan: (profile: UserProfile) => void;
-  onSwitchAccount?: (email: string) => void;
+  onBackup: ()=>void;
+  onSupabase: ()=>void;
   onLogout?: () => void;
   isGenerating: boolean;
 }
@@ -23,13 +24,13 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   currentUserEmail,
   onSaveProfile,
   onGenerateAiPlan,
-  onSwitchAccount,
+  onBackup,onSupabase,
   onLogout,
   isGenerating
 }) => {
   const [formData, setFormData] = useState<UserProfile>(() => ({
     ...profile,
-    target_weight_kg: Number(profile.target_weight_kg) || (Number(profile.weight_kg) > 50 ? Number(profile.weight_kg) - 5 : 65),
+    target_weight_kg: Number(profile.target_weight_kg) || Number(profile.weight_kg),
     weekly_loss_rate_kg: Number(profile.weekly_loss_rate_kg) || 0.6,
     target_calories: Number(profile.target_calories) || 2000,
     macros: profile.macros || { proteins_g: 150, fats_g: 70, carbs_g: 250, fiber_g: 25 }
@@ -38,13 +39,14 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   useEffect(() => {
     setFormData({
       ...profile,
-      target_weight_kg: Number(profile.target_weight_kg) || (Number(profile.weight_kg) > 50 ? Number(profile.weight_kg) - 5 : 65),
+      target_weight_kg: Number(profile.target_weight_kg) || Number(profile.weight_kg),
       weekly_loss_rate_kg: Number(profile.weekly_loss_rate_kg) || 0.6,
       target_calories: Number(profile.target_calories) || 2000,
       macros: profile.macros || { proteins_g: 150, fats_g: 70, carbs_g: 250, fiber_g: 25 }
     });
   }, [profile, isOpen]);
 
+  const form = React.useRef<HTMLFormElement>(null);
   if (!isOpen) return null;
 
   const updateFormDataAndRecalculate = (overrides: Partial<UserProfile>) => {
@@ -55,7 +57,9 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
 
       // Auto-detect goal if weight differs significantly
       let autoGoal = updated.goal;
-      if (targetW < currentW - 0.2) {
+      if (overrides.goal || !('weight_kg' in overrides || 'target_weight_kg' in overrides)) {
+        autoGoal = updated.goal;
+      } else if (targetW < currentW - 0.2) {
         autoGoal = 'lose';
       } else if (targetW > currentW + 0.2) {
         autoGoal = 'gain';
@@ -74,8 +78,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
         rateToUse
       );
 
-      // Auto regenerate schedule when activity level or goal changes
-      const newPlan = generateScheduleForProfile(updated);
+
 
       return {
         ...updated,
@@ -84,7 +87,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
         target_calories: calc.target_calories,
         macros: calc.macros,
         water_ml: calc.water_ml,
-        workout_plan: newPlan
+        workout_plan: prev.workout_plan
       };
     });
   };
@@ -106,7 +109,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   };
 
   const handleGenerateAi = () => {
-    onGenerateAiPlan(formData);
+    if (form.current?.reportValidity()) onGenerateAiPlan(formData);
   };
 
   // Target weight calculation math
@@ -142,7 +145,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               <User className="w-4 h-4" />
             </div>
             <div>
-              <h2 className="text-sm font-bold text-slate-900">Профиль и Цели CalZen</h2>
+              <h2 className="text-sm font-bold text-slate-900">Профиль и цели FitAI</h2>
               <p className="text-[10px] text-slate-500">Параметры и расчет КБЖУ</p>
             </div>
           </div>
@@ -187,7 +190,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
           </div>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-3.5">
+        <form ref={form} onSubmit={handleSubmit} className="space-y-3.5">
           {/* Name, Gender, City */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <div>
@@ -214,7 +217,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               <label className="text-[11px] font-bold text-slate-700">Пол</label>
               <select
                 value={formData.gender}
-                onChange={(e) => setFormData({ ...formData, gender: e.target.value as any })}
+                onChange={(e) => updateFormDataAndRecalculate({gender:e.target.value as UserProfile['gender']})}
                 className="w-full p-2 border border-slate-200 rounded-xl text-xs font-semibold mt-1 bg-white"
               >
                 <option value="male">Мужской</option>
@@ -229,9 +232,9 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               <label className="text-[10px] font-bold text-slate-500">Возраст</label>
               <input
                 type="number"
-                value={formData.age}
+                min="1" required value={formData.age || ''}
                 onChange={(e) => {
-                  const val = parseInt(e.target.value, 10) || 25;
+                  const val = parseInt(e.target.value, 10) || 0;
                   updateFormDataAndRecalculate({ age: val });
                 }}
                 className="w-full p-2 border border-slate-200 rounded-xl text-xs font-semibold mt-0.5"
@@ -242,9 +245,9 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               <input
                 type="number"
                 step="0.1"
-                value={formData.weight_kg}
+                min="1" required value={formData.weight_kg || ''}
                 onChange={(e) => {
-                  const val = parseFloat(e.target.value) || 70;
+                  const val = parseFloat(e.target.value) || 0;
                   updateFormDataAndRecalculate({ weight_kg: val });
                 }}
                 className="w-full p-2 border border-slate-200 rounded-xl text-xs font-semibold mt-0.5"
@@ -257,7 +260,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               <input
                 type="number"
                 step="0.1"
-                value={formData.target_weight_kg ?? ''}
+                min="1" required value={formData.target_weight_kg || ''}
                 onChange={(e) => {
                   const val = parseFloat(e.target.value) || 0;
                   updateFormDataAndRecalculate({ target_weight_kg: val });
@@ -270,9 +273,9 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               <label className="text-[10px] font-bold text-slate-500">Рост (см)</label>
               <input
                 type="number"
-                value={formData.height_cm}
+                min="1" required value={formData.height_cm || ''}
                 onChange={(e) => {
-                  const val = parseInt(e.target.value, 10) || 175;
+                  const val = parseInt(e.target.value, 10) || 0;
                   updateFormDataAndRecalculate({ height_cm: val });
                 }}
                 className="w-full p-2 border border-slate-200 rounded-xl text-xs font-semibold mt-0.5"
@@ -448,19 +451,23 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               <label className="text-xs font-bold text-slate-800">Норма калорий (ккал)</label>
               <input
                 type="number"
-                value={formData.target_calories}
-                onChange={(e) => setFormData({ ...formData, target_calories: parseInt(e.target.value, 10) || 2000 })}
+                min="1" required value={formData.target_calories || ''}
+                onChange={(e) => setFormData({ ...formData, target_calories: parseInt(e.target.value, 10) || 0 })}
                 className="w-24 text-right p-1.5 font-bold border border-slate-200 rounded-xl text-xs bg-white"
               />
             </div>
 
+            <div className="grid grid-cols-2 gap-3 text-xs font-bold">
+              <label>Шагов в день<input className="w-full bg-white border border-slate-200 rounded-xl p-2" type="number" min="1" required value={formData.daily_steps || ''} onChange={e=>setFormData({...formData,daily_steps:Number(e.target.value)})}/></label>
+              <label>Вода (мл)<input className="w-full bg-white border border-slate-200 rounded-xl p-2" type="number" min="1" required value={formData.water_ml || ''} onChange={e=>setFormData({...formData,water_ml:Number(e.target.value)})}/></label>
+            </div>
             {/* Macros */}
             <div className="grid grid-cols-4 gap-1.5 text-center text-xs pt-1">
               <div>
                 <span className="text-[9px] text-slate-400 font-semibold">Белки (г)</span>
                 <input
                   type="number"
-                  value={formData.macros.proteins_g}
+                  min="0" value={formData.macros.proteins_g}
                   onChange={(e) =>
                     setFormData({
                       ...formData,
@@ -474,7 +481,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                 <span className="text-[9px] text-slate-400 font-semibold">Жиры (г)</span>
                 <input
                   type="number"
-                  value={formData.macros.fats_g}
+                  min="0" value={formData.macros.fats_g}
                   onChange={(e) =>
                     setFormData({
                       ...formData,
@@ -488,7 +495,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                 <span className="text-[9px] text-slate-400 font-semibold">Углеводы</span>
                 <input
                   type="number"
-                  value={formData.macros.carbs_g}
+                  min="0" value={formData.macros.carbs_g}
                   onChange={(e) =>
                     setFormData({
                       ...formData,
@@ -502,7 +509,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                 <span className="text-[9px] text-slate-400 font-semibold">Клетчатка</span>
                 <input
                   type="number"
-                  value={formData.macros.fiber_g}
+                  min="0" value={formData.macros.fiber_g}
                   onChange={(e) =>
                     setFormData({
                       ...formData,
@@ -551,6 +558,10 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
             )}
           </div>
         </form>
+        <div className="flex justify-between gap-2 mt-4 text-xs text-slate-600 underline">
+          <button onClick={onBackup}>Скачать дневник JSON</button>
+          <button onClick={onSupabase}>Экспорт в Supabase</button>
+        </div>
       </div>
     </div>
   );

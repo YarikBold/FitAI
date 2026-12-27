@@ -25,6 +25,8 @@ export const VoiceTextModal: React.FC<VoiceTextModalProps> = ({
   const [parseResult, setParseResult] = useState<GeminiParseResult | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  const recorder = React.useRef<{stop:()=>void;abort:()=>void}|null>(null);
+  React.useEffect(()=>()=>recorder.current?.abort(),[]);
   if (!isOpen) return null;
 
   // Speech Recognition API (Web Speech API)
@@ -35,6 +37,7 @@ export const VoiceTextModal: React.FC<VoiceTextModalProps> = ({
     }
 
     if (isRecording) {
+      recorder.current?.stop();
       setIsRecording(false);
       return;
     }
@@ -56,6 +59,7 @@ export const VoiceTextModal: React.FC<VoiceTextModalProps> = ({
         handleParsePrompt(transcript);
       };
 
+      recorder.current = recognition;
       recognition.start();
     } catch (e) {
       console.warn('Speech recognition error:', e);
@@ -152,7 +156,7 @@ export const VoiceTextModal: React.FC<VoiceTextModalProps> = ({
           <div className="relative">
             <textarea
               value={inputText}
-              onChange={(e) => setInputText(e.target.value)}
+              onChange={(e) => {setParseResult(null);setInputText(e.target.value);}}
               placeholder="Например: «Съел 200г овсяной каши с миндалем» или «Пробежал 5км за 30 минут»..."
               className="w-full h-28 p-3 bg-slate-50 border border-slate-200 rounded-2xl text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-violet-500 resize-none"
             />

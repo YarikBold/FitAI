@@ -1,3 +1,4 @@
+import {getDayNameFromDate} from '../lib/workoutSchedule';
 import React, { useState } from 'react';
 import { Dumbbell, Sparkles, Check, RefreshCw, X, Clock, Flame, Plus } from 'lucide-react';
 import { WorkoutPlan, WorkoutLog, UserProfile } from '../types';
@@ -32,18 +33,9 @@ export const WorkoutModal: React.FC<WorkoutModalProps> = ({
 
   if (!isOpen) return null;
 
-  // Find today's workout in plan schedule or fallback
-  const todayWorkout = workoutPlan.schedule[0] || {
-    day: "Сегодня",
-    workout_name: "Силовая фуллбоди",
-    type: "strength",
-    estimated_calories_burn: 350,
-    exercises: [
-      { name: "Приседания", sets: 3, reps: "12-15" },
-      { name: "Жим лежа / Отжимания", sets: 3, reps: "10-12" },
-      { name: "Планка", sets: 3, reps: "45 сек" }
-    ]
-  };
+  const todayWorkout = workoutPlan.schedule.find(day=>day.day.toLowerCase()===getDayNameFromDate(selectedDate).toLowerCase())
+    ?? {workout_name:'День отдыха', type:'rest', estimated_calories_burn:0, exercises:[]};
+  const rest = todayWorkout.type==='rest';
 
   const handleLogAiWorkout = (workoutName: string, calories: number) => {
     onLogWorkout({
@@ -140,7 +132,7 @@ export const WorkoutModal: React.FC<WorkoutModalProps> = ({
                 <span>•</span>
                 <span className="flex items-center gap-1">
                   <Clock className="w-3.5 h-3.5 text-slate-400" />
-                  45 минут
+                  {rest ? 'Отдых' : '45 минут'}
                 </span>
               </div>
             </div>
@@ -173,7 +165,7 @@ export const WorkoutModal: React.FC<WorkoutModalProps> = ({
 
             {/* Action Buttons */}
             <div className="space-y-2 pt-2">
-              <button
+              {!rest && <button
                 onClick={() =>
                   handleLogAiWorkout(todayWorkout.workout_name, todayWorkout.estimated_calories_burn)
                 }
@@ -181,7 +173,7 @@ export const WorkoutModal: React.FC<WorkoutModalProps> = ({
               >
                 <Check className="w-4 h-4" />
                 <span>Засчитать эту тренировку (+{todayWorkout.estimated_calories_burn} ккал)</span>
-              </button>
+              </button>}
 
               <button
                 onClick={onRegeneratePlan}
@@ -213,7 +205,7 @@ export const WorkoutModal: React.FC<WorkoutModalProps> = ({
                 <label className="text-xs font-bold text-slate-700">Длительность (мин)</label>
                 <input
                   type="number"
-                  value={manualDuration}
+                  min="1" max="1440" value={manualDuration}
                   onChange={(e) => setManualDuration(e.target.value)}
                   className="w-full p-2.5 border border-slate-200 rounded-xl text-xs font-semibold mt-1 focus:border-emerald-500 focus:outline-none"
                   required
@@ -224,7 +216,7 @@ export const WorkoutModal: React.FC<WorkoutModalProps> = ({
                 <label className="text-xs font-bold text-slate-700">Сожжено (ккал)</label>
                 <input
                   type="number"
-                  value={manualCalories}
+                  min="0" value={manualCalories}
                   onChange={(e) => setManualCalories(e.target.value)}
                   className="w-full p-2.5 border border-slate-200 rounded-xl text-xs font-semibold mt-1 focus:border-emerald-500 focus:outline-none"
                   required

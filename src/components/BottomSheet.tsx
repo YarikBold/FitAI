@@ -18,6 +18,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
   selectedDate
 }) => {
   const actions = [
+    {key:'manual', title:'Ввести еду вручную', subtitle:'Калории и БЖУ', icon:Plus, color:'bg-slate-900 text-white', badge:''},
     {
       key: 'camera',
       title: 'Камера',
@@ -103,7 +104,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
             animate={{ y: 0 }}
             exit={{ y: '100%' }}
             transition={{ type: 'spring', damping: 28, stiffness: 300 }}
-            className="fixed bottom-0 left-0 right-0 z-50 max-w-md mx-auto bg-white rounded-t-[32px] p-5 shadow-2xl border-t border-slate-100"
+            className="fixed bottom-0 left-0 right-0 z-50 max-w-md max-h-[92dvh] overflow-y-auto mx-auto bg-white rounded-t-[32px] p-5 shadow-2xl border-t border-slate-100"
           >
             {/* Grab Handle Header */}
             <div className="w-12 h-1.5 bg-slate-200 rounded-full mx-auto mb-4" />
@@ -134,7 +135,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
             )}
 
             {/* 6 Actions Grid */}
-            <div className="grid grid-cols-2 gap-3 mb-2">
+            <div className="grid grid-cols-2 gap-2 mb-2 [&>button:first-child]:col-span-2">
               {actions.map((act) => {
                 const IconComponent = act.icon;
                 return (
@@ -149,21 +150,21 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
                       onClose();
                       onSelectAction(act.key);
                     }}
-                    className={`p-3.5 rounded-2xl border border-slate-100 transition-all text-left flex items-start gap-3 group ${
+                    className={`p-2 rounded-2xl border border-slate-100 transition-all text-left flex items-center gap-1.5 group ${
                       isFutureDate
                         ? 'opacity-40 bg-slate-100 cursor-not-allowed'
                         : 'bg-slate-50 hover:bg-slate-100 active:scale-[0.98]'
                     }`}
                   >
-                    <div className={`w-10 h-10 rounded-2xl flex items-center justify-center flex-shrink-0 shadow-md ${act.color}`}>
+                    <div className={`w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0 shadow-md ${act.color}`}>
                       <IconComponent className="w-5 h-5 stroke-[2]" />
                     </div>
 
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-1">
-                        <h3 className="text-xs font-bold text-slate-900 truncate">{act.title}</h3>
+                        <h3 className="text-xs font-bold text-slate-900 leading-tight">{act.title}</h3>
                         {act.badge && (
-                          <span className="text-[9px] font-bold text-slate-500 bg-white px-1.5 py-0.2 rounded-full border border-slate-200">
+                          <span className="hidden text-[9px] font-bold text-slate-500 bg-white px-1.5 py-0.2 rounded-full border border-slate-200">
                             {act.badge}
                           </span>
                         )}
@@ -188,20 +189,20 @@ interface CentralFABProps {
 
 export const CentralFAB: React.FC<CentralFABProps> = ({ onClick, isFutureDate = false }) => {
   return (
-    <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-30 pointer-events-auto">
+    <div className="sticky bottom-0 z-30 flex justify-center border-t border-slate-200 bg-white px-4 pt-2 pb-[max(8px,env(safe-area-inset-bottom))]">
       <button
         onClick={onClick}
-        className={`w-14 h-14 rounded-full flex items-center justify-center shadow-lg transition-all duration-200 group ${
+        className={`w-full max-w-md h-11 gap-2 font-bold text-sm rounded-2xl flex items-center justify-center shadow-sm transition-all duration-200 group ${
           isFutureDate
             ? 'bg-slate-400 text-white shadow-slate-400/30 cursor-not-allowed'
-            : 'bg-gradient-to-tr from-orange-500 via-amber-500 to-yellow-400 text-white shadow-orange-500/35 hover:scale-105 active:scale-95'
+            : 'bg-orange-600 hover:bg-orange-700 text-white shadow-orange-500/25 active:scale-95'
         }`}
         title={isFutureDate ? 'Будущий день заблокирован' : 'Добавить запись'}
       >
         {isFutureDate ? (
-          <Lock className="w-6 h-6" />
+          <><Lock className="w-5 h-5" />Будущий день заблокирован</>
         ) : (
-          <Plus className="w-7 h-7 stroke-[2.5] group-hover:rotate-90 transition-transform duration-300" />
+          <><Plus className="w-5 h-5 stroke-[2.5]" />Добавить запись</>
         )}
       </button>
     </div>

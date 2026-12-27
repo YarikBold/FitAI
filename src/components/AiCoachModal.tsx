@@ -48,7 +48,7 @@ export const AiCoachModal: React.FC<AiCoachModalProps> = ({
 
   useEffect(() => {
     setActiveTab(initialTab);
-  }, [initialTab]);
+  }, [initialTab,isOpen]);
 
   useEffect(() => {
     setNotesList(notes);
@@ -135,7 +135,7 @@ export const AiCoachModal: React.FC<AiCoachModalProps> = ({
       });
 
       if (!res.ok) {
-        throw new Error('Ошибка связи с ИИ-тренером');
+        throw new Error((await res.json()).error);
       }
 
       const data = await res.json();
@@ -145,7 +145,7 @@ export const AiCoachModal: React.FC<AiCoachModalProps> = ({
         ...newMsgs,
         {
           role: 'assistant',
-          content: 'Извините, произошел сбой соединения с ИИ. Проверьте подключение и повторите попытку.'
+          content: (err as Error).message || 'Проверьте подключение и повторите попытку.'
         }
       ]);
     } finally {

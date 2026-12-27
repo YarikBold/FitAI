@@ -28,20 +28,15 @@ export function getDayNameFromDate(dateStr: string): string {
 export function generateScheduleForProfile(profile: UserProfile): WorkoutPlan {
   const { activity_level, goal, weight_kg } = profile;
 
-  let weekly_frequency = 3;
   let focus = 'Поддержание формы и активности';
 
   if (activity_level === 'sedentary') {
-    weekly_frequency = 3;
     focus = 'Легкая активность и разминка для сидячего образа';
   } else if (activity_level === 'light') {
-    weekly_frequency = 3;
     focus = 'Тонус мышц и мягкое кардио';
   } else if (activity_level === 'moderate') {
-    weekly_frequency = 4;
     focus = goal === 'lose' ? 'Жиросжигание и рельеф' : goal === 'gain' ? 'Силовой прогресс' : 'Форма и выносливость';
   } else {
-    weekly_frequency = 5;
     focus = 'Интенсивный тренинг и выносливость';
   }
 
@@ -241,7 +236,7 @@ export function generateScheduleForProfile(profile: UserProfile): WorkoutPlan {
   });
 
   return {
-    weekly_frequency,
+    weekly_frequency: schedule.filter(w=>w.type!=='rest').length,
     focus,
     schedule
   };

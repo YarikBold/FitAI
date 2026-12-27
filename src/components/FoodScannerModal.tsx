@@ -27,6 +27,17 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
   const videoRef = useRef<HTMLVideoElement>(null);
   const [isCameraActive, setIsCameraActive] = useState(false);
 
+  React.useEffect(()=>{setAnalysisResult(null);},[imagesPreview,userNote]);
+  const camera = useRef<MediaStream|null>(null);
+  const generation = useRef(0);
+  React.useEffect(()=>{
+    const timer = setTimeout(()=>{if(initialMode==='camera') startCamera();},0);
+    return ()=>{
+      clearTimeout(timer);
+      generation.current++;
+      camera.current?.getTracks().forEach(track=>track.stop());
+    };
+  },[]);
   if (!isOpen) return null;
 
   // Handle file uploads (supports selecting multiple files, max 10 total)
@@ -37,22 +48,19 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
     const remainingSlots = 10 - imagesPreview.length;
     const filesToProcess = files.slice(0, remainingSlots);
 
-    let loadedCount = 0;
-    const newBase64s: string[] = [];
-
-    filesToProcess.forEach((file: File) => {
-      const reader = new FileReader();
-      reader.onload = () => {
-        if (typeof reader.result === 'string') {
-          newBase64s.push(reader.result);
-        }
-        loadedCount++;
-        if (loadedCount === filesToProcess.length) {
-          setImagesPreview((prev) => [...prev, ...newBase64s].slice(0, 10));
-        }
-      };
-      reader.readAsDataURL(file);
-    });
+    Promise.all(filesToProcess.map(async file=>{
+      const bitmap = await createImageBitmap(file);
+      const canvas = document.createElement('canvas');
+      const scale = Math.min(1,1280/Math.max(bitmap.width,bitmap.height));
+      canvas.width = Math.round(bitmap.width*scale);
+      canvas.height = Math.round(bitmap.height*scale);
+      canvas.getContext('2d')!.drawImage(bitmap,0,0,canvas.width,canvas.height);
+      bitmap.close();
+      return canvas.toDataURL('image/jpeg',0.8);
+    })).then(images=>{
+      setImagesPreview(prev=>[...prev,...images].slice(0,10));
+      setErrorMsg(null);
+    }).catch(()=>setErrorMsg('Не удалось прочитать фото. Выберите JPEG, PNG или WebP.'));
 
     // Reset input so user can pick same file if needed
     if (e.target) {
@@ -67,24 +75,28 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
 
   // Start live device camera
   const startCamera = async () => {
+    const id = ++generation.current;
     try {
       setIsCameraActive(true);
       const stream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: 'environment' }
       });
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
+      if (id !== generation.current || !videoRef.current) {
+        stream.getTracks().forEach(track=>track.stop());
+        return;
       }
+      camera.current = stream;
+      videoRef.current.srcObject = stream;
     } catch (err) {
-      console.warn('Camera access error:', err);
+      if (id !== generation.current) return;
       setIsCameraActive(false);
-      fileInputRef.current?.click();
+      setErrorMsg('Нет доступа к камере. Загрузите фото из галереи.');
     }
   };
 
   // Capture frame from camera and append to images list
   const capturePhoto = () => {
-    if (videoRef.current) {
+    if (videoRef.current && videoRef.current.videoWidth) {
       const canvas = document.createElement('canvas');
       canvas.width = videoRef.current.videoWidth || 640;
       canvas.height = videoRef.current.videoHeight || 480;
@@ -102,6 +114,7 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
 
   // Stop camera stream
   const stopCamera = () => {
+    generation.current++;
     if (videoRef.current && videoRef.current.srcObject) {
       const stream = videoRef.current.srcObject as MediaStream;
       stream?.getTracks().forEach((track) => track.stop());
@@ -145,9 +158,19 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
     }
   };
 
-  const handleConfirmSave = () => {
-    if (!analysisResult) return;
+  const handleConfirmSave = async () => {
+    if (!analysisResult?.title.trim() || !imagesPreview.length || isLoading) return;
+    setIsLoading(true);
 
+    const image = new Image();
+    image.src = imagesPreview[0];
+    const thumb = document.createElement('canvas');
+    try {
+      await image.decode();
+      thumb.width = 120;
+      thumb.height = Math.max(1,Math.min(240,Math.round(120*image.height/image.width)));
+      thumb.getContext('2d')!.drawImage(image,0,0,thumb.width,thumb.height);
+    } catch { thumb.width = 0; }
     onSaveMeal({
       date: selectedDate,
       title: analysisResult.title,
@@ -157,9 +180,10 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
       fats_g: Math.round(analysisResult.macros.fats_g),
       carbs_g: Math.round(analysisResult.macros.carbs_g),
       fiber_g: Math.round(analysisResult.macros.fiber_g || 0),
-      photo_url: imagesPreview[0] || undefined,
+      photo_url: thumb.width ? thumb.toDataURL('image/jpeg',0.7) : undefined,
       ai_comment: analysisResult.health_tip || undefined,
-      confidence: analysisResult.confidence || undefined,
+      health_score: analysisResult.health_score,
+      confidence: analysisResult.confidence,
       logged_at: new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
     });
 
@@ -389,7 +413,7 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
               {/* Confirm Save Button */}
               <button
                 type="button"
-                onClick={handleConfirmSave}
+                disabled={isLoading || !analysisResult.title.trim()} onClick={handleConfirmSave}
                 className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-2xl shadow-md shadow-emerald-600/20 flex items-center justify-center gap-2 mt-2"
               >
                 <Check className="w-4 h-4" />

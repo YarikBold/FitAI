@@ -58,6 +58,7 @@ export const FavoritesModal: React.FC<FavoritesModalProps> = ({
           })
         });
 
+        if (!res.ok) throw new Error((await res.json()).error);
         if (res.ok) {
           const data = await res.json();
           if (data.title) setTitle(data.title);
@@ -76,7 +77,8 @@ export const FavoritesModal: React.FC<FavoritesModalProps> = ({
           }
         }
       } catch (err) {
-        console.error('Failed to analyze photo for favorite template:', err);
+        setPhotoPreview(null);
+        alert((err as Error).message);
       } finally {
         setIsAnalyzingPhoto(false);
       }
@@ -272,7 +274,7 @@ export const FavoritesModal: React.FC<FavoritesModalProps> = ({
               <div>
                 <label className="text-xs font-bold text-slate-700">Калории (ккал)</label>
                 <input
-                  type="number"
+                  type="number" min="0"
                   value={calories}
                   onChange={(e) => setCalories(e.target.value)}
                   className="w-full p-2 border border-slate-200 rounded-xl text-xs font-semibold mt-1 focus:border-amber-500 focus:outline-none"
@@ -299,7 +301,7 @@ export const FavoritesModal: React.FC<FavoritesModalProps> = ({
               <div>
                 <label className="text-[10px] font-bold text-slate-500">Белки (г)</label>
                 <input
-                  type="number"
+                  type="number" min="0"
                   value={proteins}
                   onChange={(e) => setProteins(e.target.value)}
                   className="w-full p-2 border border-slate-200 rounded-xl text-xs font-semibold mt-0.5"
@@ -308,7 +310,7 @@ export const FavoritesModal: React.FC<FavoritesModalProps> = ({
               <div>
                 <label className="text-[10px] font-bold text-slate-500">Жиры (г)</label>
                 <input
-                  type="number"
+                  type="number" min="0"
                   value={fats}
                   onChange={(e) => setFats(e.target.value)}
                   className="w-full p-2 border border-slate-200 rounded-xl text-xs font-semibold mt-0.5"
@@ -317,7 +319,7 @@ export const FavoritesModal: React.FC<FavoritesModalProps> = ({
               <div>
                 <label className="text-[10px] font-bold text-slate-500">Углеводы (г)</label>
                 <input
-                  type="number"
+                  type="number" min="0"
                   value={carbs}
                   onChange={(e) => setCarbs(e.target.value)}
                   className="w-full p-2 border border-slate-200 rounded-xl text-xs font-semibold mt-0.5"

@@ -69,15 +69,9 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
   const [isSearchingCity, setIsSearchingCity] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>('');
   
-  const [weather, setWeather] = useState<WeatherData | null>({
-    city: initialCity,
-    temp: 18,
-    condition: 'Облачно',
-    weatherCode: 3,
-    windSpeed: 3.5,
-    humidity: 65,
-    isRainy: false
-  });
+  const [weather, setWeather] = useState<WeatherData | null>(null);
+  const request = React.useRef(0);
+  const [weatherError,setWeatherError] = useState('');
   const [isLoadingWeather, setIsLoadingWeather] = useState<boolean>(false);
 
   const [aiAdvice, setAiAdvice] = useState<AiAdvice | null>(null);
@@ -97,113 +91,83 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
     return { label: 'Пасмурно', isRainy: false, icon: 'cloud' };
   };
 
-  // Fetch Weather from Open-Meteo
-  const fetchWeather = async (targetCity: string, lat?: number, lon?: number) => {
-    setIsLoadingWeather(true);
+  const getAiAdvice = async (data:WeatherData) => {
+    const id = request.current;
+    setIsLoadingAi(true);
+    setAiError(null);
+    setAiAdvice(null);
     try {
-      let latitude = lat;
-      let longitude = lon;
-      let cityName = targetCity;
-
-      if (!latitude || !longitude) {
-        const geoRes = await fetch(
-          `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(
-            targetCity
-          )}&count=1&language=ru`
-        );
-        const geoData = await geoRes.json();
-        if (geoData.results && geoData.results.length > 0) {
-          latitude = geoData.results[0].latitude;
-          longitude = geoData.results[0].longitude;
-          cityName = geoData.results[0].name;
-        } else {
-          // Fallback coords for Moscow
-          latitude = 55.7558;
-          longitude = 37.6173;
-        }
-      }
-
-      const weatherRes = await fetch(
-        `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current_weather=true&hourly=relativehumidity_2m`
-      );
-      const weatherData = await weatherRes.json();
-
-      if (weatherData.current_weather) {
-        const code = weatherData.current_weather.weathercode;
-        const parsed = parseWmoCode(code);
-        const currentHumidity = weatherData.hourly?.relativehumidity_2m?.[0] || 60;
-
-        const newWeatherData: WeatherData = {
-          city: cityName,
-          temp: Math.round(weatherData.current_weather.temperature),
-          condition: parsed.label,
-          weatherCode: code,
-          windSpeed: Math.round(weatherData.current_weather.windspeed * 10) / 10,
-          humidity: currentHumidity,
-          isRainy: parsed.isRainy
-        };
-
-        setWeather(newWeatherData);
-        setCity(cityName);
-        if (profile && onSaveProfile && profile.city !== cityName) {
-          onSaveProfile({ ...profile, city: cityName });
-        }
-        getAiAdvice(newWeatherData);
-      }
-    } catch (err) {
-      console.error('Failed to fetch weather:', err);
-      // Fallback
-      const fallbackWeather: WeatherData = {
-        city: targetCity,
-        temp: 16,
-        condition: 'Пасмурно',
-        weatherCode: 3,
-        windSpeed: 4.2,
-        humidity: 70,
-        isRainy: false
-      };
-      setWeather(fallbackWeather);
-      getAiAdvice(fallbackWeather);
+      const response = await fetch('/api/gemini/weather-advice',{
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({temp:data.temp,condition:data.condition,city:data.city,userGoal})
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error);
+      if (request.current === id) setAiAdvice(result);
+    } catch (e) {
+      if (request.current === id) setAiError((e as Error).message);
     } finally {
-      setIsLoadingWeather(false);
+      if (request.current === id) setIsLoadingAi(false);
     }
   };
 
-  // Fetch Weather on GPS click
+  const fetchWeather = async (targetCity:string, coords?:GeolocationCoordinates) => {
+    const id = ++request.current;
+    setWeather(null);
+    setWeatherError('');
+    setIsLoadingWeather(true);
+    setAiAdvice(null);
+    setAiError(null);
+    setIsLoadingAi(false);
+    setCity(targetCity);
+    try {
+      let location = coords;
+      if (!location) {
+        const response = await fetch('https://geocoding-api.open-meteo.com/v1/search?count=1&language=ru&name='+encodeURIComponent(targetCity),{signal:AbortSignal.timeout(10000)});
+        if (!response.ok) throw new Error();
+        location = (await response.json()).results?.[0];
+        if (!location) throw new Error('Город не найден');
+      }
+      const url = 'https://api.open-meteo.com/v1/forecast?latitude='+location.latitude+'&longitude='+location.longitude+'&current=temperature_2m,weather_code,wind_speed_10m,relative_humidity_2m';
+      const response = await fetch(url,{signal:AbortSignal.timeout(10000)});
+      if (!response.ok) throw new Error();
+      const {current} = await response.json();
+      if (!Number.isFinite(current?.temperature_2m)) throw new Error();
+      if (id !== request.current) return;
+      const parsed = parseWmoCode(current.weather_code);
+      setWeather({city:targetCity, temp:Math.round(current.temperature_2m),condition:parsed.label,
+        weatherCode:current.weather_code, windSpeed:current.wind_speed_10m,
+        humidity:current.relative_humidity_2m, isRainy:parsed.isRainy});
+      if (!coords && profile && targetCity !== initialCity) onSaveProfile?.({...profile,city:targetCity});
+    } catch (e) {
+      if (id===request.current) setWeatherError((e as Error).message === 'Город не найден' ? 'Город не найден' : 'Погода недоступна');
+    } finally {
+      if (id===request.current) setIsLoadingWeather(false);
+    }
+  };
+
   const handleUseGps = () => {
-    if ('geolocation' in navigator) {
-      setIsLoadingWeather(true);
-      navigator.geolocation.getCurrentPosition(
-        async (pos) => {
-          fetchWeather('Мое местоположение', pos.coords.latitude, pos.coords.longitude);
-        },
-        (err) => {
-          console.warn('Geolocation denied or failed:', err);
-          fetchWeather(profile?.city || 'Москва');
-        }
-      );
-    } else {
-      fetchWeather(profile?.city || 'Москва');
-    }
+    if (!navigator.geolocation) { setWeatherError('GPS недоступен'); return; }
+    const id = ++request.current;
+    setIsLoadingWeather(true);
+    navigator.geolocation.getCurrentPosition(pos=>{
+      if (id === request.current) fetchWeather('По GPS',pos.coords);
+    },()=>{
+      if (id === request.current) { setIsLoadingWeather(false); setIsLoadingAi(false); setAiError(null); setAiAdvice(null); setWeatherError('Нет доступа к GPS'); }
+    },{timeout:10000});
   };
 
-  // Refresh current city weather
-  const handleRefreshWeather = () => {
-    fetchWeather(city || profile?.city || 'Москва');
-  };
-
-  useEffect(() => {
-    const currentCity = profile?.city || 'Москва';
-    setCity(currentCity);
-    fetchWeather(currentCity);
-  }, [profile?.city]);
+  useEffect(()=>{
+    if (weather?.city !== initialCity) fetchWeather(initialCity);
+    return ()=>{request.current++;};
+  }, [initialCity]);
 
   // Weather Icon Component
   const renderWeatherIcon = (code: number, isRainy: boolean) => {
+    if (code >= 95) return <Zap className="w-6 h-6 text-amber-500" />;
     if (isRainy) return <CloudRain className="w-6 h-6 text-blue-500 animate-pulse" />;
     if (code === 0) return <Sun className="w-6 h-6 text-amber-500 animate-spin-slow" />;
     if (code >= 71) return <Snowflake className="w-6 h-6 text-sky-400" />;
-    if (code >= 95) return <Zap className="w-6 h-6 text-amber-500" />;
     return <Cloud className="w-6 h-6 text-slate-400" />;
   };
 
@@ -258,7 +222,7 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
               title="Определить по GPS и обновить местоположение"
             >
               <RefreshCw className={`w-3 h-3 ${isLoadingWeather ? 'animate-spin text-sky-400' : ''}`} />
-              <span>Обновить местоположение</span>
+              <span>GPS</span>
             </button>
           </div>
 
@@ -340,14 +304,14 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
               <div className="w-6 h-6 rounded-lg bg-gradient-to-tr from-amber-500 to-orange-500 flex items-center justify-center text-white shadow-sm">
                 <Sparkles className="w-3.5 h-3.5 fill-white" />
               </div>
-              <span className="text-xs font-bold text-amber-300">ИИ Прогноз & Тренировка</span>
+              <span className="text-xs font-bold text-amber-300">Погода сегодня</span>
             </div>
 
             {aiAdvice && getLocationBadge(aiAdvice.recommended_location)}
 
             <button
               onClick={() => weather && getAiAdvice(weather)}
-              disabled={isLoadingAi}
+              disabled={isLoadingAi || !weather}
               className="p-1 rounded-full hover:bg-white/10 text-slate-300 hover:text-white transition-all"
               title="Обновить совет ИИ"
             >
@@ -394,7 +358,9 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
                 </button>
               )}
             </div>
-          ) : null}
+          ) : isLoadingWeather ? <p className="text-xs">Загрузка погоды…</p> : weatherError ?
+            <button className="text-xs" onClick={()=>fetchWeather(initialCity)}>{weatherError} · Повторить</button> :
+            <button className="text-xs underline" onClick={()=>weather && getAiAdvice(weather)}>Подобрать тренировку по погоде</button>}
         </div>
       </div>
     </div>

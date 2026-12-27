@@ -99,7 +99,7 @@ export const ActivityGrid: React.FC<ActivityGridProps> = ({
   };
 
   return (
-    <motion.div layout className="max-w-md mx-auto my-3 px-1">
+    <motion.div className="max-w-md mx-auto my-3 px-1">
       <div className="grid grid-cols-3 gap-2.5">
         {/* 1. Steps Card (Шаги) */}
         <div
@@ -111,7 +111,7 @@ export const ActivityGrid: React.FC<ActivityGridProps> = ({
             setTempSteps(stepsCount.toString());
             setIsEditingSteps(true);
           }}
-          className={`bg-white p-3 rounded-2xl border border-slate-100 shadow-sm flex flex-col justify-between transition-all cursor-pointer relative group ${
+          className={`bg-white p-2.5 rounded-2xl border border-slate-100 shadow-sm flex flex-col justify-between transition-all cursor-pointer relative group ${
             isFutureDate ? 'opacity-60 bg-slate-50/50' : 'hover:border-slate-200'
           }`}
         >
@@ -143,8 +143,8 @@ export const ActivityGrid: React.FC<ActivityGridProps> = ({
 
         {/* 2. Water Card (Вода + Quick Add Button) */}
         <div
-          onClick={onOpenWaterModal}
-          className="bg-white p-3 rounded-2xl border border-slate-100 shadow-sm flex flex-col justify-between relative overflow-hidden group hover:border-sky-200 transition-all cursor-pointer"
+          onClick={isFutureDate ? undefined : onOpenWaterModal}
+          className="bg-white p-2.5 rounded-2xl border border-slate-100 shadow-sm flex flex-col justify-between relative overflow-hidden group hover:border-sky-200 transition-all cursor-pointer"
         >
           <div className="flex items-center justify-between">
             <div className="w-8 h-8 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center">
@@ -180,7 +180,7 @@ export const ActivityGrid: React.FC<ActivityGridProps> = ({
         {/* 3. Workout Card (Тренировки) */}
         <div
           onClick={onOpenWorkoutModal}
-          className="bg-white p-3 rounded-2xl border border-slate-100 shadow-sm flex flex-col justify-between hover:border-orange-200 transition-all cursor-pointer relative group"
+          className="bg-white p-2.5 rounded-2xl border border-slate-100 shadow-sm flex flex-col justify-between hover:border-orange-200 transition-all cursor-pointer relative group"
         >
           <div className="flex items-center justify-between">
             <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
@@ -197,7 +197,7 @@ export const ActivityGrid: React.FC<ActivityGridProps> = ({
               {animBurned > 0 ? `🔥 ${animBurned} ккал` : '0 ккал'}
             </p>
             <p className="text-[10px] text-orange-600 font-semibold underline underline-offset-2 mt-0.5">
-              План на сегодня →
+              Открыть план
             </p>
           </div>
 
@@ -205,7 +205,7 @@ export const ActivityGrid: React.FC<ActivityGridProps> = ({
           <div className="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden mt-2">
             <div
               className="bg-emerald-500 h-full rounded-full transition-all duration-500"
-              style={{ width: burnedCalories > 0 ? '100%' : '15%' }}
+              style={{ width: burnedCalories > 0 ? '100%' : '0%' }}
             />
           </div>
         </div>
