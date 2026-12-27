@@ -64,7 +64,11 @@ antigravity.post('/preview', async (req, res) => {
     if (url.protocol !== 'https:' && !['localhost', '127.0.0.1'].includes(url.hostname)) throw new Error();
     const result = await fetch(url, { signal: AbortSignal.timeout(10000), redirect: 'error' });
     if (!result.ok) throw new Error();
-    res.json(convertLogs(await result.json(), owner));
+    res.json(
+      convertLogs(await result.json(), owner)
+        .sort((a, b) => b.date.localeCompare(a.date))
+        .slice(0, 50),
+    );
   } catch {
     res.status(502).json({ error: 'Не удалось получить тренировки. Проверьте адрес и привязку профиля.' });
   }

@@ -265,7 +265,7 @@ export const DailyFeed: React.FC<DailyFeedProps> = ({
                     <div className="flex items-center gap-2 text-[11px] text-slate-400 dark:text-slate-500 font-medium mt-0.5">
                       <span className="flex items-center gap-1">
                         <Clock className="w-3 h-3 text-slate-300 dark:text-slate-600" />
-                        {formatLoggedAtTime(workout.logged_at)}
+                        {workout.logged_at ? formatLoggedAtTime(workout.logged_at) : 'Время неизвестно'}
                       </span>
                       <span>•</span>
                       <span>{workout.duration_minutes} мин</span>
@@ -275,7 +275,7 @@ export const DailyFeed: React.FC<DailyFeedProps> = ({
 
                 <div className="flex items-center gap-2">
                   <span className="text-xs font-extrabold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/80 px-2.5 py-1 rounded-xl">
-                    +{workout.calories_burned} ккал
+                    {workout.calories_unknown ? 'Расход неизвестен' : '+' + workout.calories_burned + ' ккал'}
                   </span>
                   <button
                     onClick={() => onDeleteWorkout(workout.id)}

@@ -1,3 +1,4 @@
+import { MealEstimate } from './MealEstimate';
 import { apiFetch } from '../lib/supabase';
 import React, { useState } from 'react';
 import { Mic, Send, Sparkles, X, Check, AlertCircle } from 'lucide-react';
@@ -225,24 +226,21 @@ export const VoiceTextModal: React.FC<VoiceTextModalProps> = ({
             {/* Food details */}
             {parseResult.type === 'food' && parseResult.meal && (
               <div className="bg-white dark:bg-slate-900 p-3 rounded-xl border border-slate-200 dark:border-slate-700 space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <h4 className="text-xs font-bold text-slate-900 dark:text-slate-100">
-                    {parseResult.meal.title}
-                  </h4>
-                  <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/80 px-2 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-800 animate-pulse">
-                    <Check className="w-3 h-3 text-emerald-500" />
-                    <span>КБЖУ рассчитано</span>
-                  </span>
-                </div>
-                <p className="text-sm font-extrabold text-orange-600 dark:text-orange-400">
-                  {parseResult.meal.calories} ккал
-                </p>
-                <div className="flex gap-2 text-[10px] text-slate-500 dark:text-slate-400 font-semibold">
-                  <span>Б: {parseResult.meal.proteins_g}г</span>
-                  <span>Ж: {parseResult.meal.fats_g}г</span>
-                  <span>У: {parseResult.meal.carbs_g}г</span>
-                  <span>Кл: {parseResult.meal.fiber_g}г</span>
-                </div>
+                <input
+                  aria-label="Название блюда"
+                  className="w-full rounded-lg p-2 bg-transparent border"
+                  value={parseResult.meal.title}
+                  onChange={(e) =>
+                    setParseResult({ ...parseResult, meal: { ...parseResult.meal!, title: e.target.value } })
+                  }
+                />
+                <MealEstimate
+                  calories={parseResult.meal.calories}
+                  macros={parseResult.meal}
+                  onChange={(calories, macros) =>
+                    setParseResult({ ...parseResult, meal: { ...parseResult.meal!, ...macros, calories } })
+                  }
+                />
               </div>
             )}
 
@@ -273,7 +271,11 @@ export const VoiceTextModal: React.FC<VoiceTextModalProps> = ({
 
             <button
               onClick={handleConfirmSave}
-              disabled={isSavedSuccess}
+              disabled={
+                isSavedSuccess ||
+                (parseResult.type === 'food' &&
+                  (!parseResult.meal?.title.trim() || parseResult.meal.calories < 1))
+              }
               className={`w-full py-2.5 text-white font-bold text-xs rounded-xl shadow-md transition-all flex items-center justify-center gap-1.5 ${
                 isSavedSuccess
                   ? 'bg-emerald-500 shadow-emerald-500/30 scale-98'

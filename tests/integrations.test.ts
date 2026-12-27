@@ -15,9 +15,20 @@ test('CalZen: legacy rows, isolation and conflicts', async () => {
     await pg.exec(`create role anon; create role authenticated; create schema auth;
  create table auth.users(id uuid primary key);insert into auth.users values ('${a}'),('${b}');
  create function auth.uid() returns uuid language sql stable as $$select current_setting('app.uid')::uuid$$;
- create table public.food_logs(id integer); insert into public.food_logs values(42);`);
+ create table profiles(user_id text primary key, name text);
+ create table food_logs(user_id text, logged_at timestamptz, title text);
+ create table fasting_sessions(user_id uuid, start_time timestamptz);
+ insert into profiles values ('${a}','A'),('${b}','B');
+ insert into food_logs values ('${a}','2026-03-01 09:00Z','early'),('${a}','2026-03-01 12:00Z','late');
+ insert into fasting_sessions values ('${a}','2026-03-01 12:00Z');`);
+    const legacy = ['profiles', 'food_logs', 'fasting_sessions'];
+    for (const table of legacy) {
+      await pg.exec(`grant all on ${table} to anon, authenticated;
+        create policy legacy_read on ${table} for select using (true);`);
+    }
+    await pg.exec(readFileSync('tests/legacy-access.sql', 'utf8'));
     await pg.exec(readFileSync('calzen-stage1.sql', 'utf8'));
-    assert.deepEqual((await pg.query('select * from food_logs')).rows, [{ id: 42 }]);
+    assert.equal((await pg.query('select * from food_logs')).rows.length, 2);
     await pg.exec(`set role authenticated; set app.uid='${a}';
  insert into fitai_diaries values ('${a}',1,'{}');`);
     assert.equal(
@@ -28,11 +39,20 @@ test('CalZen: legacy rows, isolation and conflicts', async () => {
       (await pg.query('update fitai_diaries set version=2 where version=1 returning version')).rows.length,
       0,
     );
+    assert.deepEqual((await pg.query('select title from food_logs order by logged_at desc')).rows, [
+      { title: 'late' },
+      { title: 'early' },
+    ]);
     await pg.exec(`set app.uid='${b}'`);
+    for (const table of legacy) {
+      assert.equal((await pg.query(`select * from ${table} where user_id='${a}'`)).rows.length, 0);
+      await assert.rejects(pg.exec(`delete from ${table}`), /permission denied/);
+    }
     assert.equal((await pg.query('select * from fitai_diaries')).rows.length, 0);
     assert.equal((await pg.query('update fitai_diaries set version=3 returning version')).rows.length, 0);
     await assert.rejects(pg.exec(`insert into fitai_diaries values ('${a}',1,'{}')`), /row-level security/);
     await pg.exec('set role anon');
+    for (const table of legacy) await assert.rejects(pg.exec(`select * from ${table}`), /permission denied/);
     await assert.rejects(pg.exec('select * from fitai_diaries'), /permission denied/);
   } finally {
     await pg.close();
@@ -53,7 +73,9 @@ test('FitAI guards APIs with a Supabase session and binds the preview to the acc
   const identity = createServer((req, res) => {
     res.setHeader('content-type', 'application/json');
     if (req.url !== '/auth/v1/user' || req.headers.authorization !== 'Bearer demo') res.writeHead(401);
-    res.end(JSON.stringify({ id: 'demo', email: 'demo@example.org' }));
+    res.end(
+      JSON.stringify({ id: 'demo', email_confirmed_at: '2026-01-01T00:00:00Z', email: 'demo@example.org' }),
+    );
   });
   const local = app.listen(0, '127.0.0.1');
   identity.listen(0, '127.0.0.1');

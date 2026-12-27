@@ -118,9 +118,5 @@ export async function executeGeminiWithRotation<T>(
     }
   }
 
-  throw new Error(
-    `Gemini API недоступен после ${MAX_RETRIES} попыток (503 High Demand / 429). Ошибка: ${
-      lastError?.message || String(lastError)
-    }`,
-  );
+  throw lastError;
 }

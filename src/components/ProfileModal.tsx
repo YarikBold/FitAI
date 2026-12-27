@@ -944,7 +944,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                     Уведомления в Telegram
                   </h3>
                   <p className="text-[10px] text-slate-500 dark:text-slate-400">
-                    Откройте FitAI из Telegram и разрешите боту присылать сообщения.
+                    Сообщения доступны при открытом Mini App. Фоновые напоминания не подключены.
                   </p>
                 </div>
               </div>

@@ -58,7 +58,9 @@ export const Header: React.FC<HeaderProps> = ({
               </h1>
 
               {/* Status Indicator: Offline / Syncing / Warning */}
-              {!isOnline || syncState === 'offline' ? (
+              {currentUserEmail === 'demo' ? (
+                <span className="text-xs">Демо</span>
+              ) : !isOnline || syncState === 'offline' ? (
                 <span
                   className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-rose-50 dark:bg-rose-950/80 text-rose-600 dark:text-rose-400 border border-rose-200/80 dark:border-rose-900/80 animate-pulse shrink-0"
                   title="Офлайн режим. Данные сохраняются локально."

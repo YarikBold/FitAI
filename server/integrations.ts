@@ -15,7 +15,8 @@ const requireUser: RequestHandler = async (req, res, next) => {
       auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
     });
     const { data, error } = await sb.auth.getUser(token);
-    if (error || !data.user) return res.status(401).json({ error: 'Войдите в FitAI заново.' });
+    if (error || !data.user?.email || !data.user.email_confirmed_at)
+      return res.status(401).json({ error: 'Войдите в FitAI заново.' });
     res.locals.id = data.user.id;
     next();
   } catch {
@@ -36,6 +37,10 @@ export async function telegramRecipient(raw: unknown, botId: number) {
 }
 
 export function installIntegrations(app: Express) {
+  app.use('/api', (_req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    next();
+  });
   app.use(
     ['/api/gemini', '/api/telegram', '/api/antigravity'],
     requireUser,
@@ -48,7 +53,14 @@ export function installIntegrations(app: Express) {
   );
   app.use('/api/telegram', express.json({ limit: '24kb' }));
   app.use('/api/telegram-webhook', express.json({ limit: '128kb' }));
-  app.use(express.json({ limit: '4mb' }));
+  app.use(express.json({ limit: 4_000_000 }));
+  const invalidBody: express.ErrorRequestHandler = (err, _req, res, _next) => {
+    const large = err.status === 413;
+    res
+      .status(large ? 413 : 400)
+      .json({ error: large ? 'Запрос превышает 4 МБ.' : 'Проверьте формат JSON.' });
+  };
+  app.use(invalidBody);
   app.use('/api/antigravity', antigravity);
   app.use('/api/sync', (_req, res) => res.sendStatus(410));
   app.use('/api/gemini', (_req, res, next) => {

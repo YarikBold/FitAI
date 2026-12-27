@@ -162,6 +162,43 @@ export const AiCoachModal: React.FC<AiCoachModalProps> = ({
     setTimeout(() => setCopiedNoteId(null), 2000);
   };
 
+  async function weatherAdvice(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (isLoading) return;
+    const form = new FormData(event.currentTarget);
+    const condition = String(form.get('condition')).trim();
+    if (!condition) return;
+    const temp = Number(form.get('temp'));
+    setIsLoading(true);
+    try {
+      const result = await apiFetch('/api/gemini/weather-advice', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ temp, condition, userGoal: profile.goal }),
+        signal: AbortSignal.timeout(45000),
+      });
+      if (!result.ok) throw Error();
+      const advice = await result.json();
+      const content = [
+        advice.recommended_location,
+        advice.recommended_workout,
+        advice.ai_advice,
+        advice.clothing_tip,
+      ].join(' · ');
+      setMessages((previous) => [...previous, { role: 'assistant', content }]);
+    } catch {
+      setMessages((previous) => [
+        ...previous,
+        {
+          role: 'assistant',
+          content: 'Не удалось получить совет. Проверьте подключение и повторите запрос.',
+        },
+      ]);
+    } finally {
+      setIsLoading(false);
+    }
+  }
+
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!inputMsg.trim() || isLoading) return;
@@ -327,6 +364,39 @@ export const AiCoachModal: React.FC<AiCoachModalProps> = ({
               <div ref={messagesEndRef} />
             </div>
 
+            <details className="text-xs py-2">
+              <summary className="cursor-pointer font-semibold">Тренировка по погоде</summary>
+              <form className="grid gap-2 pt-2" onSubmit={weatherAdvice}>
+                <p>Укажите условия на улице. Геолокация не нужна.</p>
+                <div className="flex gap-2">
+                  <input
+                    aria-label="Температура, °C"
+                    name="temp"
+                    type="number"
+                    step="any"
+                    min="-90"
+                    max="60"
+                    required
+                    placeholder="°C"
+                    className="w-20 p-2 rounded-lg border bg-transparent"
+                  />
+                  <input
+                    aria-label="Погода"
+                    name="condition"
+                    required
+                    maxLength={120}
+                    placeholder="Например, дождь"
+                    className="min-w-0 flex-1 p-2 rounded-lg border bg-transparent"
+                  />
+                </div>
+                <button
+                  disabled={isLoading}
+                  className="bg-orange-400 rounded-lg p-2 text-slate-950 font-semibold"
+                >
+                  Получить совет
+                </button>
+              </form>
+            </details>
             {/* Chat Input Form */}
             <form
               onSubmit={handleSend}

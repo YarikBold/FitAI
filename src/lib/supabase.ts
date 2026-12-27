@@ -11,7 +11,7 @@ export function initSupabase() {
   const { url, key } = getSupabaseConfig();
   if (!url || !key || key.startsWith('sb_secret_')) return null;
   try {
-    return (client ??= createClient(url, key));
+    return (client ??= createClient(url, key, { auth: { detectSessionInUrl: false } }));
   } catch {
     return null;
   }

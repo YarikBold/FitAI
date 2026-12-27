@@ -1,0 +1,67 @@
+import { z } from 'zod';
+
+const text = z.string().trim().min(1);
+const grams = z.number().nonnegative();
+const macros = z.object({ proteins_g: grams, fats_g: grams, carbs_g: grams, fiber_g: grams.default(0) });
+const meal = z.object({
+  title: text,
+  calories: z.number().min(1),
+  meal_type: z.enum(['breakfast', 'lunch', 'dinner', 'snack']).default('snack'),
+});
+const recipe = meal.extend({
+  macros,
+  ingredients: z.array(text).min(1),
+  instructions: z.array(text).min(1),
+  prep_time_mins: grams,
+  why_it_fits_goal: text,
+  health_score: grams.optional(),
+});
+export const analysis = meal.extend({
+  macros,
+  confidence: z.number().min(0).max(1),
+  health_tip: z.string(),
+  health_score: grams.optional(),
+});
+export const entry = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('food'), explanation: text, meal: meal.extend(macros.shape) }),
+  z.object({
+    type: z.literal('weight'),
+    explanation: text,
+    weight: z.object({ weight_kg: z.number().positive() }),
+  }),
+  z.object({
+    type: z.literal('workout'),
+    explanation: text,
+    workout: z.object({ title: text, calories_burned: grams, duration_minutes: z.number().positive() }),
+  }),
+]);
+export const responses = {
+  '/api/gemini/generate-recipe': recipe,
+  '/api/gemini/fridge-recipe': z.object({
+    suggested_recipes: z.array(recipe).min(1),
+    detected_ingredients: z.array(text),
+    ai_fridge_comment: text,
+  }),
+  '/api/gemini/analyze-day': z.object({
+    score: text,
+    status_title: text,
+    summary: text,
+    pros: z.array(text),
+    recommendations: z.array(text),
+    macro_evaluation: text,
+  }),
+  '/api/gemini/weather-advice': z.object({
+    recommendation_title: text,
+    recommended_location: text,
+    recommended_workout: text,
+    ai_advice: text,
+    clothing_tip: text,
+  }),
+};
+export function geminiStatus(error: unknown) {
+  const err = error as { status?: number; name?: string; message?: string };
+  if (err?.status === 429) return 429;
+  if (err?.status === 504 || /abort|timed? ?out|timeout/i.test(err?.name + ' ' + err?.message)) return 504;
+  if (error instanceof z.ZodError || error instanceof SyntaxError) return 502;
+  return 503;
+}

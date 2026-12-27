@@ -28,6 +28,26 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onDemo }) => {
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
 
+  const [notice, setNotice] = useState('');
+  const recover = async () => {
+    const email = login.trim().toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+$/.test(email)) return setError('Введите почту для восстановления.');
+    setIsLoading(true);
+    setError(null);
+    setNotice('');
+    try {
+      const result = await initSupabase()?.auth.resetPasswordForEmail(email, {
+        redirectTo: location.origin + '/',
+      });
+      if (!result || result.error) throw Error();
+      setNotice('Если аккаунт существует, проверьте почту и откройте ссылку из письма.');
+    } catch {
+      setError('Не удалось запросить письмо. Повторите позже.');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -49,7 +69,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onDemo }) => {
     setIsLoading(true);
     try {
       const { data, error } = await sb.auth.signInWithPassword({ email: cleanLogin, password: cleanPass });
-      if (error || !data.session) return setError('Не удалось войти. Проверьте почту и пароль.');
+      if (error || !data.session || !data.user?.email_confirmed_at)
+        return setError('Не удалось войти. Проверьте почту и пароль.');
     } catch {
       setError('Не удалось связаться с CalZen.');
     } finally {
@@ -140,6 +161,14 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onDemo }) => {
                 </>
               )}
             </button>
+            <button type="button" className="text-orange-300 text-sm" disabled={isLoading} onClick={recover}>
+              Забыли пароль?
+            </button>
+            {notice && (
+              <p role="status" className="text-sm">
+                {notice}
+              </p>
+            )}
           </form>
         )}
 

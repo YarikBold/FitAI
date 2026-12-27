@@ -473,7 +473,9 @@ export function loadProfile(userEmail?: string): UserProfile {
     ...DEFAULT_PROFILE,
     id: 'prof_' + Date.now(),
     user_id: activeEmail || 'user',
-    name: activeEmail ? activeEmail.split('@')[0] : 'Пользователь',
+    name:
+      (activeEmail !== 'demo' && safeSessionStorage.getItem('fitai_display_' + loadActiveUserId())) ||
+      (activeEmail ? activeEmail.split('@')[0] : 'Пользователь'),
   };
 
   return customProfile;
@@ -609,12 +611,13 @@ export function loadFavorites(userEmail?: string): FavoriteMeal[] {
   const activeEmail = (userEmail || loadActiveUserEmail() || '').trim().toLowerCase();
   const prefix = getUserKeyPrefix(activeEmail);
   const saved = safeLocalStorage.getItem(prefix + 'favorites');
-  let list: FavoriteMeal[] = DEFAULT_FAVORITES;
+  const defaults = activeEmail === 'demo' ? DEFAULT_FAVORITES : [];
+  let list: FavoriteMeal[] = defaults;
   if (saved) {
     try {
       list = JSON.parse(saved);
     } catch {
-      list = DEFAULT_FAVORITES;
+      list = defaults;
     }
   }
   return deduplicateFavorites(list);
@@ -663,7 +666,7 @@ export function loadNotes(userEmail?: string): NoteItem[] {
     try {
       list = JSON.parse(saved);
     } catch {
-      list = DEFAULT_NOTES;
+      list = activeEmail === 'demo' ? DEFAULT_NOTES : [];
     }
   }
   return deduplicateNotes(list);
@@ -762,19 +765,53 @@ function restore(email: string, prefix: string, s: Snapshot) {
 }
 
 const conflict = 'Дневник изменился на другом устройстве. Локальная копия сохранена. Запись приостановлена.';
+export type DiaryConflict = {
+  uid: string;
+  version: number;
+  revision: string;
+  differences: string[];
+};
+function compareDiaries(local: Snapshot, remote: Snapshot) {
+  const labels = {
+    profile: 'Профиль',
+    meals: 'Питание',
+    workouts: 'Тренировки',
+    weights: 'Вес',
+    favorites: 'Избранное',
+    notes: 'Заметки',
+    fasting_logs: 'Голодания',
+    water: 'Вода',
+    steps: 'Шаги',
+  };
+  return (Object.keys(labels) as (keyof Snapshot)[]).flatMap((key) => {
+    const a = local[key],
+      b = remote[key];
+    if (JSON.stringify(a) === JSON.stringify(b)) return [];
+    return [
+      key === 'profile'
+        ? 'Настройки профиля различаются'
+        : labels[key] + ' — ' + Object.keys(a).length + ' / ' + Object.keys(b).length,
+    ];
+  });
+}
+type Resolution = DiaryConflict & { keep: 'local' | 'remote' };
 const pending = new Map<string, Promise<boolean>>();
 function queueSave(email: string) {
   if (email !== loadActiveUserEmail()) return;
   safeLocalStorage.setItem(getUserKeyPrefix(email) + 'pending', crypto.randomUUID());
   void pushLocalDataToCloud(email);
 }
-export function pushLocalDataToCloud(email = loadActiveUserEmail() || '', uid = loadActiveUserId() || '') {
+export function pushLocalDataToCloud(
+  email = loadActiveUserEmail() || '',
+  uid = loadActiveUserId() || '',
+  choice?: Resolution,
+): Promise<boolean> {
   if (email === 'demo' || !uid || !email || uid !== loadActiveUserId() || email !== loadActiveUserEmail())
     return Promise.resolve(false);
   const existing = pending.get(uid);
-  if (existing) return existing;
+  if (existing) return choice ? existing.then(() => pushLocalDataToCloud(email, uid, choice)) : existing;
   const prefix = getUserKeyPrefix(email);
-  const task = syncAccount(email, uid, prefix).finally(() => {
+  const task = syncAccount(email, uid, prefix, choice).finally(() => {
     pending.delete(uid);
   });
   pending.set(uid, task);
@@ -782,9 +819,10 @@ export function pushLocalDataToCloud(email = loadActiveUserEmail() || '', uid = 
 }
 export const fetchAndApplyCloudData = pushLocalDataToCloud;
 
-async function syncAccount(email: string, uid: string, prefix: string) {
+async function syncAccount(email: string, uid: string, prefix: string, choice?: Resolution) {
   notifySyncStart();
   try {
+    if (!navigator.onLine) throw Error();
     const sb = initSupabase();
     if (!sb) throw Error();
     const session = (await sb.auth.getSession()).data.session;
@@ -800,40 +838,29 @@ async function syncAccount(email: string, uid: string, prefix: string) {
     let version = Number(safeLocalStorage.getItem(prefix + 'version') || 0);
     if ((row?.version || 0) < version) throw Error(conflict);
     if (row && row.version !== version) {
-      if (marker()) throw Error(conflict);
-      restore(email, prefix, row.payload);
-      version = row.version;
-      safeLocalStorage.setItem(prefix + 'version', String(version));
-    }
-    if (!row && !safeLocalStorage.getItem(prefix + 'read_calzen')) {
-      // Only read the existing CalZen rows owned by this verified UUID.
-      const [profile, food, fasts] = await Promise.all([
-        sb.from('profiles').select('*').eq('user_id', uid).maybeSingle(),
-        sb.from('food_logs').select('*').eq('user_id', uid).order('logged_at', { ascending: false }),
-        sb.from('fasting_sessions').select('*').eq('user_id', uid).order('start_time', { ascending: false }),
-      ]);
-      if (profile.error || food.error || fasts.error || !current()) throw Error();
-      const snapshot = capture(email, prefix);
-      if (profile.data && !safeLocalStorage.getItem(prefix + 'profile')) {
-        for (const [k, v] of Object.entries(profile.data)) {
-          if (v != null && k in snapshot.profile && !['id', 'user_id', 'telegram_chat_id'].includes(k))
-            Object.assign(snapshot.profile, { [k]: v });
+      const revision = marker();
+      if (revision) {
+        const differences = compareDiaries(capture(email, prefix), row.payload);
+        if (choice?.uid !== uid || choice.version !== row.version || choice.revision !== revision) {
+          window.dispatchEvent(
+            new CustomEvent('fitai-conflict', {
+              detail: { uid, revision, version: row.version, differences },
+            }),
+          );
+          throw Error(conflict);
         }
       }
-      const seen = new Set(snapshot.meals.map((m) => m.id));
-      for (const meal of food.data)
-        if (!seen.has(meal.id))
-          snapshot.meals.push({
-            ...meal,
-            logged_at: meal.logged_at
-              ? new Date(meal.logged_at).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
-              : '',
-          });
-      const ids = new Set(snapshot.fasting_logs.map((f) => f.id));
-      snapshot.fasting_logs.push(...fasts.data.filter((f) => !ids.has(f.id)));
-      restore(email, prefix, snapshot);
-      safeLocalStorage.setItem(prefix + 'read_calzen', '1');
+      version = row.version;
+      if (!revision || choice?.keep === 'remote') {
+        restore(email, prefix, row.payload);
+        safeLocalStorage.setItem(prefix + 'version', String(version));
+        if (revision === marker()) safeLocalStorage.removeItem(prefix + 'pending');
+      }
+      // Keeping local uses the freshly read version for a conditional update.
+      // Persist it only if the write succeeds.
     }
+    // A verified account starts with just its own FitAI snapshot. Legacy CalZen
+    // history and settings require separate, explicit owner consent.
     while (marker()) {
       if (!current()) throw Error();
       const revision = marker();

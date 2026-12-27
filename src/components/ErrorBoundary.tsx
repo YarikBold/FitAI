@@ -46,21 +46,8 @@ export class ErrorBoundary extends React.Component<Props, State> {
 
             <div>
               <h2 className="text-lg font-bold text-slate-100">Что-то пошло не так</h2>
-              <p className="text-xs text-slate-400 mt-1">
-                Произошла ошибка при отображении экрана. Ваши данные сохранены.
-              </p>
+              <p className="text-xs text-slate-400 mt-1">Произошла ошибка при отображении экрана.</p>
             </div>
-
-            {this.state.error && (
-              <div className="bg-slate-950/80 border border-slate-800 rounded-2xl p-3 text-left overflow-x-auto max-h-36 text-[11px] font-mono text-rose-400">
-                <p className="font-bold">{this.state.error.toString()}</p>
-                {this.state.errorInfo?.componentStack && (
-                  <pre className="text-[9px] text-slate-500 mt-1 whitespace-pre-wrap">
-                    {this.state.errorInfo.componentStack}
-                  </pre>
-                )}
-              </div>
-            )}
 
             <button
               onClick={this.handleReload}

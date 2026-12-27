@@ -1,4 +1,5 @@
 import { installIntegrations } from './integrations.js';
+import { analysis, entry, responses, geminiStatus } from './geminiValidation.js';
 import express from 'express';
 import { Type } from '@google/genai';
 import dotenv from 'dotenv';
@@ -19,6 +20,7 @@ installIntegrations(app);
 app.get('/api/health', (req, res) => {
   res.json({
     status: 'ok',
+    commit: process.env.VERCEL_GIT_COMMIT_SHA?.match(/^[0-9a-f]{40}$/)?.[0],
     server_now: new Date().toISOString(),
     server_timestamp: Date.now(),
     time: new Date().toISOString(),
@@ -68,17 +70,17 @@ app.post('/api/telegram-webhook', async (req, res) => {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
+        redirect: 'error',
+        signal: AbortSignal.timeout(8000),
       });
-      const tgJson = await tgRes.json();
+      if (!tgRes.ok || !(await tgRes.json()).ok) throw Error();
     };
 
     switch (command) {
       case '/start': {
         const startMsg = `Привет! 👋 Я твой умный фитнес-ассистент FitAI.
 
-✅ <b>Твой Telegram ID:</b> <code>${chatId}</code>.
-
-Я буду следить за твоим прогрессом, присылать напоминания попить воды и уведомлять, когда закончится таймер голодания.
+В приложении войдите в свой аккаунт. Фоновые уведомления не подключены.
 
 👇 Жми кнопку ниже, чтобы запустить трекер!`;
         await sendReply(startMsg, true);
@@ -106,10 +108,10 @@ app.post('/api/telegram-webhook', async (req, res) => {
       case '/help':
       default: {
         const helpMsg = `ℹ️ <b>Справка FitAI</b>
-Я присылаю уведомления о питании, воде и тренировках.
+Откройте приложение, чтобы посмотреть дневник. Напоминания доступны при открытом приложении.
 
 <b>Доступные команды:</b>
-/start — Перезапустить бота и обновить ID
+/start — Открыть FitAI
 /fasting — Статус интервального голодания
 /stats — Моя статистика за день
 /water — Проверить водный баланс`;
@@ -121,7 +123,7 @@ app.post('/api/telegram-webhook', async (req, res) => {
     return res.status(200).json({ ok: true });
   } catch (err) {
     console.error('Webhook error:');
-    return res.status(200).json({ ok: true, error: (err as Error).message });
+    return res.status(502).json({ ok: false });
   }
 });
 
@@ -130,6 +132,7 @@ app.get('/api/time', (req, res) => {
   const now = Date.now();
   res.json({
     status: 'ok',
+    commit: process.env.VERCEL_GIT_COMMIT_SHA?.match(/^[0-9a-f]{40}$/)?.[0],
     server_now: new Date(now).toISOString(),
     server_timestamp: now,
   });
@@ -243,33 +246,10 @@ ${userNotes ? `ВАЖНО! Учти комментарий пользовате�
     );
 
     const rawJson = response.text || '{}';
-    const parsed = parseGeminiJson<any>(rawJson, {});
-
-    if (!parsed?.title || !Number.isFinite(parsed.calories) || !parsed.macros)
-      return res.status(502).json({ error: 'Не удалось распознать блюдо. Попробуйте другое фото.' });
-    // Sanitize output
-    const cleanTitle = String(parsed.title || 'Блюдо')
-      .replace(/[\{\}\"\'\`]/g, '')
-      .trim();
-    const cleanResult = {
-      title: cleanTitle.length > 0 ? cleanTitle : 'Блюдо',
-      meal_type: parsed.meal_type || 'snack',
-      calories: Math.max(0, Number(parsed.calories) || 0),
-      macros: {
-        proteins_g: Math.max(0, Number(parsed.macros?.proteins_g) || 0),
-        fats_g: Math.max(0, Number(parsed.macros?.fats_g) || 0),
-        carbs_g: Math.max(0, Number(parsed.macros?.carbs_g) || 0),
-        fiber_g: Math.max(0, Number(parsed.macros?.fiber_g) || 0),
-      },
-      confidence: Number(parsed.confidence) || 0,
-      health_score: Number(parsed.health_score) || 7,
-      health_tip: parsed.health_tip || '',
-    };
-
-    res.json(cleanResult);
+    res.json(analysis.parse(parseGeminiJson(rawJson, null)));
   } catch (error: any) {
     console.error('Error analyzing food:');
-    res.status(500).json({
+    res.status(geminiStatus(error)).json({
       error: 'Ошибка при анализе фотографии через Gemini API',
     });
   }
@@ -278,7 +258,9 @@ ${userNotes ? `ВАЖНО! Учти комментарий пользовате�
 // 1.1 AI Recipe Generator (by Target Calories & Goal)
 app.post('/api/gemini/generate-recipe', async (req, res) => {
   try {
-    const { targetCalories = 400, mealType = 'lunch', userGoal = 'lose', preferences = '' } = req.body;
+    const { targetCalories, mealType = 'lunch', userGoal = 'lose', preferences = '' } = req.body;
+    if (!Number.isFinite(targetCalories) || targetCalories < 1)
+      return res.status(400).json({ error: 'Укажите калорийность порции.' });
 
     const goalLabel =
       userGoal === 'lose'
@@ -288,7 +270,7 @@ app.post('/api/gemini/generate-recipe', async (req, res) => {
           : 'Поддержание формы';
 
     const systemInstruction = `Ты профессиональный ИИ-шеф и нутрициолог приложения FitAI.
-Сгенерируй 1 вкусный, легкий в приготовлении и полезный рецепт блюда.
+Сгенерируй рецепт на одну порцию. Для каждого ингредиента укажи количество в граммах, мл или штуках.
 Параметры пользователя:
 - Целевая калорийность: около ${targetCalories} ккал
 - Прием пищи: ${mealType}
@@ -320,11 +302,11 @@ ${preferences ? `- Особые пожелания / предпочтения: $
     );
 
     const jsonText = response.text || '{}';
-    const parsed = JSON.parse(jsonText);
+    const parsed = responses[req.route.path as keyof typeof responses].parse(JSON.parse(jsonText));
     res.json(parsed);
   } catch (error: any) {
     console.error('Error generating recipe:');
-    res.status(500).json({
+    res.status(geminiStatus(error)).json({
       error: 'Ошибка при генерации рецепта через Gemini API',
     });
   }
@@ -334,6 +316,8 @@ ${preferences ? `- Особые пожелания / предпочтения: $
 app.post('/api/gemini/fridge-recipe', async (req, res) => {
   try {
     const { imageBase64, mimeType = 'image/jpeg', ingredientsText = '', userGoal = 'lose' } = req.body;
+    if (!imageBase64 && !String(ingredientsText).trim())
+      return res.status(400).json({ error: 'Укажите продукты.' });
 
     const goalLabel =
       userGoal === 'lose'
@@ -388,11 +372,11 @@ ${ingredientsText ? `Дополнительные ингредиенты от п
     );
 
     const jsonText = response.text || '{}';
-    const parsed = JSON.parse(jsonText);
+    const parsed = responses[req.route.path as keyof typeof responses].parse(JSON.parse(jsonText));
     res.json(parsed);
   } catch (error: any) {
     console.error('Error analyzing fridge:');
-    res.status(500).json({
+    res.status(geminiStatus(error)).json({
       error: 'Ошибка при анализе содержимого холодильника',
     });
   }
@@ -402,7 +386,7 @@ ${ingredientsText ? `Дополнительные ингредиенты от п
 app.post('/api/gemini/parse-text-voice', async (req, res) => {
   try {
     const { prompt } = req.body;
-    if (!prompt) {
+    if (typeof prompt !== 'string' || !prompt.trim()) {
       return res.status(400).json({ error: 'Prompt is required.' });
     }
 
@@ -467,68 +451,10 @@ app.post('/api/gemini/parse-text-voice', async (req, res) => {
     );
 
     const rawJson = response.text || '{}';
-    const parsed = parseGeminiJson<any>(rawJson, { type: 'food', explanation: 'Распознана запись' });
-
-    // Clean up parsed object and validate KBZHU
-    if (parsed.type === 'food' || parsed.meal) {
-      if (!parsed.meal) {
-        parsed.meal = {
-          title: prompt,
-          calories: 150,
-          proteins_g: 10,
-          fats_g: 5,
-          carbs_g: 15,
-          fiber_g: 2,
-          meal_type: 'snack',
-        };
-      }
-      let rawTitle = String(parsed.meal.title || 'Прием пищи');
-      // Cut off any accidental appended JSON keys or weird text
-      if (rawTitle.includes('meal_type') || rawTitle.includes('calories') || rawTitle.includes('{')) {
-        rawTitle = rawTitle.split(/[\{\:政治]/)[0];
-      }
-      parsed.meal.title = rawTitle.replace(/[\{\}\"\'\`]/g, '').trim() || 'Прием пищи';
-
-      let p = Math.max(0, Number(parsed.meal.proteins_g) || 0);
-      let f = Math.max(0, Number(parsed.meal.fats_g) || 0);
-      let c = Math.max(0, Number(parsed.meal.carbs_g) || 0);
-      let fib = Math.max(0, Number(parsed.meal.fiber_g) || 0);
-      let cal = Math.max(0, Number(parsed.meal.calories) || 0);
-
-      // Recalculate calories if missing or zero
-      if (cal === 0 && (p > 0 || f > 0 || c > 0)) {
-        cal = Math.round(p * 4 + f * 9 + c * 4);
-      } else if (cal > 0 && p === 0 && f === 0 && c === 0) {
-        // Standard balanced estimation if only total calories provided
-        p = Math.round((cal * 0.25) / 4);
-        f = Math.round((cal * 0.3) / 9);
-        c = Math.round((cal * 0.45) / 4);
-        fib = Math.round(c * 0.1);
-      }
-
-      parsed.meal.calories = cal;
-      parsed.meal.proteins_g = p;
-      parsed.meal.fats_g = f;
-      parsed.meal.carbs_g = c;
-      parsed.meal.fiber_g = fib;
-    }
-
-    if (parsed.workout) {
-      let rawTitle = String(parsed.workout.title || 'Тренировка');
-      if (rawTitle.includes('{')) rawTitle = rawTitle.split('{')[0];
-      parsed.workout.title = rawTitle.replace(/[\{\}\"\'\`]/g, '').trim() || 'Тренировка';
-      parsed.workout.calories_burned = Math.max(0, Number(parsed.workout.calories_burned) || 0);
-      parsed.workout.duration_minutes = Math.max(0, Number(parsed.workout.duration_minutes) || 30);
-    }
-
-    if (parsed.weight) {
-      parsed.weight.weight_kg = Math.max(0, Number(parsed.weight.weight_kg) || 0);
-    }
-
-    res.json(parsed);
+    res.json(entry.parse(parseGeminiJson(rawJson, null)));
   } catch (error: any) {
     console.error('Error parsing text/voice:');
-    res.status(500).json({
+    res.status(geminiStatus(error)).json({
       error: 'Ошибка при обработке запроса ИИ',
     });
   }
@@ -672,7 +598,7 @@ app.post('/api/gemini/generate-workout', async (req, res) => {
         !Array.isArray(parsed.workout_plan.schedule) ||
         parsed.workout_plan.schedule.length < 7
       ) {
-        if (parsed.workout_plan.weekly_json) {
+        if (daysEn.every((key) => parsed.workout_plan.weekly_json?.[key])) {
           parsed.workout_plan.schedule = daysEn.map((enKey, idx) => {
             const dayData = parsed.workout_plan.weekly_json[enKey] || {};
             return {
@@ -708,10 +634,17 @@ app.post('/api/gemini/generate-workout', async (req, res) => {
       }
     }
 
+    if (
+      parsed?.workout_plan?.schedule?.length !== 7 ||
+      !parsed.workout_plan.schedule.every(
+        (day: any) => typeof day?.day === 'string' && Array.isArray(day.exercises),
+      )
+    )
+      return res.status(502).json({ error: 'План неполный. Повторите запрос.' });
     res.json(parsed);
   } catch (error: any) {
     console.error('Error generating workout plan:');
-    res.status(500).json({
+    res.status(geminiStatus(error)).json({
       error: 'Ошибка при генерации ИИ-плана тренировок',
     });
   }
@@ -790,6 +723,8 @@ ${focus ? `- Выбранный фокус: ${focus}` : ''}
     const jsonText = response.text || '{}';
     const parsed = parseGeminiJson<any>(jsonText, {});
 
+    if (!Array.isArray(parsed?.exercises) || !parsed.exercises.length)
+      return res.status(502).json({ error: 'Не удалось адаптировать упражнения.' });
     const adaptedWorkout = {
       day,
       workout_name:
@@ -814,7 +749,7 @@ ${focus ? `- Выбранный фокус: ${focus}` : ''}
     res.json(adaptedWorkout);
   } catch (error: any) {
     console.error('Error adapting workout for venue:');
-    res.status(500).json({
+    res.status(geminiStatus(error)).json({
       error: 'Ошибка при адаптации тренировки под место проведения',
     });
   }
@@ -824,7 +759,11 @@ ${focus ? `- Выбранный фокус: ${focus}` : ''}
 app.post('/api/gemini/chat', async (req, res) => {
   try {
     const { messages } = req.body;
-    if (!messages || !Array.isArray(messages)) {
+    if (
+      !Array.isArray(messages) ||
+      typeof messages.at(-1)?.content !== 'string' ||
+      !messages.at(-1).content.trim()
+    ) {
       return res.status(400).json({ error: 'Messages array is required.' });
     }
 
@@ -841,10 +780,11 @@ app.post('/api/gemini/chat', async (req, res) => {
       }),
     );
 
-    res.json({ reply: response.text || 'Извините, не удалось сформировать ответ.' });
+    if (!response.text?.trim()) return res.status(502).json({ error: 'Пустой ответ. Повторите запрос.' });
+    res.json({ reply: response.text });
   } catch (error: any) {
     console.error('Error in AI Coach Chat:');
-    res.status(500).json({
+    res.status(geminiStatus(error)).json({
       error: 'Ошибка чата ИИ-тренера',
     });
   }
@@ -920,11 +860,11 @@ ${mealsSummary}
     );
 
     const jsonText = response.text || '{}';
-    const parsed = JSON.parse(jsonText);
+    const parsed = responses[req.route.path as keyof typeof responses].parse(JSON.parse(jsonText));
     res.json(parsed);
   } catch (error: any) {
     console.error('Error analyzing day nutrition:');
-    res.status(500).json({
+    res.status(geminiStatus(error)).json({
       error: 'Ошибка при анализе рациона за день',
     });
   }
@@ -983,11 +923,11 @@ app.post('/api/gemini/weather-advice', async (req, res) => {
     );
 
     const jsonText = response.text || '{}';
-    const parsed = JSON.parse(jsonText);
+    const parsed = responses[req.route.path as keyof typeof responses].parse(JSON.parse(jsonText));
     res.json(parsed);
   } catch (error: any) {
     console.error('Error generating weather activity advice:');
-    res.status(500).json({
+    res.status(geminiStatus(error)).json({
       error: 'Ошибка при получении совета ИИ по погоде',
     });
   }

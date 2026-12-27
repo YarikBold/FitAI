@@ -1,3 +1,4 @@
+import { MealEstimate } from './MealEstimate';
 import { apiFetch } from '../lib/supabase';
 import React, { useState, useRef } from 'react';
 import { Camera, Upload, X, Sparkles, Check, RefreshCw, AlertCircle } from 'lucide-react';
@@ -91,13 +92,14 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
     } catch (err) {
       console.warn('Camera access error:', err);
       setIsCameraActive(false);
+      setErrorMsg('Камера недоступна. Выберите фото из галереи.');
       fileInputRef.current?.click();
     }
   };
 
   // Capture frame from camera and append to images list
   const capturePhoto = () => {
-    if (videoRef.current) {
+    if (videoRef.current?.videoWidth && videoRef.current.videoHeight) {
       const canvas = document.createElement('canvas');
       const scale = Math.min(1, 1280 / Math.max(videoRef.current.videoWidth, videoRef.current.videoHeight));
       canvas.width = (videoRef.current.videoWidth || 640) * scale;
@@ -156,7 +158,11 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
       setAnalysisResult(data);
     } catch (err: any) {
       console.error('Food scan error:', err);
-      setErrorMsg(err.message || 'Не удалось распознать еду. Попробуйте загрузить более четкие фото.');
+      setErrorMsg(
+        err.name === 'TimeoutError'
+          ? 'Время ожидания истекло. Попробуйте ещё раз.'
+          : err.message || 'Не удалось распознать еду. Попробуйте загрузить более четкие фото.',
+      );
     } finally {
       setIsLoading(false);
     }
@@ -361,15 +367,6 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
           {/* AI Analysis Result Display */}
           {analysisResult && (
             <div className="bg-slate-50 dark:bg-slate-800/80 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] uppercase font-bold text-orange-600 dark:text-orange-400 bg-orange-100 dark:bg-orange-950/80 px-2 py-0.5 rounded-full">
-                  Точность {Math.round(analysisResult.confidence * 100)}%
-                </span>
-                <span className="text-xs font-bold text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-900 px-2.5 py-1 rounded-xl border border-slate-200 dark:border-slate-700">
-                  {analysisResult.calories} ккал
-                </span>
-              </div>
-
               {/* Editable Title */}
               <div>
                 <label className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase">
@@ -383,33 +380,11 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
                 />
               </div>
 
-              {/* Macros breakdown */}
-              <div className="grid grid-cols-4 gap-1.5 text-center text-xs pt-1">
-                <div className="bg-white dark:bg-slate-900 p-2 rounded-xl border border-slate-200 dark:border-slate-700">
-                  <p className="text-[9px] text-slate-400 font-semibold">Белки</p>
-                  <p className="font-extrabold text-blue-600 dark:text-blue-400">
-                    {Math.round(analysisResult.macros.proteins_g)}г
-                  </p>
-                </div>
-                <div className="bg-white dark:bg-slate-900 p-2 rounded-xl border border-slate-200 dark:border-slate-700">
-                  <p className="text-[9px] text-slate-400 font-semibold">Жиры</p>
-                  <p className="font-extrabold text-amber-600 dark:text-amber-400">
-                    {Math.round(analysisResult.macros.fats_g)}г
-                  </p>
-                </div>
-                <div className="bg-white dark:bg-slate-900 p-2 rounded-xl border border-slate-200 dark:border-slate-700">
-                  <p className="text-[9px] text-slate-400 font-semibold">Углеводы</p>
-                  <p className="font-extrabold text-emerald-600 dark:text-emerald-400">
-                    {Math.round(analysisResult.macros.carbs_g)}г
-                  </p>
-                </div>
-                <div className="bg-white dark:bg-slate-900 p-2 rounded-xl border border-slate-200 dark:border-slate-700">
-                  <p className="text-[9px] text-slate-400 font-semibold">Клетчатка</p>
-                  <p className="font-extrabold text-teal-600 dark:text-teal-400">
-                    {Math.round(analysisResult.macros.fiber_g || 0)}г
-                  </p>
-                </div>
-              </div>
+              <MealEstimate
+                calories={analysisResult.calories}
+                macros={analysisResult.macros}
+                onChange={(calories, macros) => setAnalysisResult({ ...analysisResult, calories, macros })}
+              />
 
               {/* Health Tip */}
               {analysisResult.health_tip && (
@@ -421,6 +396,7 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
               {/* Confirm Save Button */}
               <button
                 type="button"
+                disabled={!analysisResult.title.trim() || analysisResult.calories < 1}
                 onClick={handleConfirmSave}
                 className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-2xl shadow-md shadow-emerald-600/20 flex items-center justify-center gap-2 mt-2"
               >

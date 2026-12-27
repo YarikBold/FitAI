@@ -8,7 +8,8 @@ interface SyncEventDetail {
   error?: string | null;
 }
 
-let globalSyncState: SyncState = typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'synced';
+let globalSyncState: SyncState =
+  typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'syncing';
 let globalLastSyncedAt: number = 0;
 let globalSyncError: string | null = null;
 let activeSyncCount = 0;
@@ -74,7 +75,7 @@ export function useSyncStatus() {
     const handleOnline = () => {
       setIsOnline(true);
       if (globalSyncState === 'offline') {
-        globalSyncState = 'synced';
+        globalSyncState = 'syncing';
       }
       dispatchStatus();
     };

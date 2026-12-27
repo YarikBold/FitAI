@@ -66,6 +66,8 @@ import {
   loadNotes,
   saveNotes,
   getDailyTargetForDate,
+  safeSessionStorage,
+  type DiaryConflict,
   fetchAndApplyCloudData,
   pushLocalDataToCloud,
 } from './lib/storage';
@@ -99,12 +101,17 @@ export default function App() {
             data: { user },
           } = await sb.auth.getUser(session.access_token);
           if (current !== generation) return;
-          if (!user?.email) {
+          if (!user?.email || !user.email_confirmed_at) {
+            clearActiveUserEmail();
             setAccount(null);
             return;
           }
           const email = user.email.toLowerCase();
           saveActiveUserEmail(email, true, user.id);
+          // Display only. Ownership is always determined by the verified UUID.
+          const name = user.user_metadata?.display_name;
+          if (typeof name === 'string' && name.trim())
+            safeSessionStorage.setItem('fitai_display_' + user.id, name.trim().slice(0, 80));
           setAccount({ id: user.id, email });
         } catch {
           if (current === generation) setAccount(null);
@@ -260,6 +267,7 @@ function Diary({
       }
     };
 
+    window.addEventListener('online', handleSyncTrigger);
     window.addEventListener('focus', handleSyncTrigger);
     window.addEventListener('pageshow', handleSyncTrigger);
     document.addEventListener('visibilitychange', handleSyncTrigger);
@@ -273,12 +281,30 @@ function Diary({
 
     return () => {
       isMounted = false;
+      window.removeEventListener('online', handleSyncTrigger);
       window.removeEventListener('focus', handleSyncTrigger);
       window.removeEventListener('pageshow', handleSyncTrigger);
       document.removeEventListener('visibilitychange', handleSyncTrigger);
       clearInterval(intervalId);
     };
   }, [currentUserEmail, currentUserId, selectedDate]);
+
+  const [conflict, setConflict] = useState<DiaryConflict | null>(null);
+  useEffect(() => {
+    const onConflict = (event: Event) => {
+      const detail = (event as CustomEvent<DiaryConflict>).detail;
+      if (detail.uid === currentUserId) setConflict(detail);
+    };
+    window.addEventListener('fitai-conflict', onConflict);
+    return () => window.removeEventListener('fitai-conflict', onConflict);
+  }, [currentUserId]);
+  async function resolve(keep: 'local' | 'remote') {
+    if (!conflict || !window.confirm('Заменить другую версию дневника целиком?')) return;
+    if (await pushLocalDataToCloud(currentUserEmail, currentUserId, { ...conflict, keep })) {
+      reloadUserData(currentUserEmail, currentUserId);
+      setConflict(null);
+    }
+  }
 
   const handleManualSync = async () => {
     const ok = await fetchAndApplyCloudData(currentUserEmail, currentUserId);
@@ -787,6 +813,28 @@ function Diary({
       <div className="fitai-frame min-h-screen bg-slate-100 dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-sans selection:bg-orange-500 selection:text-white flex flex-col items-center justify-start antialiased transition-colors">
         {/* Container wrapper for PWA / Telegram Mini App mobile viewport */}
         <div className="fitai-scroll w-full min-h-screen bg-slate-50 dark:bg-slate-900 relative flex flex-col transition-all duration-300 max-w-xl">
+          {conflict && (
+            <section
+              role="alert"
+              className="sticky top-0 z-50 p-4 bg-amber-100 text-slate-950 text-sm space-y-2"
+            >
+              <strong>Две версии дневника. Синхронизация приостановлена.</strong>
+              <p>Количество записей на устройстве / в облаке (версия {conflict.version})</p>
+              <ul>
+                {conflict.differences.map((item) => (
+                  <li key={item}>{item}</li>
+                ))}
+              </ul>
+              <div className="flex flex-wrap gap-2">
+                <button className="bg-white rounded-lg p-2" onClick={() => resolve('remote')}>
+                  Принять облачную
+                </button>
+                <button className="bg-white rounded-lg p-2" onClick={() => resolve('local')}>
+                  Оставить местную
+                </button>
+              </div>
+            </section>
+          )}
           {/* Celebratory Goal Achievement Toast Popup */}
           <AnimatePresence>
             {achievementToast && (

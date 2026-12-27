@@ -13,19 +13,26 @@ export function ImportWorkouts({
   onImport: (rows: WorkoutLog[]) => void;
 }) {
   const [preview, setPreview] = useState<WorkoutLog[]>([]);
+  const [since, setSince] = useState(getTodayString);
+  const [selected, setSelected] = useState<string[]>([]);
+  const visible = preview.filter((w) => w.date >= since && !workouts.some((saved) => saved.id === w.id));
+  const chosen = visible.filter((w) => selected.includes(w.id));
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   async function load(file?: File) {
     setBusy(true);
+    setSelected([]);
     setPreview([]);
     setMessage('');
     try {
-      if (file && file.size > 5_000_000) throw new Error('Выберите JSON до 5 МБ.');
+      if (file && file.size > 4_000_000) throw new Error('Выберите JSON до 4 МБ.');
       const logs = file ? JSON.parse(await file.text()) : undefined;
+      const body = JSON.stringify({ id, logs });
+      if (new Blob([body]).size > 4_000_000) throw Error('Запрос превышает 4 МБ. Уменьшите файл.');
       const response = await apiFetch('/api/antigravity/preview', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id, logs }),
+        body,
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error);
@@ -69,29 +76,64 @@ export function ImportWorkouts({
           />
         </label>
       </div>
+      <label className="flex items-center justify-between gap-2">
+        Начиная с
+        <input
+          type="date"
+          className="rounded-lg border p-2 bg-transparent"
+          value={since}
+          max={getTodayString()}
+          onChange={(event) => {
+            setSince(event.target.value || getTodayString());
+            setSelected([]);
+          }}
+        />
+      </label>
       {message && <p role="status">{message}</p>}
       {!!preview.length && (
         <>
+          {!visible.length && (
+            <p role="status">За выбранный период новых тренировок нет. Измените дату начала.</p>
+          )}
           <ul className="max-h-44 overflow-y-auto">
-            {preview.map((w) => (
+            {visible.map((w) => (
               <li className="py-1" key={w.id}>
-                {w.date} · {w.title} · {w.duration_minutes || '—'} мин
+                <label className="flex gap-2 items-center py-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    className="size-5 shrink-0"
+                    checked={selected.includes(w.id)}
+                    onChange={(e) =>
+                      setSelected(
+                        e.target.checked ? [...selected, w.id] : selected.filter((id) => id !== w.id),
+                      )
+                    }
+                  />
+                  <span className="break-words min-w-0">
+                    {w.date} · {w.title}
+                    <br />
+                    {w.type === 'strength' ? 'Силовая' : w.type === 'cardio' ? 'Кардио' : w.type}
+                    {' · '}
+                    {w.duration_minutes || '—'} мин ·{' '}
+                    {w.calories_unknown ? 'Расход неизвестен' : w.calories_burned + ' ккал'}
+                  </span>
+                </label>
               </li>
             ))}
           </ul>
           <button
-            className="bg-emerald-700 text-white rounded-xl px-3 py-2"
+            disabled={!chosen.length}
+            className="disabled:opacity-50 bg-emerald-700 text-white rounded-xl px-3 py-2"
             onClick={() => {
-              onImport(preview);
-              setPreview([]);
-              setMessage('Добавлено тренировок — ' + preview.length);
+              onImport(chosen);
+              setSelected([]);
+              setMessage('Добавлено на устройстве — ' + chosen.length);
             }}
           >
-            Добавить в дневник ({preview.length})
+            Добавить в дневник ({chosen.length})
           </button>
         </>
       )}
-      <p className="text-slate-500 break-all">ID FitAI для привязки — {id}</p>
     </details>
   );
 }
