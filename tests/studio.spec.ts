@@ -459,6 +459,36 @@ test('Telegram notifications require opt-in for this launch and stop after disab
   expect(errors).toEqual([]);
 });
 
+test('Telegram header keeps cloud status clear of controls on small screens', async ({ page }) => {
+  const { errors } = await openDiary(page);
+  const header = page.locator('header').filter({ has: page.locator('#header-ai-btn') });
+  await expect(header.getByText('В облаке')).toBeVisible();
+  for (const width of [320, 360, 375, 390, 430, 480]) {
+    await page.setViewportSize({ width, height: 812 });
+    await expect
+      .poll(() =>
+        header.evaluate((h) => {
+          const rects = Array.from(h.querySelectorAll('button, a'), (el) =>
+            el.getBoundingClientRect(),
+          ).filter((r) => r.width > 0);
+          return (
+            rects.length >= 6 &&
+            rects.every(
+              (r, i) => r.left >= 0 && r.right <= innerWidth && (!i || r.left >= rects[i - 1].right),
+            )
+          );
+        }),
+      )
+      .toBe(true);
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  if (process.env.FITAI_SCREENSHOTS)
+    await page.screenshot({ path: process.env.FITAI_SCREENSHOTS + '/header.png' });
+  await header.getByTitle('Статус синхронизации').click();
+  await expect(page.getByRole('dialog', { name: 'Синхронизация' })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test('Rejected writes can be retried and another account on this device starts empty', async ({ page }) => {
   const { getRow, user, write, errors } = await openDiary(page);
   await page.route('**/rest/v1/fitai_diaries*', (r) =>

@@ -146,9 +146,9 @@ test('Local HTTP contracts with simulated Auth, Gemini, Telegram and workout sou
     const res = await post(path, body);
     assert.equal(res.status, 200, name);
     const result = await res.json();
+    assert.ok(modelPath.endsWith('/gemini-3.1-flash-lite:generateContent'), name);
     if (name === 'parse-text-voice') {
       assert.equal(result.meal.calories, 52);
-      assert.ok(modelPath.endsWith('/gemini-3.1-flash-lite:generateContent'));
     }
     if (name === 'analyze-food') assert.equal(result.title, 'Яблоко');
   }

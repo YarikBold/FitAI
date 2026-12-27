@@ -17,8 +17,8 @@ export function configuredKeys(env: NodeJS.ProcessEnv = process.env) {
 }
 
 export const getGeminiModel = (env: NodeJS.ProcessEnv = process.env) =>
-  env.GEMINI_MODEL?.trim() || 'gemini-flash-latest';
+  env.GEMINI_MODEL?.trim() || 'gemini-3.1-flash-lite';
 
 // Keep interactive diary input independent of the model used for long plans.
 export const getEntryModel = (env: NodeJS.ProcessEnv = process.env) =>
-  env.GEMINI_ENTRY_MODEL?.trim() || env.GEMINI_MODEL?.trim() || 'gemini-3.1-flash-lite';
+  env.GEMINI_ENTRY_MODEL?.trim() || getGeminiModel(env);

@@ -25,7 +25,7 @@ test('Preview checks unique server keys only, never prompts or returns secrets',
   const results = await checkPreviewKeys(env, async (url, opts) => {
     const key = new Headers(opts?.headers).get('x-goog-api-key')!;
     calls.push(key);
-    assert.equal(url, 'https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest');
+    assert.equal(url, 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite');
     assert.equal(opts?.redirect, 'error');
     assert.equal(opts?.body, undefined);
     if (key === 'fixture-b') return new Response('private response', { status: 403 });
