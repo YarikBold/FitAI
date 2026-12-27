@@ -1,3 +1,4 @@
+import { NotificationBanner } from './NotificationBanner';
 import { enableTelegram, disableTelegram, telegramEnabled } from '../lib/telegram';
 import React, { useState, useEffect, useRef } from 'react';
 import {
@@ -74,6 +75,9 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
       setTelegramOn(telegramEnabled());
       setTelegramNotice('');
     }
+    const sync = () => setTelegramOn(telegramEnabled());
+    window.addEventListener('fitai-telegram-consent', sync);
+    return () => window.removeEventListener('fitai-telegram-consent', sync);
   }, [isOpen]);
   const [isSyncing, setIsSyncing] = useState(false);
   const [syncSuccess, setSyncSuccess] = useState(false);
@@ -864,6 +868,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
             })()}
           </div>
 
+          {!inMiniApp && <NotificationBanner />}
           {/* Telegram Bot Notification Card */}
           <div className="fit-block">
             <h3>Уведомления в Telegram</h3>
@@ -872,7 +877,9 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                 ? 'Откройте FitAI из Telegram, чтобы настроить напоминания.'
                 : hasBot === false
                   ? 'Отправка напоминаний через бота пока не подключена.'
-                  : 'Напоминания действуют до закрытия приложения. При включении бот отправит тестовое сообщение.'}
+                  : telegramOn
+                    ? 'Включены на этом устройстве. Напоминания приходят, пока FitAI открыт.'
+                    : 'Запомним выбор на этом устройстве. При включении бот отправит одно тестовое сообщение. Напоминания работают, пока FitAI открыт.'}
             </p>
             <div className="grid gap-2">
               {!inMiniApp && (

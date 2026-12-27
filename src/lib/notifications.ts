@@ -107,7 +107,8 @@ export async function sendNotification(
 
   const telegram = optionsOverride?.skipTelegram
     ? Promise.resolve(false)
-    : sendTelegramBotMessage(title + '\n\n' + body);
+    : sendTelegramBotMessage(title + '\n\n' + body, template.category);
+  if (window.Telegram?.WebApp?.initData) return telegram;
   if (!isNotificationSupported() || Notification.permission !== 'granted') return telegram;
 
   const notificationOptions: NotificationOptions & Record<string, any> = {

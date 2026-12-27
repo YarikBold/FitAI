@@ -2,6 +2,9 @@ import { useEffect, useRef } from 'react';
 
 interface WebApp {
   initData?: string;
+  HapticFeedback?: { selectionChanged(): void };
+  requestWriteAccess?(cb: (allowed: boolean) => void): void;
+  initDataUnsafe?: { user?: { allows_write_to_pm?: boolean } };
   colorScheme?: 'dark' | 'light';
   onEvent?(name: string, handler: () => void): void;
   offEvent?(name: string, handler: () => void): void;
@@ -80,6 +83,7 @@ export function useTelegram() {
       if (sdk.isVersionAtLeast('6.1')) sdk.BackButton.onClick(back);
       for (const [name, handler] of Object.entries(events)) sdk.onEvent?.(name, handler);
       events.themeChanged();
+      window.dispatchEvent(new Event('fitai-sdk-ready'));
       observer.observe(root, { attributes: true, attributeFilter: ['class'] });
       syncColors();
       syncBackButton();

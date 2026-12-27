@@ -1,3 +1,4 @@
+import { fetchIcons } from '../server/telegramMessages.js';
 import { pathToFileURL } from 'node:url';
 
 // Only check the bot identity. Never log the request URL, response or error.
@@ -24,6 +25,29 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const result = await checkBot(process.env);
   if (result) {
     console.log('[FitAI] Telegram: ' + result);
+    if (result === 'identity verified') {
+      const token = process.env.TELEGRAM_BOT_TOKEN!;
+      const icons = await fetchIcons(token);
+      console.log('[FitAI] Telegram icons: ' + icons.length);
+      try {
+        const r = await fetch('https://api.telegram.org/bot' + token + '/getWebhookInfo', {
+          redirect: 'error',
+          signal: AbortSignal.timeout(4500),
+        });
+        const data = await r.json();
+        if (data.ok)
+          console.log(
+            '[FitAI] Telegram webhook: ' +
+              (!data.result.url
+                ? 'unset'
+                : data.result.url === process.env.FITAI_APP_URL + '/api/telegram-webhook'
+                  ? 'fitai'
+                  : 'external'),
+          );
+      } catch {
+        console.log('[FitAI] Telegram webhook: unknown');
+      }
+    }
     if (result !== 'identity verified' && result !== 'check unavailable') process.exitCode = 1;
   }
 }

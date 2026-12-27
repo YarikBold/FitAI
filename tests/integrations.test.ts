@@ -40,7 +40,7 @@ test('FitAI guards APIs with a Supabase session and binds the preview to the acc
       body: JSON.stringify({ id, logs: [] }),
     });
   try {
-    for (const path of ['gemini/chat', 'antigravity/preview', 'telegram/notify'])
+    for (const path of ['gemini/chat', 'antigravity/preview', 'telegram/notify', 'telegram/session'])
       assert.equal((await post(path)).status, 401);
     assert.equal((await post('telegram-webhook')).status, 403);
     assert.equal((await post('sync/save')).status, 410);

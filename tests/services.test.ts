@@ -199,9 +199,29 @@ test('Local HTTP contracts with simulated Auth, Gemini, Telegram and workout sou
   );
   sourceOwner = 'other';
   assert.equal((await post('antigravity/preview', { id: 'demo' })).status, 502);
-  for (const text of ['/start', '/stats', '/water', '/fasting']) {
-    assert.equal((await post('telegram-webhook', { message: { text, chat: { id: 123 } } })).status, 200);
-    assert.equal(telegram.reply_markup.inline_keyboard[0][0].web_app.url, 'https://fit.invalid');
+  for (const text of ['/start', '/stats', '/water', '/fasting', '/steps', '/workout', '/food', '/coach']) {
+    assert.equal(
+      (await post('telegram-webhook', { message: { text, chat: { id: 123, type: 'private' } } })).status,
+      200,
+    );
+    const button = telegram.reply_markup.inline_keyboard[0][0];
+    const url = new URL(button.web_app.url);
+    assert.equal(url.origin, 'https://fit.invalid');
+    assert.equal(
+      url.searchParams.get('fitai'),
+      (
+        {
+          '/steps': 'steps',
+          '/water': 'water',
+          '/workout': 'schedule',
+          '/stats': 'stats',
+          '/food': 'add',
+          '/coach': 'coach',
+        } as Record<string, string>
+      )[text] ?? null,
+    );
+    assert.match(telegram.text, /<blockquote>/);
+    assert.ok(['primary', 'success'].includes(button.style));
     assert.doesNotMatch(telegram.text, /123/);
   }
   for (let i = 0; i < 16; i++) await post('gemini/chat', {});

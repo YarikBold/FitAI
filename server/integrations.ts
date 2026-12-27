@@ -1,3 +1,4 @@
+import { reminderTag, sendReminder } from './telegramMessages.js';
 import express, { type Express, type RequestHandler } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { createClient } from '@supabase/supabase-js';
@@ -68,29 +69,27 @@ export function installIntegrations(app: Express) {
     if (!configuredKeys().length) return res.status(503).json({ error: 'Gemini не настроен на сервере.' });
     next();
   });
-  app.post('/api/telegram/notify', async (req, res) => {
+  app.post(['/api/telegram/notify', '/api/telegram/session'], async (req, res) => {
     const token = process.env.TELEGRAM_BOT_TOKEN;
     if (!token) return res.sendStatus(503);
-    const { text, initData } = req.body || {};
-    if (typeof text !== 'string' || !text.trim() || text.length > 4000) return res.sendStatus(400);
-    let chat_id;
+    const { text, initData, category } = req.body || {};
+    const session = req.path === '/api/telegram/session';
+    if (!session && (typeof text !== 'string' || !text.trim() || text.length > 4000))
+      return res.sendStatus(400);
+    let chat: number;
     try {
-      chat_id = await telegramRecipient(initData, Number(token.split(':')[0]));
+      chat = await telegramRecipient(initData, Number(token.split(':')[0]));
     } catch {
       return res.sendStatus(403);
     }
+    const tag = reminderTag(res.locals.id, chat, token);
+    if (session) return res.json({ tag });
     try {
-      const result = await fetch('https://api.telegram.org/bot' + token + '/sendMessage', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ chat_id, text }),
-        redirect: 'error',
-        signal: AbortSignal.timeout(8000),
-      });
-      if (!result.ok || !(await result.json()).ok) return res.sendStatus(502);
-      res.json({ ok: true });
+      const status = await sendReminder(token, chat, text, category);
+      if (status !== 200) return res.sendStatus(status);
+      return res.json({ ok: true, tag });
     } catch {
-      res.sendStatus(502);
+      return res.sendStatus(502);
     }
   });
 }

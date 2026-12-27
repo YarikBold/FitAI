@@ -50,6 +50,7 @@ setHeaderColor(c){document.documentElement.dataset.header=c},setBottomBarColor(c
       return json([]);
     }
     if (url.hostname !== '127.0.0.1') return r.abort();
+    if (url.pathname === '/api/telegram/session') return r.fulfill({ json: { tag: 'test-pair' } });
     if (url.pathname === '/api/health') return r.fulfill({ json: { telegramNotifications: true } });
     if (url.pathname === '/api/gemini/analyze-food') {
       expect(r.request().headers().authorization).toBe('Bearer test');
@@ -445,7 +446,9 @@ test('Photo scanner rejects broken files, recovers after quota errors and discar
   expect(errors).toEqual([]);
 });
 
-test('Telegram notifications require opt-in for this launch and stop after disabling', async ({ page }) => {
+test('Telegram opt-in restores silently only for the same verified pair and survives a reload', async ({
+  page,
+}) => {
   // Keep the five-hour food reminder out of this permission check in every time zone.
   await page.clock.setFixedTime(await page.evaluate(() => new Date().setHours(10, 0, 0, 0)));
   let deliveries = 0;
@@ -455,7 +458,7 @@ test('Telegram notifications require opt-in for this launch and stop after disab
     expect(r.request().postDataJSON()).not.toHaveProperty('chat_id');
     expect(r.request().postDataJSON().text).toContain('FitAI на связи');
     deliveries++;
-    return r.fulfill({ json: { ok: true } });
+    return r.fulfill({ json: { ok: true, tag: 'test-pair' } });
   });
   const { errors } = await openDiary(page);
   await page.getByTitle('Профиль и настройки').click();
@@ -471,8 +474,22 @@ test('Telegram notifications require opt-in for this launch and stop after disab
   await expect(page.getByText('Тестовое сообщение отправлено.')).toBeVisible();
   await page.reload();
   await page.getByTitle('Профиль и настройки').click();
+  const disable = page.getByRole('button', { name: 'Отключить', exact: true });
+  await expect(disable).toBeVisible();
+  expect(deliveries).toBe(2);
+  await page.route('**/api/telegram/session', (r) => r.fulfill({ json: { tag: 'other-pair' } }));
+  await page.reload();
+  await page.getByTitle('Профиль и настройки').click();
+  await expect(enable).toBeVisible();
+  await page.unroute('**/api/telegram/session');
+  await page.reload();
+  await page.getByTitle('Профиль и настройки').click();
+  await disable.click();
+  await page.reload();
+  await page.getByTitle('Профиль и настройки').click();
   await expect(enable).toBeVisible();
   expect(deliveries).toBe(2);
+  await expect(page.locator('#notification-permission-banner')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 
@@ -649,7 +666,7 @@ test('Viewing another week does not trigger a water reminder for a completed slo
   const sent: string[] = [];
   await page.route('**/api/telegram/notify', (r) => {
     sent.push(r.request().postDataJSON().text);
-    return r.fulfill({ json: { ok: true } });
+    return r.fulfill({ json: { ok: true, tag: 'test-pair' } });
   });
   const { getRow } = await openDiary(page);
   for (let i = 0; i < 3; i++) await page.getByTitle('Добавить 250 мл').click();
@@ -717,7 +734,7 @@ test('Time slots send one reminder per category and respect disabling', async ({
   const sent: string[] = [];
   await page.route('**/api/telegram/notify', (r) => {
     sent.push(r.request().postDataJSON().text);
-    return r.fulfill({ json: { ok: true } });
+    return r.fulfill({ json: { ok: true, tag: 'test-pair' } });
   });
   await openDiary(page);
   await page.getByTitle('Профиль и настройки').click();
@@ -1187,4 +1204,121 @@ test('Progress and coach are pages with persistent navigation, selections, chat 
   await expect(page.getByPlaceholder('Заголовок заметки')).toHaveValue('Моя заметка');
   await visit('Дневник');
   expect(errors).toEqual([]);
+});
+
+test('Horizontal swipes track the finger, skip add, cancel cleanly and respect vertical scroll and editors', async ({
+  page,
+}) => {
+  const { errors } = await openDiary(page);
+  const nav = page.locator('.fit-nav');
+  const main = page.locator('main.fit-main');
+  const touch = async (name: string, x: number, y: number, selector = 'main.fit-main') => {
+    await page
+      .locator(selector)
+      .first()
+      .evaluate(
+        (el, { name, x, y }) => {
+          const point = { clientX: x, clientY: y, identifier: 1 };
+          const event = new Event(name, { bubbles: true, cancelable: true });
+          Object.assign(event, {
+            touches: name === 'touchend' || name === 'touchcancel' ? [] : [point],
+            changedTouches: [point],
+          });
+          el.dispatchEvent(event);
+        },
+        { name, x, y },
+      );
+  };
+  const drag = async (from: number, to: number, selector?: string) => {
+    await touch('touchstart', from, 340, selector);
+    await touch('touchmove', to, 340, selector);
+    await touch('touchend', to, 340, selector);
+  };
+  await touch('touchstart', 300, 300);
+  await touch('touchmove', 180, 300);
+  await expect(main).toHaveAttribute('data-swiping', 'true');
+  const progress = await nav
+    .locator('.fit-nav-highlight')
+    .evaluate((e) => parseFloat((e as HTMLElement).style.left));
+  await expect
+    .poll(() => nav.locator('.fit-nav-highlight').evaluate((e) => parseFloat((e as HTMLElement).style.left)))
+    .toBeGreaterThan(0);
+  expect(progress).toBeLessThan(20);
+  await touch('touchcancel', 180, 300);
+  await expect(main).toHaveAttribute('data-tab', 'diary');
+  await touch('touchstart', 300, 240);
+  await touch('touchmove', 180, 480);
+  await touch('touchend', 180, 480);
+  await expect(main).toHaveAttribute('data-tab', 'diary');
+  await drag(70, 260);
+  await expect(main).toHaveAttribute('data-tab', 'diary');
+  for (const tab of ['schedule', 'stats', 'coach']) {
+    await drag(300, 85);
+    await expect(main).toHaveAttribute('data-tab', tab);
+    await expect(nav).toBeInViewport();
+  }
+  await drag(55, 290, '.fit-compose input');
+  await expect(main).toHaveAttribute('data-tab', 'coach');
+  await drag(45, 305);
+  await expect(main).toHaveAttribute('data-tab', 'stats');
+  await nav.getByTitle('Добавить запись').click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await drag(45, 305);
+  await expect(main).toHaveAttribute('data-tab', 'stats');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await drag(45, 305);
+  await expect(main).toHaveAttribute('data-tab', 'schedule');
+  await drag(45, 305);
+  await expect(main).toHaveAttribute('data-tab', 'diary');
+  expect(errors).toEqual([]);
+});
+
+test('Mini App message buttons only navigate and never save without confirmation', async ({ page }) => {
+  const { getRow, errors } = await openDiary(page);
+  for (const [target, selector] of [
+    ['stats', '.fit-week'],
+    ['coach', '.fit-compose'],
+    ['add', '.fit-choices'],
+    ['steps', '.fit-form'],
+    ['schedule', '.fit-schedule-days'],
+    ['water', '.fixed.inset-0'],
+  ]) {
+    await page.goto('/?fitai=' + target + '#tgWebAppVersion=8.0');
+    await expect(page.locator(selector).first()).toBeVisible();
+    expect(getRow()).toBeNull();
+  }
+  expect(errors).toEqual([]);
+});
+test('Phone touch events drag the indicator continuously and allow native vertical scrolling', async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName !== 'chromium', 'Native touch injection uses Chromium');
+  await openDiary(page);
+  const cdp = await page.context().newCDPSession(page);
+  const touch = async (type: 'touchStart' | 'touchMove' | 'touchEnd', x: number, y: number) => {
+    await cdp.send('Input.dispatchTouchEvent', {
+      type,
+      touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 1 }],
+    });
+  };
+  const main = page.locator('main');
+  const left = () =>
+    page.locator('.fit-nav-highlight').evaluate((e) => parseFloat((e as HTMLElement).style.left));
+  await touch('touchStart', 310, 300);
+  for (const x of [295, 270, 240]) await touch('touchMove', x, 301);
+  await expect.poll(left).toBeGreaterThan(2);
+  const halfway = await left();
+  await touch('touchMove', 155, 301);
+  await expect.poll(left).toBeGreaterThan(halfway);
+  await touch('touchEnd', 155, 301);
+  await expect(main).toHaveAttribute('data-tab', 'schedule');
+  await page.waitForTimeout(330);
+  await touch('touchStart', 235, 530);
+  for (const y of [500, 460, 370, 260, 150]) await touch('touchMove', 232, y);
+  await touch('touchEnd', 232, 150);
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(20);
+  await expect(main).toHaveAttribute('data-tab', 'schedule');
 });

@@ -18,7 +18,7 @@ import {
   ChartNoAxesColumn,
   ChevronLeft,
 } from 'lucide-react';
-import { motion, AnimatePresence, useDragControls, useReducedMotion } from 'motion/react';
+import { type MotionValue, motion, AnimatePresence, useDragControls, useReducedMotion } from 'motion/react';
 import type { MealLog } from '../types';
 import { MealEstimate } from './MealEstimate';
 
@@ -238,13 +238,14 @@ export function BottomSheet(props: Props) {
 export const diaryTabs = ['diary', 'schedule', 'stats', 'coach'] as const;
 export type DiaryTab = (typeof diaryTabs)[number];
 interface NavProps {
+  highlight: MotionValue<string>;
   tab: DiaryTab;
   onTab: (s: DiaryTab) => void;
   onAdd: () => void;
   future: boolean;
 }
 
-export function DiaryNav({ tab, onTab, onAdd, future }: NavProps) {
+export function DiaryNav({ tab, onTab, onAdd, future, highlight }: NavProps) {
   const reduce = useReducedMotion();
   const items = [
     { id: 'diary', label: 'Дневник', title: 'Дневник', Icon: BookOpen, action: () => onTab('diary') },
@@ -270,16 +271,9 @@ export function DiaryNav({ tab, onTab, onAdd, future }: NavProps) {
     },
     { id: 'coach', label: 'Тренер', title: 'ИИ-Тренер', Icon: Sparkles, action: () => onTab('coach') },
   ] as const;
-  const index = items.findIndex((item) => item.id === tab);
   return (
     <nav aria-label="Разделы FitAI" className="fit-nav">
-      <motion.span
-        aria-hidden="true"
-        className="fit-nav-highlight"
-        initial={false}
-        animate={{ left: index * 20 + '%' }}
-        transition={reduce ? { duration: 0 } : { type: 'spring', stiffness: 480, damping: 31, mass: 0.72 }}
-      />
+      <motion.span aria-hidden="true" className="fit-nav-highlight" style={{ left: highlight }} />
       {items.map((item) =>
         item.id === 'add' ? (
           <motion.button
@@ -299,6 +293,7 @@ export function DiaryNav({ tab, onTab, onAdd, future }: NavProps) {
           <button
             key={item.id}
             className="fit-nav-item"
+            data-tab={item.id}
             aria-current={tab === item.id ? 'page' : undefined}
             aria-label={item.label}
             title={item.title}

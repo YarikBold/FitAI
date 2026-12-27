@@ -1,3 +1,4 @@
+import { sendReminder } from './telegramMessages.js';
 import { installIntegrations } from './integrations.js';
 import { analysis, entry, responses, geminiStatus, weeklyPlan, adaptedWorkout } from './geminiValidation.js';
 import express from 'express';
@@ -49,79 +50,33 @@ app.post('/api/telegram-webhook', async (req, res) => {
     const appUrl = process.env.FITAI_APP_URL;
     if (!appUrl?.startsWith('https://')) return res.sendStatus(503);
 
-    const sendReply = async (text: string, withBtn = true) => {
-      const payload: Record<string, any> = {
-        chat_id: chatId,
-        text: text,
-        parse_mode: 'HTML',
-      };
-      if (withBtn) {
-        payload.reply_markup = {
-          inline_keyboard: [
-            [
-              {
-                text: '🚀 Открыть FitAI Трекер',
-                web_app: { url: appUrl },
-              },
-            ],
-          ],
-        };
-      }
-
-      const tgRes = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-        redirect: 'error',
-        signal: AbortSignal.timeout(8000),
-      });
-      if (!tgRes.ok || !(await tgRes.json()).ok) throw Error();
+    if (msg.chat.type !== 'private' || !rawCommand.startsWith('/')) return res.json({ ok: true });
+    const commands: Record<string, [string, string]> = {
+      '/start': [
+        'welcome',
+        'Добро пожаловать в FitAI!\n\nОткрой дневник, чтобы добавить еду, записать тренировку или посмотреть прогресс.',
+      ],
+      '/help': [
+        'welcome',
+        'Как пользоваться FitAI\n\n/water — вода\n/food — питание\n/steps — шаги\n/workout — спорт\n/stats — прогресс\n/coach — тренер\n/fasting — таймер питания',
+      ],
+      '/stats': [
+        'stats',
+        'Твой прогресс\n\nВыбери показатель и день на графике. По кнопке под ним можно перейти к записям за этот день.',
+      ],
+      '/water': ['water', 'Водный баланс\n\nОткрой трекер и укажи, сколько воды выпил.'],
+      '/steps': ['steps', 'Шаги за день\n\nСверь результат с телефоном и запиши количество шагов.'],
+      '/food': ['food', 'Дневник питания\n\nДобавь блюдо по фото, голосом или вручную.'],
+      '/coach': [
+        'coach',
+        'Тренер FitAI\n\nЗадай вопрос о тренировках или питании. Полезный ответ можно сохранить в заметках.',
+      ],
+      '/workout': ['workout_rest', 'План тренировок\n\nВыбери день и отметь выполненные упражнения.'],
+      '/fasting': ['fasting_closed', 'Окно питания\n\nТаймер находится в дневнике под записями за день.'],
     };
-
-    switch (command) {
-      case '/start': {
-        const startMsg = `Привет! 👋 Я твой умный фитнес-ассистент FitAI.
-
-В приложении войдите в свой аккаунт. Фоновые уведомления не подключены.
-
-👇 Жми кнопку ниже, чтобы запустить трекер!`;
-        await sendReply(startMsg, true);
-        break;
-      }
-
-      case '/fasting': {
-        const fastingMsg = `🍽 Проверьте таймер голодания в FitAI!`;
-        await sendReply(fastingMsg, true);
-        break;
-      }
-
-      case '/stats': {
-        const statsMsg = `📊 <b>Твоя статистика на сегодня:</b>\n\nНажми кнопку ниже, чтобы просмотреть подробный дневник!`;
-        await sendReply(statsMsg, true);
-        break;
-      }
-
-      case '/water': {
-        const waterMsg = `💧 <b>Водный баланс</b>\n\nПоддерживай водный баланс в течение дня. Выпей стакан воды и отметь его в трекере! 🚰`;
-        await sendReply(waterMsg, true);
-        break;
-      }
-
-      case '/help':
-      default: {
-        const helpMsg = `ℹ️ <b>Справка FitAI</b>
-Откройте приложение, чтобы посмотреть дневник. Напоминания доступны при открытом приложении.
-
-<b>Доступные команды:</b>
-/start — Открыть FitAI
-/fasting — Статус интервального голодания
-/stats — Моя статистика за день
-/water — Проверить водный баланс`;
-        await sendReply(helpMsg, true);
-        break;
-      }
-    }
-
+    const [kind, message] = commands[command] || commands['/help'];
+    const status = await sendReminder(botToken, chatId, message, kind, appUrl);
+    if (status === 502) return res.sendStatus(502);
     return res.status(200).json({ ok: true });
   } catch (err) {
     console.error('Webhook error:');

@@ -111,6 +111,7 @@ export const WorkoutRestTimer: React.FC<WorkoutRestTimerProps> = ({
           sendNotification('workout_rest', { skipTelegram: true });
           sendTelegramBotMessage(
             '🔔 <b>Время отдыха вышло!</b>\n\nПора приступать к следующему подходу. Ты справишься! 💪',
+            'workout_rest',
           );
           if (onTimeUp) onTimeUp();
         }

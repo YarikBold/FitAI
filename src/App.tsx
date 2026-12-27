@@ -1,3 +1,4 @@
+import { useTabSwipe } from './hooks/useTabSwipe';
 import { apiFetch } from './lib/supabase';
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence, MotionConfig, useReducedMotion } from 'motion/react';
@@ -24,7 +25,7 @@ import { SupabaseModal } from './components/SupabaseModal';
 import { CoachTab } from './components/CoachTab';
 import { RecipeGeneratorModal } from './components/RecipeGeneratorModal';
 import { recentWeights } from './lib/progress';
-import { NotificationBanner } from './components/NotificationBanner';
+
 import { useNotificationScheduler } from './hooks/useNotificationScheduler';
 import { WorkoutProvider } from './context/WorkoutContext';
 import { useTelegram, useTelegramBack } from './lib/miniApp';
@@ -72,7 +73,7 @@ import {
   pushLocalDataToCloud,
 } from './lib/storage';
 
-import { disableTelegram } from './lib/telegram';
+import { watchTelegram } from './lib/telegram';
 import { initSupabase } from './lib/supabase';
 
 export default function App() {
@@ -171,7 +172,7 @@ function Diary({
   currentUserId: string;
   endDemo?: () => void;
 }) {
-  useEffect(() => disableTelegram, []);
+  useEffect(() => watchTelegram(currentUserId), [currentUserId]);
   const [temporary, setTemporary] = useState(() => hasUnsavedChanges(currentUserEmail));
   useEffect(() => {
     const update = () => setTemporary(hasUnsavedChanges(currentUserEmail));
@@ -189,6 +190,8 @@ function Diary({
     if (tab !== activeTab) {
       setBackward(diaryTabs.indexOf(tab) < diaryTabs.indexOf(activeTab));
       setActiveTab(tab);
+      const sdk = window.Telegram?.WebApp;
+      if (!reduce && sdk?.isVersionAtLeast('6.1')) sdk.HapticFeedback?.selectionChanged();
     }
     window.scrollTo({ top: 0, behavior: tab === activeTab && !reduce ? 'smooth' : 'instant' });
   }
@@ -305,6 +308,19 @@ function Diary({
     foodScannerModal.isOpen && (() => setFoodScannerModal({ ...foodScannerModal, isOpen: false })),
     recipeModal.isOpen && (() => setRecipeModal({ ...recipeModal, isOpen: false })),
   ].find((close): close is () => void => typeof close === 'function');
+  // Notification buttons navigate only. Logging always requires a second, explicit action.
+  useEffect(() => {
+    const url = new URL(location.href);
+    const target = url.searchParams.get('fitai');
+    if (!target) return;
+    url.searchParams.delete('fitai');
+    history.replaceState(history.state, '', url);
+    if (target === 'water') setIsWaterModalOpen(true);
+    else if (target === 'steps') openSheet('steps');
+    else if (target === 'add') openSheet('menu');
+    else if (target === 'stats' || target === 'schedule' || target === 'coach') setActiveTab(target);
+  }, []);
+  const swipe = useTabSwipe(activeTab, selectTab, !!closeOverlay, !!reduce);
   useTelegramBack(!!closeOverlay, () => closeOverlay?.());
 
   // The explicit profile preference takes precedence over the host theme.
@@ -993,7 +1009,12 @@ function Diary({
                 activeDatesWithData={activeDatesWithData}
               />
             )}
-            <main className="fit-main" data-tab={activeTab} data-direction={backward ? 'back' : 'forward'}>
+            <main
+              ref={swipe.panel}
+              className="fit-main"
+              data-tab={activeTab}
+              data-direction={backward ? 'back' : 'forward'}
+            >
               {activeTab === 'schedule' && (
                 <div className="fit-page fit-schedule">
                   {!endDemo && (
@@ -1141,7 +1162,6 @@ function Diary({
               />
               {dated && (
                 <>
-                  <NotificationBanner />
                   <a
                     className="fit-bot"
                     href="https://t.me/fitai_67Bot/fitai"
@@ -1154,6 +1174,7 @@ function Diary({
               )}
             </main>
             <DiaryNav
+              highlight={swipe.highlight}
               tab={activeTab}
               onTab={selectTab}
               onAdd={() => openSheet('menu')}

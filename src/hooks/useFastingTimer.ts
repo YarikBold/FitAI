@@ -323,6 +323,7 @@ export function useFastingTimer(
       sendNotification('fasting_closed', { skipTelegram: true });
       sendTelegramBotMessage(
         `⏳ <b>Интервальное голодание запущено!</b>\n\n🎯 План: <b>${targetPlan}</b> (${hours} ч)\n🕒 Окно питания откроется в: <b>${new Date(endIso).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}</b>\n\nПей больше чистой воды и держи фокус! 💪`,
+        'fasting_closed',
       );
     },
     [activeEmail, currentPlan, fastingLogs],
