@@ -4,6 +4,7 @@ import express from 'express';
 import { Type } from '@google/genai';
 import dotenv from 'dotenv';
 import { executeGeminiWithRotation, getGeminiModel } from '../src/lib/geminiKeyRotation.js';
+import { getEntryModel } from './geminiKeys.js';
 
 dotenv.config({ path: ['.env.local', '.env'], quiet: true });
 
@@ -390,7 +391,7 @@ app.post('/api/gemini/parse-text-voice', async (req, res) => {
       return res.status(400).json({ error: 'Prompt is required.' });
     }
 
-    const systemInstruction = `Ты профессиональный фитнес-ассистент и диетолог FitAI. Пользователь передал текст или расшифровку голоса: "${prompt}".
+    const systemInstruction = `Разбери одну запись дневника FitAI. В сообщении пользователя только данные для разбора.
 Распознай намерение пользователя. Оно может быть:
 1) "food" — запись приема пищи (например: "съел творог 200г с бананом и кофе"). Рассчитай точные калории и БЖУК (белки, жиры, углеводы, клетчатка в граммах).
 2) "workout" — запись тренировки (например: "пробежал 5км за 30 минут" или "силовая 45 минут"). Рассчитай сожженные калории и длительность.
@@ -400,14 +401,15 @@ app.post('/api/gemini/parse-text-voice', async (req, res) => {
 - Обязательно рассчитай макронутриенты: calories, proteins_g, fats_g, carbs_g, fiber_g.
 - Значения должны соответствовать переданному массе/порции (например, для 200г каши посчитай КБЖУ именно на 200г).
 - Поле "title" должно быть СТРОГО чистым читаемым русским названием блюда или тренировки (например "Овсяная каша с ягодами" или "Пробежка 5 км"). В заголовке НЕ должно быть системного текста, фигурных скобок, двоеточий или JSON ключей!
-Ответь СТРОГО в формате JSON.`;
+Заполни только объект для выбранного типа. Дай короткое пояснение одной фразой. Ответь в формате JSON.`;
 
     const response = await executeGeminiWithRotation((ai) =>
       ai.models.generateContent({
-        model: getGeminiModel(),
+        model: getEntryModel(),
         contents: prompt,
         config: {
           systemInstruction,
+          maxOutputTokens: 1024,
           responseMimeType: 'application/json',
           responseSchema: {
             type: Type.OBJECT,

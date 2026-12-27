@@ -15,6 +15,8 @@ test('Local HTTP contracts with simulated Auth, Gemini, Telegram and workout sou
   const base = 'http://127.0.0.1:' + (server.address() as AddressInfo).port;
   const request = globalThis.fetch;
   for (const name of keyNames) delete process.env[name];
+  delete process.env.GEMINI_MODEL;
+  delete process.env.GEMINI_ENTRY_MODEL;
   Object.assign(process.env, {
     VITE_SUPABASE_URL: 'https://auth.invalid',
     VITE_SUPABASE_ANON_KEY: 'test',
@@ -28,6 +30,7 @@ test('Local HTTP contracts with simulated Auth, Gemini, Telegram and workout sou
   let confirmed = true;
   let answer: unknown;
   let calls = 0;
+  let modelPath = '';
   let telegram: any;
   let sourceOwner = 'athlete';
   t.mock.method(globalThis, 'fetch', async (input: RequestInfo | URL, options?: RequestInit) => {
@@ -55,6 +58,7 @@ test('Local HTTP contracts with simulated Auth, Gemini, Telegram and workout sou
       );
     }
     assert.equal(url.hostname, 'generativelanguage.googleapis.com');
+    modelPath = url.pathname;
     calls++;
     const text = typeof answer === 'string' ? answer : JSON.stringify(answer);
     return Response.json({ candidates: [{ content: { role: 'model', parts: [{ text }] } }] });
@@ -142,7 +146,10 @@ test('Local HTTP contracts with simulated Auth, Gemini, Telegram and workout sou
     const res = await post(path, body);
     assert.equal(res.status, 200, name);
     const result = await res.json();
-    if (name === 'parse-text-voice') assert.equal(result.meal.calories, 52);
+    if (name === 'parse-text-voice') {
+      assert.equal(result.meal.calories, 52);
+      assert.ok(modelPath.endsWith('/gemini-3.1-flash-lite:generateContent'));
+    }
     if (name === 'analyze-food') assert.equal(result.title, 'Яблоко');
   }
   assert.equal(calls, 9);

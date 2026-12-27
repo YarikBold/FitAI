@@ -36,6 +36,8 @@ export async function executeGeminiWithRotation<T>(
       apiKey,
       httpOptions: {
         timeout: 18000,
+        // FitAI owns the retry budget. Do not retry inside each SDK call.
+        retryOptions: { attempts: 1 },
         headers: {
           'User-Agent': 'aistudio-build',
         },
@@ -74,6 +76,9 @@ export async function executeGeminiWithRotation<T>(
       const isNetworkTransient =
         errMessage.includes('econnreset') ||
         errMessage.includes('etimedout') ||
+        errMessage.includes('timed out') ||
+        errMessage.includes('timeout') ||
+        err?.status === 504 ||
         errMessage.includes('fetch failed') ||
         errMessage.includes('socket hang up') ||
         errMessage.includes('500') ||
@@ -94,7 +99,7 @@ export async function executeGeminiWithRotation<T>(
               : isRateLimitOrQuota
                 ? 'Rate limit / Quota (429/403)'
                 : 'Transient network error'
-          }). Pausing ${backoffMs}ms before next retry...`,
+          }).${attempts < MAX_RETRIES ? ' Retrying shortly.' : ' Retry budget exhausted.'}`,
         );
 
         if (attempts < MAX_RETRIES) await sleep(backoffMs);

@@ -1,9 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { configuredKeys, keyNames } from '../server/geminiKeys';
+import { configuredKeys, getEntryModel, keyNames } from '../server/geminiKeys';
 import { checkPreviewKeys } from '../scripts/check-gemini';
 
 const preview = { VERCEL_ENV: 'preview', VERCEL_GIT_COMMIT_REF: 'feat/studio-integration' };
+
+test('Quick entry honors dedicated and project-wide model choices', () => {
+  assert.equal(getEntryModel({}), 'gemini-3.1-flash-lite');
+  assert.equal(getEntryModel({ GEMINI_MODEL: 'custom' }), 'custom');
+  assert.equal(getEntryModel({ GEMINI_MODEL: 'custom', GEMINI_ENTRY_MODEL: ' quick ' }), 'quick');
+});
 
 test('Preview checks unique server keys only, never prompts or returns secrets', async () => {
   const env = {
