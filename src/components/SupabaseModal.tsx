@@ -1,11 +1,13 @@
 import React from 'react';
 import { useSyncStatus } from '../lib/syncStatus';
 export function SupabaseModal({
+  temporary,
   isOpen,
   onClose,
   onSyncNow,
   isSyncing,
 }: {
+  temporary: boolean;
   isOpen: boolean;
   onClose: () => void;
   onSyncNow: () => void;
@@ -23,14 +25,16 @@ export function SupabaseModal({
       >
         <h2 className="font-bold text-lg">Дневник в CalZen</h2>
         <p role="status">
-          {syncState === 'offline'
-            ? 'Нет сети. Изменения остались на устройстве.'
-            : syncError ||
-              (syncState === 'syncing'
-                ? 'Проверяем дневник…'
-                : lastSyncedAt
-                  ? 'Последняя проверка в ' + new Date(lastSyncedAt).toLocaleTimeString('ru-RU')
-                  : 'Ожидаем подключения')}
+          {temporary
+            ? 'Изменения пока только в памяти. Не закрывайте FitAI до синхронизации.'
+            : syncState === 'offline'
+              ? 'Нет сети. Изменения остались на устройстве.'
+              : syncError ||
+                (syncState === 'syncing'
+                  ? 'Проверяем дневник…'
+                  : lastSyncedAt
+                    ? 'Последняя проверка в ' + new Date(lastSyncedAt).toLocaleTimeString('ru-RU')
+                    : 'Ожидаем подключения')}
         </p>
         <div className="flex justify-between">
           <button onClick={onClose}>Закрыть</button>

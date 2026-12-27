@@ -496,6 +496,59 @@ test('Rejected writes can be retried and another account on this device starts e
   expect(errors).toEqual([]);
 });
 
+test('A full local cache cannot silently drop water from the cloud copy', async ({ page }) => {
+  const { getRow, errors } = await openDiary(page);
+  await page.evaluate(() => {
+    const save = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (this === localStorage && /_(water|steps)_/.test(key))
+        throw new DOMException('Full', 'QuotaExceededError');
+      save.call(this, key, value);
+    };
+  });
+  await page.context().setOffline(true);
+  await page.getByTitle('Добавить 250 мл').click();
+  await expect(page.getByText('250 мл', { exact: true })).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: /Не закрывайте/ })).toBeVisible();
+  await page.getByText('Шаги', { exact: true }).first().click();
+  await page.getByPlaceholder('0', { exact: true }).fill('4200');
+  await page.getByRole('button', { name: 'Сохранить', exact: true }).click();
+  expect(getRow()).toBeNull();
+  await page.context().setOffline(false);
+  await expect.poll(() => Object.values(getRow()?.payload.water ?? {})).toEqual([250]);
+  await expect(page.getByText(/Не закрывайте/)).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByText('250 мл', { exact: true })).toBeVisible();
+  await page.getByTitle('Добавить 250 мл').click();
+  await expect.poll(() => Object.values(getRow()?.payload.water ?? {})).toEqual([500]);
+  expect(Object.values(getRow().payload.steps)).toEqual([4200]);
+  expect(errors).toEqual([]);
+});
+
+test('Viewing another week does not trigger a water reminder for a completed slot', async ({ page }) => {
+  await page.clock.install({ time: await page.evaluate(() => new Date().setHours(13, 59, 0, 0)) });
+  const sent: string[] = [];
+  await page.route('**/api/telegram/notify', (r) => {
+    sent.push(r.request().postDataJSON().text);
+    return r.fulfill({ json: { ok: true } });
+  });
+  const { getRow } = await openDiary(page);
+  for (let i = 0; i < 3; i++) await page.getByTitle('Добавить 250 мл').click();
+  await expect.poll(() => Object.values(getRow()?.payload.water ?? {})).toEqual([750]);
+  await page.getByTitle('Предыдущая неделя').click();
+  await expect(page.getByText('0 мл', { exact: true })).toBeVisible();
+  await page.getByTitle('Профиль и настройки').click();
+  await page.getByRole('button', { name: 'Включить и проверить' }).click();
+  await expect(page.getByText('Тестовое сообщение отправлено.')).toBeVisible();
+  await page.clock.fastForward(5 * 60_000);
+  await expect.poll(() => sent.length).toBeGreaterThanOrEqual(2);
+  await page.clock.fastForward(5 * 60_000);
+  await expect
+    .poll(() => page.evaluate(() => Object.keys(localStorage).some((k) => k.includes('notif_sent_food'))))
+    .toBe(true);
+  expect(sent).toHaveLength(2);
+});
+
 test('Time slots send one reminder per category and respect disabling', async ({ page }) => {
   await page.clock.install({ time: await page.evaluate(() => new Date().setHours(13, 59, 0, 0)) });
   const sent: string[] = [];

@@ -10,9 +10,7 @@ import {
   CloudOff,
   TrendingUp,
 } from 'lucide-react';
-import { getSupabaseConfig } from '../lib/supabase';
 import { useSyncStatus } from '../lib/syncStatus';
-import { pushLocalDataToCloud, fetchAndApplyCloudData } from '../lib/storage';
 
 interface HeaderProps {
   currentUserEmail?: string | null;
@@ -21,6 +19,7 @@ interface HeaderProps {
   onOpenSupabase: () => void;
   onOpenAiAssistant: (tab?: 'chat' | 'notes') => void;
   onOpenStats: () => void;
+  onSyncNow: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -30,17 +29,11 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenSupabase,
   onOpenAiAssistant,
   onOpenStats,
+  onSyncNow,
 }) => {
-  const { url } = getSupabaseConfig();
   const { isOnline, syncState } = useSyncStatus();
 
   const shortUser = currentUserEmail ? currentUserEmail.split('@')[0] : null;
-
-  const handleManualSync = async () => {
-    if (currentUserEmail) {
-      await fetchAndApplyCloudData(currentUserEmail);
-    }
-  };
 
   return (
     <header className="sticky top-0 z-30 bg-white/85 dark:bg-slate-900/90 backdrop-blur-md border-b border-slate-100 dark:border-slate-800/80 px-3.5 py-2.5 transition-all">
@@ -63,7 +56,7 @@ export const Header: React.FC<HeaderProps> = ({
               ) : !isOnline || syncState === 'offline' ? (
                 <span
                   className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-rose-50 dark:bg-rose-950/80 text-rose-600 dark:text-rose-400 border border-rose-200/80 dark:border-rose-900/80 animate-pulse shrink-0"
-                  title="Офлайн режим. Данные сохраняются локально."
+                  title="Нет сети. Ожидаем подключения."
                 >
                   <WifiOff className="w-2.5 h-2.5" />
                   <span>Офлайн</span>
@@ -71,7 +64,7 @@ export const Header: React.FC<HeaderProps> = ({
               ) : syncState === 'syncing' ? (
                 <button
                   type="button"
-                  onClick={handleManualSync}
+                  onClick={onSyncNow}
                   className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-semibold bg-sky-50 dark:bg-sky-950/70 text-sky-600 dark:text-sky-300 border border-sky-200/80 dark:border-sky-800/60 shrink-0"
                   title="Синхронизация..."
                 >
@@ -81,7 +74,7 @@ export const Header: React.FC<HeaderProps> = ({
               ) : syncState === 'error' ? (
                 <button
                   type="button"
-                  onClick={handleManualSync}
+                  onClick={onSyncNow}
                   className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-semibold bg-amber-50 dark:bg-amber-950/70 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800/80 shrink-0"
                   title="Нажмите для синхронизации"
                 >

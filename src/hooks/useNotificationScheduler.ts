@@ -14,22 +14,22 @@ import {
   getRandomTemplate,
 } from '../lib/notificationTemplates';
 import { telegramEnabled } from '../lib/telegram';
-import { getLocalDateString, getUserKeyPrefix, safeLocalStorage } from '../lib/storage';
+import {
+  getLocalDateString,
+  getUserKeyPrefix,
+  loadMealLogs,
+  loadSteps,
+  loadWaterIntake,
+  safeLocalStorage,
+} from '../lib/storage';
 import { MealLog } from '../types';
 
 export interface UseNotificationSchedulerProps {
   foodLogs?: MealLog[];
-  waterMlToday?: number;
-  stepsToday?: number;
   userEmail?: string;
 }
 
-export function useNotificationScheduler({
-  foodLogs = [],
-  waterMlToday = 0,
-  stepsToday = 0,
-  userEmail,
-}: UseNotificationSchedulerProps = {}) {
+export function useNotificationScheduler({ foodLogs = [], userEmail }: UseNotificationSchedulerProps = {}) {
   const prefix = getUserKeyPrefix(userEmail);
   // Auto-register service worker on mount
   useEffect(() => {
@@ -37,12 +37,14 @@ export function useNotificationScheduler({
   }, []);
 
   // Track when meals are logged to know the exact time of the last meal
-  const prevFoodLogsLength = useRef(foodLogs.length);
+  const previousMeals = useRef(foodLogs);
   useEffect(() => {
-    if (foodLogs.length > prevFoodLogsLength.current) {
+    const today = getLocalDateString();
+    const todayCount = (logs: MealLog[]) => logs.filter((meal) => meal.date === today).length;
+    if (todayCount(foodLogs) > todayCount(previousMeals.current)) {
       safeLocalStorage.setItem(prefix + 'last_meal_log_timestamp', Date.now().toString());
     }
-    prevFoodLogsLength.current = foodLogs.length;
+    previousMeals.current = foodLogs;
   }, [foodLogs, prefix]);
 
   // Helper to trigger a randomized category notification on demand
@@ -99,20 +101,20 @@ export function useNotificationScheduler({
       // 1. Daytime Food & Water Reminders: 14:00 and 19:00
       const isAfternoonSlot = currentHour === 14;
       const isEveningSlot = currentHour === 19;
+      // The visible calendar may be on a different week or still open after midnight.
+      const todayStr = getLocalDateString(now);
+      const todayMealsCount = loadMealLogs(userEmail).filter((meal) => meal.date === todayStr).length;
 
       if (isAfternoonSlot || isEveningSlot) {
-        const todayStr = getLocalDateString(now);
-        const todayMealsCount = foodLogs.filter((f) => f.date === todayStr).length;
-
         const sent = await checkAndTriggerFoodReminder(prefix, todayMealsCount, currentHour);
         if (!active) return;
         if (sent) safeLocalStorage.setItem(prefix + 'last_5h_food_reminder_time', String(now.getTime()));
-        checkAndTriggerWaterReminder(prefix, waterMlToday, currentHour);
+        checkAndTriggerWaterReminder(prefix, loadWaterIntake(todayStr, userEmail), currentHour);
       }
 
       // 2. Evening Steps Reminder: 21:00
       if (currentHour === 21) {
-        checkAndTriggerStepsReminder(prefix, stepsToday);
+        checkAndTriggerStepsReminder(prefix, loadSteps(todayStr, userEmail));
       }
 
       // 3. Inactivity Reactivation Trigger: 2 days (48 hours) without activity
@@ -126,9 +128,6 @@ export function useNotificationScheduler({
 
       // 4. Active day 5-hour missed meal reminder (09:00 - 21:00)
       if (currentHour >= 9 && currentHour <= 21 && !isAfternoonSlot && !isEveningSlot) {
-        const todayStr = getLocalDateString(now);
-        const todayMealsCount = foodLogs.filter((f) => f.date === todayStr).length;
-
         let lastMealTime = 0;
         const lastMealStr = safeLocalStorage.getItem(prefix + 'last_meal_log_timestamp');
 
@@ -174,7 +173,7 @@ export function useNotificationScheduler({
       clearTimeout(initialTimer);
       clearInterval(interval);
     };
-  }, [foodLogs, waterMlToday, stepsToday, userEmail, prefix]);
+  }, [userEmail, prefix]);
 
   return {
     templates: NOTIFICATION_TEMPLATES,

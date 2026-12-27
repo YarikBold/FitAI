@@ -178,25 +178,20 @@ export const safeLocalStorage = {
     volatileKeys.delete(key);
     delete memoryStore[key];
   },
-  key(index: number): string | null {
+  keys(): string[] {
     try {
       if (typeof window !== 'undefined' && window.localStorage) {
-        return window.localStorage.key(index);
+        const keys = new Set(volatileKeys);
+        for (let i = 0; i < window.localStorage.length; i++) {
+          const key = window.localStorage.key(i);
+          if (key !== null) keys.add(key);
+        }
+        return [...keys];
       }
     } catch (e) {
       // fallback
     }
-    return Object.keys(memoryStore)[index] ?? null;
-  },
-  get length(): number {
-    try {
-      if (typeof window !== 'undefined' && window.localStorage) {
-        return window.localStorage.length;
-      }
-    } catch (e) {
-      // fallback
-    }
-    return Object.keys(memoryStore).length;
+    return Object.keys(memoryStore);
   },
 };
 
@@ -725,6 +720,47 @@ type Snapshot = {
   steps: Record<string, number>;
 };
 const collections = ['meals', 'workouts', 'weights', 'favorites', 'notes', 'fasting_logs'] as const;
+function hasTemporaryFields(prefix: string) {
+  return [...volatileKeys].some((key) => {
+    if (!key.startsWith(prefix)) return false;
+    const field = key.slice(prefix.length);
+    return (
+      field === 'profile' ||
+      collections.some((name) => field === name) ||
+      /^(water|steps)_\d{4}-\d{2}-\d{2}$/.test(field)
+    );
+  });
+}
+
+export function hasUnsavedChanges(email: string) {
+  const prefix = getUserKeyPrefix(email);
+  const key = prefix + 'pending';
+  return (
+    (email === 'demo' || !!safeLocalStorage.getItem(key)) &&
+    (volatileKeys.has(key) || hasTemporaryFields(prefix))
+  );
+}
+
+// Never stamp an incomplete disk cache as current. On reload fetch the full cloud
+// snapshot, even if this tab successfully uploaded its in-memory copy.
+function saveVersion(prefix: string, version: number) {
+  const key = prefix + 'version';
+  if (hasTemporaryFields(prefix)) {
+    safeLocalStorage.removeItem(key);
+    memoryStore[key] = String(version);
+    volatileKeys.add(key);
+  } else {
+    safeLocalStorage.setItem(key, String(version));
+  }
+}
+
+function markSaved(prefix: string, version: number, revision: string | null) {
+  saveVersion(prefix, version);
+  const key = prefix + 'pending';
+  if (revision === safeLocalStorage.getItem(key)) safeLocalStorage.removeItem(key);
+  window.dispatchEvent(new Event('fitai-storage'));
+}
+
 function capture(email: string, prefix: string): Snapshot {
   const snapshot: Snapshot = {
     profile: loadProfile(email),
@@ -737,9 +773,8 @@ function capture(email: string, prefix: string): Snapshot {
     water: {},
     steps: {},
   };
-  for (let i = 0; i < safeLocalStorage.length; i++) {
-    const key = safeLocalStorage.key(i);
-    if (!key?.startsWith(prefix)) continue;
+  for (const key of safeLocalStorage.keys()) {
+    if (!key.startsWith(prefix)) continue;
     const match = /^(water|steps)_(\d{4}-\d{2}-\d{2})$/.exec(key.slice(prefix.length));
     if (match) snapshot[match[1] as 'steps' | 'water'][match[2]] = Number(safeLocalStorage.getItem(key)) || 0;
   }
@@ -750,9 +785,8 @@ function restore(email: string, prefix: string, s: Snapshot) {
   for (const key of ['profile', ...collections] as const)
     safeLocalStorage.setItem(prefix + key, JSON.stringify(s[key]));
   for (const kind of ['water', 'steps'] as const) {
-    for (let i = safeLocalStorage.length - 1; i >= 0; i--) {
-      const k = safeLocalStorage.key(i);
-      if (k?.startsWith(prefix + kind + '_') && !(k.slice(prefix.length + kind.length + 1) in s[kind]))
+    for (const k of safeLocalStorage.keys()) {
+      if (k.startsWith(prefix + kind + '_') && !(k.slice(prefix.length + kind.length + 1) in s[kind]))
         safeLocalStorage.removeItem(k);
     }
     for (const [date, value] of Object.entries(s[kind]))
@@ -796,8 +830,22 @@ function compareDiaries(local: Snapshot, remote: Snapshot) {
 type Resolution = DiaryConflict & { keep: 'local' | 'remote' };
 const pending = new Map<string, Promise<boolean>>();
 function queueSave(email: string) {
+  if (email === 'demo') {
+    window.dispatchEvent(new Event('fitai-storage'));
+    return;
+  }
   if (email !== loadActiveUserEmail()) return;
-  safeLocalStorage.setItem(getUserKeyPrefix(email) + 'pending', crypto.randomUUID());
+  const prefix = getUserKeyPrefix(email);
+  const key = prefix + 'pending';
+  const revision = crypto.randomUUID();
+  if (hasTemporaryFields(prefix)) {
+    // Keep an older durable pending edit intact until the upload succeeds.
+    memoryStore[key] = revision;
+    volatileKeys.add(key);
+  } else {
+    safeLocalStorage.setItem(key, revision);
+  }
+  window.dispatchEvent(new Event('fitai-storage'));
   void pushLocalDataToCloud(email);
 }
 export function pushLocalDataToCloud(
@@ -852,8 +900,7 @@ async function syncAccount(email: string, uid: string, prefix: string, choice?: 
       version = row.version;
       if (!revision || choice?.keep === 'remote') {
         restore(email, prefix, row.payload);
-        safeLocalStorage.setItem(prefix + 'version', String(version));
-        if (revision === marker()) safeLocalStorage.removeItem(prefix + 'pending');
+        markSaved(prefix, version, revision);
       }
       // Keeping local uses the freshly read version for a conditional update.
       // Persist it only if the write succeeds.
@@ -876,8 +923,7 @@ async function syncAccount(email: string, uid: string, prefix: string, choice?: 
       if (saved.error?.code === '23505' || (!saved.error && !saved.data)) throw Error(conflict);
       if (saved.error || !saved.data) throw Error();
       version = saved.data.version;
-      safeLocalStorage.setItem(prefix + 'version', String(version));
-      if (revision === marker()) safeLocalStorage.removeItem(prefix + 'pending');
+      markSaved(prefix, version, revision);
     }
     notifySyncSuccess();
     return true;
@@ -885,7 +931,7 @@ async function syncAccount(email: string, uid: string, prefix: string, choice?: 
     notifySyncError(
       e instanceof Error && e.message === conflict
         ? conflict
-        : 'Не удалось синхронизировать дневник. Локальные изменения сохранены.',
+        : 'Не удалось синхронизировать дневник. Попробуйте ещё раз.',
     );
     return false;
   }

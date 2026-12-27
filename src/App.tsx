@@ -44,6 +44,7 @@ import {
 
 import {
   getTodayString,
+  hasUnsavedChanges,
   loadActiveUserEmail,
   loadActiveUserId,
   saveActiveUserEmail,
@@ -172,6 +173,13 @@ function Diary({
   endDemo?: () => void;
 }) {
   useEffect(() => disableTelegram, []);
+  const [temporary, setTemporary] = useState(() => hasUnsavedChanges(currentUserEmail));
+  useEffect(() => {
+    const update = () => setTemporary(hasUnsavedChanges(currentUserEmail));
+    window.addEventListener('fitai-storage', update);
+    update();
+    return () => window.removeEventListener('fitai-storage', update);
+  }, [currentUserEmail]);
   const [selectedDate, setSelectedDate] = useState<string>(getTodayString());
 
   // Active Main Navigation Tab ('diary' | 'schedule')
@@ -198,8 +206,6 @@ function Diary({
   // Smart Push Notification scheduler (14:00, 19:00, 21:00, 2-day reactivation & timers)
   useNotificationScheduler({
     foodLogs: meals,
-    waterMlToday: waterMl,
-    stepsToday: stepsCount,
     userEmail: currentUserEmail || undefined,
   });
 
@@ -853,6 +859,14 @@ function Diary({
       <div className="fitai-frame min-h-screen bg-slate-100 dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-sans selection:bg-orange-500 selection:text-white flex flex-col items-center justify-start antialiased transition-colors">
         {/* Container wrapper for PWA / Telegram Mini App mobile viewport */}
         <div className="fitai-scroll w-full min-h-screen bg-slate-50 dark:bg-slate-900 relative flex flex-col transition-all duration-300 max-w-xl">
+          {temporary && (
+            <section role="alert" className="sticky top-0 z-50 p-3 bg-amber-100 text-amber-950 text-sm">
+              Не удалось сохранить изменения на устройстве.{' '}
+              {endDemo
+                ? 'После закрытия демо они могут пропасть.'
+                : 'Не закрывайте FitAI до синхронизации с облаком.'}
+            </section>
+          )}
           {planError && (
             <div
               role="alert"
@@ -935,6 +949,7 @@ function Diary({
             </div>
           )}
           <Header
+            onSyncNow={handleManualSync}
             currentUserEmail={currentUserEmail}
             onLogout={handleLogout}
             onOpenProfile={() => setIsProfileModalOpen(true)}
@@ -1222,6 +1237,7 @@ function Diary({
           />
 
           <SupabaseModal
+            temporary={temporary}
             isOpen={isSupabaseModalOpen}
             onClose={() => setIsSupabaseModalOpen(false)}
             onSyncNow={handleSyncSupabase}
