@@ -2,7 +2,7 @@ import { useTabSwipe } from './hooks/useTabSwipe';
 import { apiFetch } from './lib/supabase';
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence, MotionConfig, useReducedMotion } from 'motion/react';
-import { X, Camera, Mic } from 'lucide-react';
+import { Droplet, Trophy, Lock, X, Camera, Mic } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { Header } from './components/Header';
 import { CalendarBar } from './components/CalendarBar';
@@ -489,7 +489,7 @@ function Diary({
     if (prevWater < targetWater && waterMl >= targetWater && waterMl > 0) {
       triggerGoalCelebration(
         'water',
-        '💦 Дневная норма воды выполнена!',
+        'Дневная норма воды выполнена!',
         `Вы выпили ${waterMl} мл из ${targetWater} мл. Отличный водный баланс!`,
       );
     }
@@ -507,7 +507,7 @@ function Diary({
     if (prevSteps < targetSteps && stepsCount >= targetSteps && stepsCount > 0) {
       triggerGoalCelebration(
         'steps',
-        '🏃 Цель по шагам достигнута!',
+        'Цель по шагам достигнута!',
         `Вы прошли ${stepsCount.toLocaleString('ru-RU')} из ${targetSteps.toLocaleString('ru-RU')} шагов. Прекрасный активный результат!`,
       );
     }
@@ -570,7 +570,7 @@ function Diary({
   // Handlers with strict Future Date Lock Guard
   const handleSaveMeal = (mealData: Omit<MealLog, 'id'>) => {
     if (selectedDate > getTodayString()) {
-      alert('🔒 Запись приёмов пищи на будущие дни заблокирована!');
+      alert('Запись приёмов пищи на будущие дни заблокирована!');
       return;
     }
     const newMeal: MealLog = {
@@ -602,7 +602,7 @@ function Diary({
 
   const handleSaveWorkout = (workoutData: Omit<WorkoutLog, 'id'>) => {
     if (selectedDate > getTodayString()) {
-      alert('🔒 Запись тренировок на будущие дни заблокирована!');
+      alert('Запись тренировок на будущие дни заблокирована!');
       return;
     }
     const newWorkout: WorkoutLog = {
@@ -639,7 +639,7 @@ function Diary({
 
   const handleLogWorkoutFromSchedule = (title: string, calories: number, duration: number) => {
     if (selectedDate > getTodayString()) {
-      alert('🔒 Запись тренировок на будущие дни заблокирована!');
+      alert('Запись тренировок на будущие дни заблокирована!');
       return;
     }
     const newWorkout: WorkoutLog = {
@@ -654,7 +654,7 @@ function Diary({
     const updated = [newWorkout, ...workouts];
     setWorkouts(updated);
     saveWorkoutLogs(updated, currentUserEmail || undefined);
-    alert(`✅ Тренировка "${title}" записана в дневник на ${selectedDate}!`);
+    alert(`Тренировка "${title}" записана в дневник на ${selectedDate}!`);
   };
 
   const updateMeasurements = (updated: WeightLog[]) => {
@@ -670,7 +670,7 @@ function Diary({
 
   const handleSaveWeight = (weightKg: number) => {
     if (selectedDate > getTodayString()) {
-      alert('🔒 Запись веса на будущие дни заблокирована!');
+      alert('Запись веса на будущие дни заблокирована!');
       return;
     }
     const newWeight: WeightLog = {
@@ -688,7 +688,7 @@ function Diary({
 
   const handleAddWater = (amountMl: number) => {
     if (selectedDate > getTodayString()) {
-      alert('🔒 Запись воды на будущие дни заблокирована!');
+      alert('Запись воды на будущие дни заблокирована!');
       return;
     }
     const updated = waterMl + amountMl;
@@ -698,7 +698,7 @@ function Diary({
 
   const handleUpdateWater = (newAmountMl: number) => {
     if (selectedDate > getTodayString()) {
-      alert('🔒 Запись воды на будущие дни заблокирована!');
+      alert('Запись воды на будущие дни заблокирована!');
       return;
     }
     setWaterMl(newAmountMl);
@@ -707,7 +707,7 @@ function Diary({
 
   const handleUpdateSteps = (newSteps: number) => {
     if (selectedDate > getTodayString()) {
-      alert('🔒 Запись шагов на будущие дни заблокирована!');
+      alert('Запись шагов на будущие дни заблокирована!');
       return;
     }
     setStepsCount(newSteps);
@@ -749,7 +749,7 @@ function Diary({
     const cleanTitle = (newFavData.title || '').trim().toLowerCase();
     const existingIndex = favorites.findIndex((f) => (f.title || '').trim().toLowerCase() === cleanTitle);
     if (existingIndex >= 0) {
-      alert(`⚠️ Блюдо "${newFavData.title}" уже добавлено в список избранных!`);
+      alert(`Блюдо "${newFavData.title}" уже добавлено в список избранных!`);
       return;
     }
     const newFav: FavoriteMeal = {
@@ -964,7 +964,11 @@ function Diary({
                     }`}
                   >
                     <div className="w-10 h-10 rounded-2xl bg-white/20 backdrop-blur-md flex items-center justify-center shrink-0 text-xl shadow-inner">
-                      {achievementToast.type === 'water' ? '💧' : '🏆'}
+                      {achievementToast.type === 'water' ? (
+                        <Droplet size={22} aria-hidden />
+                      ) : (
+                        <Trophy size={22} aria-hidden />
+                      )}
                     </div>
                     <div className="flex-1 pr-1">
                       <h4 className="text-xs font-extrabold tracking-tight leading-snug">
@@ -1050,7 +1054,7 @@ function Diary({
                     {isFutureDate && (
                       <div className="max-w-md mx-auto my-2 p-3 bg-red-500/10 border border-red-200 rounded-2xl flex items-center justify-between text-xs text-red-700 font-semibold shadow-sm">
                         <span className="flex items-center gap-1.5">
-                          <span>🔒</span>
+                          <Lock size={16} aria-hidden />
                           <span>Выбран будущий день ({selectedDate}). Запись заблокирована.</span>
                         </span>
                         <button
@@ -1117,7 +1121,7 @@ function Diary({
                     selectedDate={selectedDate}
                     onOpenFAB={() => {
                       if (isFutureDate) {
-                        alert('🔒 Нельзя вносить записи на будущие дни!');
+                        alert('Нельзя вносить записи на будущие дни!');
                         return;
                       }
                       openSheet('menu');

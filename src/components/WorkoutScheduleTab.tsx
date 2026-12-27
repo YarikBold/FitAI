@@ -98,10 +98,30 @@ export const WorkoutScheduleTab: React.FC<WorkoutScheduleTabProps> = ({
 
   // AI Generation Modal state
   const [showAiModal, setShowAiModal] = useState(false);
+  // Available Muscle Focus options
+  const femaleFocusOptions = [
+    'Ягодицы и рельеф (акцент 50%)',
+    'Стройные ноги и талия',
+    'Плоский живот и кор',
+    'Фуллбоди (все тело)',
+    'Спина и осанка',
+  ];
+
+  const maleFocusOptions = [
+    'Базовая сила и грудь (акцент 50%)',
+    'Широкая спина и плечи',
+    'Руки и дельты',
+    'Фуллбоди (все тело)',
+    'Пресс и жиросжигание',
+  ];
+
+  const focusOptions = profile.gender === 'female' ? femaleFocusOptions : maleFocusOptions;
+  const savedFocus = profile.target_muscle_focus || profile.workout_plan?.focus;
   const defaultFocus =
-    profile.target_muscle_focus ||
-    profile.workout_plan?.focus ||
-    (profile.gender === 'female' ? 'Ягодицы и рельеф' : 'Базовая сила и грудь');
+    focusOptions.find((opt) => opt.replace(' (акцент 50%)', '') === savedFocus) ||
+    savedFocus ||
+    focusOptions[0];
+  if (!focusOptions.includes(defaultFocus)) focusOptions.push(defaultFocus);
   const [selectedFocus, setSelectedFocus] = useState<string>(defaultFocus);
   const [selectedVenue, setSelectedVenue] = useState<'home' | 'outdoor' | 'gym'>(
     profile.workout_venue || 'gym',
@@ -206,23 +226,22 @@ export const WorkoutScheduleTab: React.FC<WorkoutScheduleTabProps> = ({
       flexibility: 'Растяжка / Зарядка',
       rest: 'Выходной / Отдых',
     };
-    lines.push(`🎯 Тип: ${typeMap[workout.type || 'strength'] || workout.type}`);
+    lines.push(`Тип: ${typeMap[workout.type || 'strength'] || workout.type}`);
     if (workout.estimated_calories_burn) {
-      lines.push(`🔥 Расход: ~${workout.estimated_calories_burn} ккал`);
+      lines.push(`Расход: ~${workout.estimated_calories_burn} ккал`);
     }
     if (workout.duration_minutes) {
-      lines.push(`⏱ Длительность: ~${workout.duration_minutes} мин`);
+      lines.push(`Длительность: ~${workout.duration_minutes} мин`);
     }
     if (workout.venue) {
-      const vText =
-        workout.venue === 'home' ? 'Дома 🏠' : workout.venue === 'outdoor' ? 'На улице 🌳' : 'В зале 🏋️';
-      lines.push(`📍 Локация: ${vText}`);
+      const vText = workout.venue === 'home' ? 'Дома' : workout.venue === 'outdoor' ? 'На улице' : 'В зале';
+      lines.push(`Локация: ${vText}`);
     }
     if (workout.notes) {
-      lines.push(`💡 Совет: ${workout.notes}`);
+      lines.push(`Совет: ${workout.notes}`);
     }
     if (workout.exercises && workout.exercises.length > 0) {
-      lines.push(`\n📋 Список упражнений (${workout.exercises.length}):`);
+      lines.push(`\nСписок упражнений (${workout.exercises.length}):`);
       workout.exercises.forEach((ex, i) => {
         const wKg = ex.weight_kg ? ` (${ex.weight_kg} кг)` : '';
         const notes = ex.notes ? ` — ${ex.notes}` : '';
@@ -245,7 +264,7 @@ export const WorkoutScheduleTab: React.FC<WorkoutScheduleTabProps> = ({
     );
 
     if (isDuplicate) {
-      setSavedToNotesToast('⚠️ Этот шаблон уже сохранен в ваших заметках');
+      setSavedToNotesToast('Этот шаблон уже сохранен в ваших заметках');
       setTimeout(() => setSavedToNotesToast(null), 2500);
       return false;
     }
@@ -272,7 +291,7 @@ export const WorkoutScheduleTab: React.FC<WorkoutScheduleTabProps> = ({
     }
 
     setIsSavedToNotesToast(true);
-    setSavedToNotesToast('⭐️ Тренировка сохранена в Заметки!');
+    setSavedToNotesToast('Тренировка сохранена в Заметки!');
     setTimeout(() => {
       setIsSavedToNotesToast(false);
       setSavedToNotesToast(null);
@@ -494,25 +513,6 @@ export const WorkoutScheduleTab: React.FC<WorkoutScheduleTabProps> = ({
             ? 'Высокая активность (5+ трен.)'
             : 'Экстремальный спорт';
 
-  // Available Muscle Focus options
-  const femaleFocusOptions = [
-    'Ягодицы и рельеф (акцент 50%)',
-    'Стройные ноги и талия',
-    'Плоский живот и кор',
-    'Фуллбоди (все тело)',
-    'Спина и осанка',
-  ];
-
-  const maleFocusOptions = [
-    'Базовая сила и грудь (акцент 50%)',
-    'Широкая спина и плечи',
-    'Руки и дельты',
-    'Фуллбоди (все тело)',
-    'Пресс и жиросжигание',
-  ];
-
-  const focusOptions = profile.gender === 'female' ? femaleFocusOptions : maleFocusOptions;
-
   return (
     <div className="space-y-4 max-w-md mx-auto pb-10">
       {/* Header Banner: Activity Level Context & Profile Synergy */}
@@ -529,7 +529,11 @@ export const WorkoutScheduleTab: React.FC<WorkoutScheduleTabProps> = ({
           </div>
 
           <button
-            onClick={() => setShowAiModal(true)}
+            onClick={() => {
+              setSelectedFocus(defaultFocus);
+              setSelectedVenue(profile.workout_venue || 'gym');
+              setShowAiModal(true);
+            }}
             disabled={isGeneratingAi}
             className="flex items-center gap-1.5 px-3 py-1.5 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white font-extrabold text-xs rounded-xl shadow-md transition-all active:scale-95"
             title="Сгенерировать индивидуальный ИИ-план"
@@ -549,11 +553,11 @@ export const WorkoutScheduleTab: React.FC<WorkoutScheduleTabProps> = ({
             </div>
 
             <div className="flex items-center gap-2 text-[11px]">
-              <span className="bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 px-2 py-0.5 rounded-lg font-extrabold">
-                🏋️ {workoutCount} трен.
+              <span className="fit-tag">
+                <Dumbbell size={14} aria-hidden /> {workoutCount} трен.
               </span>
-              <span className="bg-sky-500/20 text-sky-300 border border-sky-500/30 px-2 py-0.5 rounded-lg font-extrabold">
-                😴 {restCount} вых.
+              <span className="fit-tag">
+                <Coffee size={14} aria-hidden /> {restCount} вых.
               </span>
             </div>
           </div>
@@ -564,11 +568,7 @@ export const WorkoutScheduleTab: React.FC<WorkoutScheduleTabProps> = ({
               <Target className="w-3 h-3 text-orange-400" />
               <span>Фокус мышц:</span>
             </span>
-            <span className="font-bold text-white bg-white/15 px-2 py-0.5 rounded-md">
-              {profile.target_muscle_focus ||
-                profile.workout_plan?.focus ||
-                (profile.gender === 'female' ? 'Ягодицы' : 'Грудь/Спина')}
-            </span>
+            <span className="font-bold text-white bg-white/15 px-2 py-0.5 rounded-md">{defaultFocus}</span>
           </div>
 
           {/* Sedentary Special Requirement Banner */}
@@ -994,28 +994,34 @@ export const WorkoutScheduleTab: React.FC<WorkoutScheduleTabProps> = ({
       {/* AI Generator Settings Modal */}
       {showAiModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in duration-200">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-5 max-w-sm w-full shadow-2xl space-y-4 text-slate-900 dark:text-slate-100">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="plan-dialog-title"
+            className="fit-plan-dialog max-w-sm w-full shadow-2xl"
+          >
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <div className="w-8 h-8 rounded-xl bg-orange-500/20 text-orange-500 flex items-center justify-center">
                   <Sparkles className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="text-sm font-extrabold">ИИ-Генератор Тренировок</h3>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    Персональный тренер CalZen AI
-                  </p>
+                  <h3 id="plan-dialog-title" className="text-sm font-extrabold">
+                    ИИ-генератор тренировок
+                  </h3>
+                  <p className="text-[11px] text-[var(--dim)]">Персональный тренер FitAI</p>
                 </div>
               </div>
               <button
                 onClick={() => setShowAiModal(false)}
-                className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1"
+                aria-label="Закрыть генератор"
+                className="fit-quiet h-11"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="space-y-3 text-xs">
+            <div className="fit-plan-body space-y-3 text-xs">
               {/* Target Focus Selection */}
               <div>
                 <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
@@ -1027,11 +1033,8 @@ export const WorkoutScheduleTab: React.FC<WorkoutScheduleTabProps> = ({
                       key={opt}
                       type="button"
                       onClick={() => setSelectedFocus(opt)}
-                      className={`w-full p-2.5 rounded-xl text-left font-bold transition-all border flex items-center justify-between text-xs ${
-                        selectedFocus === opt
-                          ? 'bg-orange-500 text-white border-orange-500 shadow-sm'
-                          : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:bg-slate-100'
-                      }`}
+                      aria-pressed={selectedFocus === opt}
+                      className="fit-plan-choice"
                     >
                       <span>{opt}</span>
                       {selectedFocus === opt && <Check className="w-3.5 h-3.5" />}
@@ -1046,22 +1049,21 @@ export const WorkoutScheduleTab: React.FC<WorkoutScheduleTabProps> = ({
                   Основное место тренировок
                 </label>
                 <div className="grid grid-cols-3 gap-1.5">
-                  {[
-                    { id: 'gym', label: 'В зале', icon: '🏋️' },
-                    { id: 'home', label: 'Дома', icon: '🏠' },
-                    { id: 'outdoor', label: 'На улице', icon: '🌳' },
-                  ].map((v) => (
+                  {(
+                    [
+                      { id: 'gym', label: 'В зале', Icon: Dumbbell },
+                      { id: 'home', label: 'Дома', Icon: House },
+                      { id: 'outdoor', label: 'На улице', Icon: Trees },
+                    ] as const
+                  ).map((v) => (
                     <button
                       key={v.id}
                       type="button"
-                      onClick={() => setSelectedVenue(v.id as any)}
-                      className={`py-2 rounded-xl text-xs font-bold border flex flex-col items-center gap-0.5 transition-all ${
-                        selectedVenue === v.id
-                          ? 'bg-orange-500 text-white border-orange-500 shadow-sm'
-                          : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
-                      }`}
+                      onClick={() => setSelectedVenue(v.id)}
+                      aria-pressed={selectedVenue === v.id}
+                      className="fit-place"
                     >
-                      <span className="text-sm">{v.icon}</span>
+                      <v.Icon size={19} aria-hidden="true" />
                       <span>{v.label}</span>
                     </button>
                   ))}
@@ -1072,27 +1074,26 @@ export const WorkoutScheduleTab: React.FC<WorkoutScheduleTabProps> = ({
               <div className="bg-slate-100 dark:bg-slate-800 p-2.5 rounded-xl text-[11px] text-slate-600 dark:text-slate-300 space-y-1">
                 <div className="flex items-center gap-1 font-bold text-slate-800 dark:text-slate-100">
                   <Zap className="w-3 h-3 text-orange-500" />
-                  <span>Правила тренера CalZen:</span>
+                  <span>Правила тренера FitAI</span>
                 </div>
                 <p>• Никаких одинаковых тренировок подряд.</p>
                 <p>• В дни отдыха — восстановление и легкая растяжка.</p>
                 <p>• Упражнения строго подобраны под ваш инвентарь.</p>
               </div>
-
-              {/* Generate Action Button */}
-              <button
-                onClick={() => {
-                  setShowAiModal(false);
-                  setWorkoutCache({});
-                  onGenerateAiPlan(profile, selectedVenue, selectedFocus);
-                }}
-                disabled={isGeneratingAi}
-                className="w-full py-3 bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white font-extrabold text-xs rounded-xl shadow-lg transition-all flex items-center justify-center gap-2 active:scale-95"
-              >
-                <Sparkles className="w-4 h-4" />
-                <span>Сгенерировать индивидуальный ИИ-план</span>
-              </button>
             </div>
+            {/* Generate Action Button */}
+            <button
+              onClick={() => {
+                setShowAiModal(false);
+                setWorkoutCache({});
+                onGenerateAiPlan(profile, selectedVenue, selectedFocus);
+              }}
+              disabled={isGeneratingAi}
+              className="fit-primary w-full flex items-center justify-center gap-2"
+            >
+              <Sparkles className="w-4 h-4" />
+              <span>Создать ИИ-план</span>
+            </button>
           </div>
         </div>
       )}

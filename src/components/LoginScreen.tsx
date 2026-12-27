@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  LoaderCircle,
   Flame,
   Lock,
   Mail,
@@ -145,7 +146,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onDemo }) => {
               className="w-full mt-2 py-3.5 bg-[#ff915d] text-[#281c13] font-bold text-sm rounded-2xl flex items-center justify-center gap-2 active:scale-98 transition-all disabled:opacity-50"
             >
               {isLoading ? (
-                <span className="animate-spin text-sm">⏳</span>
+                <LoaderCircle className="animate-spin" size={18} aria-label="Вход…" />
               ) : (
                 <>
                   <LogIn className="w-4 h-4 stroke-[2.5]" />

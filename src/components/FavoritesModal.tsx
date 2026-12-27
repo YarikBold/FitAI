@@ -1,3 +1,4 @@
+import { FoodIcon, foodIcons, mealIcon } from './FoodIcon';
 import { preparePhoto } from '../lib/photo';
 import { useRecognition } from '../hooks/useRecognition';
 import React, { useState } from 'react';
@@ -13,39 +14,6 @@ interface FavoritesModalProps {
   onDeleteFavorite?: (id: string) => void;
 }
 
-const FOOD_EMOJIS = [
-  '🥗',
-  '🥣',
-  '🍳',
-  '🥩',
-  '🍗',
-  '🥪',
-  '🥑',
-  '🍎',
-  '🍕',
-  '🍝',
-  '🍣',
-  '🍙',
-  '🥞',
-  '🍜',
-  '🍤',
-  '🍔',
-  '🌯',
-  '🍇',
-  '🍓',
-  '🥐',
-  '🥤',
-  '🍨',
-  '🍰',
-  '🧀',
-  '🍉',
-  '🍊',
-  '🍌',
-  '🥔',
-  '☕',
-  '🍲',
-];
-
 export const FavoritesModal: React.FC<FavoritesModalProps> = ({
   isOpen,
   onClose,
@@ -56,7 +24,7 @@ export const FavoritesModal: React.FC<FavoritesModalProps> = ({
 }) => {
   const [isAddingNew, setIsAddingNew] = useState(false);
   const [title, setTitle] = useState('');
-  const [selectedIcon, setSelectedIcon] = useState('🥗');
+  const [selectedIcon, setSelectedIcon] = useState('salad');
   const [calories, setCalories] = useState('');
   const [proteins, setProteins] = useState('');
   const [fats, setFats] = useState('');
@@ -80,7 +48,7 @@ export const FavoritesModal: React.FC<FavoritesModalProps> = ({
     setFats(String(Math.round(result.macros.fats_g)));
     setCarbs(String(Math.round(result.macros.carbs_g)));
     setMealType(result.meal_type);
-    setSelectedIcon({ breakfast: '🥣', lunch: '🍗', dinner: '🥗', snack: '🥪' }[result.meal_type]);
+    setSelectedIcon(mealIcon(result.meal_type));
   }, [result]);
   if (!isOpen) return null;
 
@@ -108,7 +76,7 @@ export const FavoritesModal: React.FC<FavoritesModalProps> = ({
     setFats('');
     setCarbs('');
     setMealType('snack');
-    setSelectedIcon('🥗');
+    setSelectedIcon('salad');
     setIsAddingNew(false);
   };
 
@@ -132,7 +100,7 @@ export const FavoritesModal: React.FC<FavoritesModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
-      <div className="bg-white w-full max-w-md rounded-t-[32px] sm:rounded-3xl p-5 shadow-2xl border border-slate-100 max-h-[90vh] overflow-y-auto">
+      <div className="fit-food-panel bg-white w-full max-w-md rounded-t-[32px] sm:rounded-3xl p-5 shadow-2xl border border-slate-100 max-h-[90vh] overflow-y-auto">
         {/* Header */}
         <div className="flex items-center justify-between mb-3 pb-2 border-b border-slate-100">
           <div className="flex items-center gap-2">
@@ -174,12 +142,18 @@ export const FavoritesModal: React.FC<FavoritesModalProps> = ({
                     key={fav.id}
                     className="p-3 bg-slate-50 rounded-2xl border border-slate-100 flex items-center justify-between hover:border-amber-300 transition-all group"
                   >
-                    <div className="flex items-center gap-3">
-                      <span className="text-2xl">{fav.icon || '🥣'}</span>
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span className="fit-tag">
+                        <FoodIcon value={fav.icon} />
+                      </span>
                       <div>
-                        <h4 className="text-xs font-bold text-slate-800">{fav.title}</h4>
-                        <div className="flex gap-2 text-[10px] text-slate-500 mt-0.5">
-                          <span className="font-semibold text-orange-600">{fav.calories || 0} ккал</span>
+                        <h4 className="text-xs font-bold text-slate-800 [overflow-wrap:anywhere]">
+                          {fav.title}
+                        </h4>
+                        <div className="flex flex-wrap gap-x-2 gap-y-1 text-[10px] text-slate-500 mt-0.5">
+                          <span className="font-semibold text-orange-700 dark:text-orange-300">
+                            {fav.calories || 0} ккал
+                          </span>
                           <span>• Б{fav.proteins_g || 0}г</span>
                           <span>• Ж{fav.fats_g || 0}г</span>
                           <span>• У{fav.carbs_g || 0}г</span>
@@ -193,7 +167,7 @@ export const FavoritesModal: React.FC<FavoritesModalProps> = ({
                           type="button"
                           onClick={() => onDeleteFavorite(fav.id)}
                           title="Удалить из избранного"
-                          className="p-1.5 text-slate-300 hover:text-red-500 rounded-xl hover:bg-red-50 transition-colors"
+                          className="p-1.5 text-slate-500 hover:text-red-500 rounded-xl hover:bg-red-50 transition-colors"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -204,7 +178,7 @@ export const FavoritesModal: React.FC<FavoritesModalProps> = ({
                           onAddFavoriteToLog(fav);
                           onClose();
                         }}
-                        className="px-3 py-1.5 bg-amber-500 text-white rounded-xl text-xs font-bold shadow-sm shadow-amber-500/20 hover:bg-amber-600 transition-transform active:scale-95 flex items-center gap-1"
+                        className="px-3 py-1.5 bg-[var(--apricot)] text-[#281c13] rounded-xl text-xs font-bold shadow-sm shadow-amber-500/20 hover:bg-amber-400 transition-transform active:scale-95 flex items-center gap-1"
                       >
                         <Plus className="w-3.5 h-3.5" />
                         <span>Съел</span>
@@ -284,27 +258,27 @@ export const FavoritesModal: React.FC<FavoritesModalProps> = ({
                 />
               </div>
 
-              {/* Emoji Selection Grid */}
               <div>
                 <div className="flex items-center justify-between mb-1">
-                  <label className="text-xs font-bold text-slate-700">Иконка блюда (смайлик)</label>
-                  <span className="text-xl bg-amber-50 p-1 rounded-lg border border-amber-200">
-                    {selectedIcon}
+                  <span id="favorite-icon-title" className="text-xs font-bold text-slate-700">
+                    Иконка блюда
+                  </span>
+                  <span className="fit-tag">
+                    <FoodIcon value={selectedIcon} />
                   </span>
                 </div>
-                <div className="grid grid-cols-6 gap-1.5 max-h-32 overflow-y-auto p-2 bg-slate-50 border border-slate-200 rounded-2xl">
-                  {FOOD_EMOJIS.map((emoji) => (
+                <div role="group" aria-labelledby="favorite-icon-title" className="fit-food-grid">
+                  {foodIcons.map(({ id, Icon, label }) => (
                     <button
-                      key={emoji}
+                      key={id}
                       type="button"
-                      onClick={() => setSelectedIcon(emoji)}
-                      className={`h-9 text-lg rounded-xl flex items-center justify-center transition-all ${
-                        selectedIcon === emoji
-                          ? 'bg-amber-400 border-2 border-amber-600 scale-105 shadow-sm'
-                          : 'bg-white border border-slate-200 hover:bg-amber-50'
-                      }`}
+                      className="fit-food-choice"
+                      aria-label={label}
+                      title={label}
+                      aria-pressed={selectedIcon === id}
+                      onClick={() => setSelectedIcon(id)}
                     >
-                      {emoji}
+                      <Icon size={21} strokeWidth={1.85} aria-hidden="true" />
                     </button>
                   ))}
                 </div>
@@ -380,7 +354,7 @@ export const FavoritesModal: React.FC<FavoritesModalProps> = ({
               <button
                 type="submit"
                 disabled={isAnalyzingPhoto || reading}
-                className="flex-1 py-2.5 bg-amber-500 text-white font-bold text-xs rounded-xl shadow-md shadow-amber-500/20"
+                className="flex-1 py-2.5 bg-[var(--apricot)] text-[#281c13] font-bold text-xs rounded-xl shadow-md shadow-amber-500/20"
               >
                 Сохранить шаблон
               </button>

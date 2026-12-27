@@ -396,3 +396,87 @@ html[data-telegram] .fit-bot {
     max-width: 540px;
   }
 }
+
+.fit-plan-dialog {
+  max-height: 100%;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 12px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--hair);
+  border-radius: var(--curve);
+  padding: clamp(12px, 4vw, 20px);
+}
+.fit-plan-body {
+  margin: 0 -5px;
+  padding: 4px 5px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  scrollbar-width: thin;
+}
+.fit-plan-choice,
+.fit-food-choice {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 42px;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--hair);
+  border-radius: 13px;
+  transition:
+    color 0.14s,
+    background-color 0.14s,
+    border-color 0.14s;
+}
+.fit-plan-choice {
+  width: 100%;
+  justify-content: space-between;
+  padding: 8px 12px;
+  gap: 8px;
+  text-align: left;
+  font-size: 13px;
+  font-weight: 600;
+}
+.fit-plan-choice svg {
+  flex: none;
+}
+.fit-food-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(41px, 1fr));
+  gap: 5px;
+  max-height: 150px;
+  overflow-y: auto;
+  padding: 5px;
+}
+:is(.fit-plan-choice, .fit-food-choice)[aria-pressed='true'] {
+  color: #281c13;
+  background: var(--apricot);
+  border-color: transparent;
+}
+@media (hover: hover) {
+  :is(.fit-plan-choice, .fit-food-choice, .fit-place)[aria-pressed='false']:hover {
+    color: var(--pine);
+    background: var(--mint);
+    border-color: var(--pine);
+  }
+}
+.dark .fit-food-panel .bg-slate-50 {
+  background: var(--paper);
+}
+.dark .fit-food-panel .bg-slate-100 {
+  background: var(--mint);
+}
+.dark .fit-food-panel :is(.border-slate-100, .border-slate-200) {
+  border-color: var(--hair);
+}
+.dark .fit-food-panel :is(.text-slate-500, .text-slate-600) {
+  color: var(--dim);
+}
+.dark .fit-food-panel :is(.text-slate-700, .text-slate-800, .text-slate-900) {
+  color: var(--ink);
+}

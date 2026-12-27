@@ -1,7 +1,7 @@
 import { MealEstimate } from './MealEstimate';
 import { useRecognition } from '../hooks/useRecognition';
 import React, { useState } from 'react';
-import { Mic, Send, Sparkles, X, Check, AlertCircle } from 'lucide-react';
+import { Flame, Mic, Send, Sparkles, X, Check, AlertCircle } from 'lucide-react';
 import { GeminiParseResult, MealLog, WorkoutLog, WeightLog } from '../types';
 
 interface VoiceTextModalProps {
@@ -274,7 +274,8 @@ export const VoiceTextModal: React.FC<VoiceTextModalProps> = ({
                   {parseResult.workout.title}
                 </h4>
                 <p className="text-sm font-extrabold text-emerald-600 dark:text-emerald-400">
-                  🔥 +{parseResult.workout.calories_burned} ккал
+                  <Flame className="inline-block align-text-bottom" size={15} aria-hidden="true" /> +
+                  {parseResult.workout.calories_burned} ккал
                 </p>
                 <p className="text-[10px] text-slate-500 dark:text-slate-400">
                   Длительность: {parseResult.workout.duration_minutes} мин
@@ -306,7 +307,7 @@ export const VoiceTextModal: React.FC<VoiceTextModalProps> = ({
               }`}
             >
               <Check className={`w-4 h-4 ${isSavedSuccess ? 'animate-bounce' : ''}`} />
-              <span>{isSavedSuccess ? '✓ Добавлено! КБЖУ обновлено' : 'Подтвердить и добавить'}</span>
+              <span>{isSavedSuccess ? 'Добавлено! КБЖУ обновлено' : 'Подтвердить и добавить'}</span>
             </button>
           </div>
         )}

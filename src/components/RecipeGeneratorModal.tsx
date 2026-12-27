@@ -1,7 +1,13 @@
+import { mealIcon } from './FoodIcon';
 import { preparePhoto } from '../lib/photo';
 import { useRecognition } from '../hooks/useRecognition';
 import React, { useState, useRef } from 'react';
 import {
+  Refrigerator,
+  Lightbulb,
+  Target,
+  MessageCircle,
+  CircleCheck,
   Sparkles,
   Utensils,
   Camera,
@@ -62,12 +68,12 @@ export const RecipeGeneratorModal: React.FC<RecipeGeneratorModalProps> = ({
   const getGoalLabel = (goal: string) => {
     switch (goal) {
       case 'lose':
-        return '🔥 Сжигание жира & Рельеф';
+        return 'Сжигание жира & Рельеф';
       case 'gain':
-        return '💪 Набор мышечной массы';
+        return 'Набор мышечной массы';
       case 'maintain':
       default:
-        return '⚖️ Поддержание формы';
+        return 'Поддержание формы';
     }
   };
 
@@ -116,19 +122,12 @@ export const RecipeGeneratorModal: React.FC<RecipeGeneratorModalProps> = ({
       logged_at: new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }),
     });
 
-    alert(`✅ Рецепт "${recipe.title}" успешно записан в дневник за ${selectedDate}!`);
+    alert(`Рецепт "${recipe.title}" успешно записан в дневник за ${selectedDate}!`);
     onClose();
   };
 
   // Save recipe to favorites templates
   const handleSaveToFavorites = (recipe: GeneratedRecipe) => {
-    const icons: Record<string, string> = {
-      breakfast: '🍳',
-      lunch: '🍗',
-      dinner: '🥗',
-      snack: '🥪',
-    };
-
     onSaveFavorite({
       title: recipe.title,
       calories: Math.round(recipe.calories),
@@ -137,15 +136,15 @@ export const RecipeGeneratorModal: React.FC<RecipeGeneratorModalProps> = ({
       carbs_g: Math.round(recipe.macros.carbs_g),
       fiber_g: Math.round(recipe.macros.fiber_g || 0),
       meal_type: recipe.meal_type || mealType,
-      icon: icons[recipe.meal_type] || '🥣',
+      icon: mealIcon(recipe.meal_type),
     });
 
-    alert(`⭐ Рецепт "${recipe.title}" добавлен в Избранное меню!`);
+    alert(`Рецепт "${recipe.title}" добавлен в Избранное меню!`);
   };
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
-      <div className="bg-white w-full max-w-md rounded-t-[32px] sm:rounded-3xl p-5 shadow-2xl border border-slate-100 max-h-[90vh] overflow-y-auto space-y-4">
+      <div className="fit-food-panel bg-white w-full max-w-md rounded-t-[32px] sm:rounded-3xl p-5 shadow-2xl border border-slate-100 max-h-[90vh] overflow-y-auto space-y-4">
         {/* Header */}
         <div className="flex items-center justify-between pb-2 border-b border-slate-100">
           <div className="flex items-center gap-2">
@@ -170,26 +169,21 @@ export const RecipeGeneratorModal: React.FC<RecipeGeneratorModalProps> = ({
           <button
             type="button"
             onClick={() => setActiveTab('recipe')}
-            className={`flex-1 py-2 px-3 rounded-xl font-bold text-xs transition-all flex items-center justify-center gap-1.5 ${
-              activeTab === 'recipe'
-                ? 'bg-white text-slate-900 shadow-sm'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
+            aria-pressed={activeTab === 'recipe'}
+            className="fit-food-choice flex-1 gap-1.5 px-2 py-2 text-xs font-bold"
           >
-            <Sparkles className="w-3.5 h-3.5 text-amber-500 fill-amber-400" />
+            <Sparkles className="shrink-0 w-4 h-4" />
             <span>Рецепт по калориям</span>
           </button>
 
           <button
             type="button"
             onClick={() => setActiveTab('fridge')}
-            className={`flex-1 py-2 px-3 rounded-xl font-bold text-xs transition-all flex items-center justify-center gap-1.5 ${
-              activeTab === 'fridge'
-                ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-sm'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
+            aria-pressed={activeTab === 'fridge'}
+            className="fit-food-choice flex-1 gap-1.5 px-2 py-2 text-xs font-bold"
           >
-            <span>🧊 Что в холодильнике?</span>
+            <Refrigerator className="shrink-0" size={15} aria-hidden="true" />
+            <span>Что в холодильнике?</span>
           </button>
         </div>
 
@@ -197,6 +191,7 @@ export const RecipeGeneratorModal: React.FC<RecipeGeneratorModalProps> = ({
         <div className="bg-amber-50 border border-amber-200/80 p-2.5 rounded-2xl flex items-center justify-between text-xs text-amber-900 font-semibold">
           <span className="text-[10px] text-amber-700 uppercase font-bold">Цель из профиля:</span>
           <span className="bg-white text-amber-950 px-2.5 py-0.5 rounded-xl border border-amber-300 font-extrabold text-[11px]">
+            <Target className="inline-block align-text-bottom" size={15} aria-hidden="true" />{' '}
             {getGoalLabel(userGoal)}
           </span>
         </div>
@@ -295,7 +290,7 @@ export const RecipeGeneratorModal: React.FC<RecipeGeneratorModalProps> = ({
                       {generatedRecipe.title}
                     </h3>
                     <div className="flex items-center gap-2 text-[10px] text-slate-500 mt-1">
-                      <span className="flex items-center gap-1 bg-white px-2 py-0.5 rounded-lg border border-slate-200 font-semibold">
+                      <span className="flex items-center gap-1 bg-white dark:bg-slate-800 px-2 py-0.5 rounded-lg border border-slate-200 font-semibold">
                         <Clock className="w-3 h-3 text-amber-500" />
                         {generatedRecipe.prep_time_mins} мин
                       </span>
@@ -349,7 +344,8 @@ export const RecipeGeneratorModal: React.FC<RecipeGeneratorModalProps> = ({
                 {/* Goal fit explanation */}
                 {generatedRecipe.why_it_fits_goal && (
                   <p className="text-[11px] text-amber-950 dark:text-amber-200 font-medium bg-amber-50/90 dark:bg-amber-950/60 p-2.5 rounded-xl border border-amber-200/80 dark:border-amber-900/60">
-                    💡 <strong>Почему под цель:</strong> {generatedRecipe.why_it_fits_goal}
+                    <Lightbulb className="inline-block align-text-bottom" size={15} aria-hidden="true" />{' '}
+                    <strong>Почему под цель:</strong> {generatedRecipe.why_it_fits_goal}
                   </p>
                 )}
 
@@ -503,9 +499,14 @@ export const RecipeGeneratorModal: React.FC<RecipeGeneratorModalProps> = ({
                       {fridgeResult.detected_ingredients.map((item, idx) => (
                         <span
                           key={idx}
-                          className="bg-white text-slate-800 text-[10px] font-bold px-2 py-0.5 rounded-lg border border-slate-200"
+                          className="bg-white dark:bg-slate-800 text-slate-800 text-[10px] font-bold px-2 py-0.5 rounded-lg border border-slate-200"
                         >
-                          🟢 {item}
+                          <CircleCheck
+                            className="inline-block align-text-bottom"
+                            size={15}
+                            aria-hidden="true"
+                          />{' '}
+                          {item}
                         </span>
                       ))}
                     </div>
@@ -515,7 +516,8 @@ export const RecipeGeneratorModal: React.FC<RecipeGeneratorModalProps> = ({
                 {/* AI Fridge Comment */}
                 {fridgeResult.ai_fridge_comment && (
                   <p className="text-xs text-amber-950 font-medium bg-amber-50 p-3 rounded-2xl border border-amber-200">
-                    💬 {fridgeResult.ai_fridge_comment}
+                    <MessageCircle className="inline-block align-text-bottom" size={15} aria-hidden="true" />{' '}
+                    {fridgeResult.ai_fridge_comment}
                   </p>
                 )}
 
@@ -526,7 +528,7 @@ export const RecipeGeneratorModal: React.FC<RecipeGeneratorModalProps> = ({
                       <div>
                         <h3 className="text-sm font-black text-slate-900 leading-tight">{recipe.title}</h3>
                         <div className="flex items-center gap-2 text-[10px] text-slate-500 mt-1">
-                          <span className="flex items-center gap-1 bg-white px-2 py-0.5 rounded-lg border border-slate-200 font-semibold">
+                          <span className="flex items-center gap-1 bg-white dark:bg-slate-800 px-2 py-0.5 rounded-lg border border-slate-200 font-semibold">
                             <Clock className="w-3 h-3 text-amber-500" />
                             {recipe.prep_time_mins} мин
                           </span>
@@ -571,15 +573,16 @@ export const RecipeGeneratorModal: React.FC<RecipeGeneratorModalProps> = ({
 
                     {/* Goal explanation */}
                     {recipe.why_it_fits_goal && (
-                      <p className="text-[11px] text-slate-700 font-medium bg-white p-2.5 rounded-xl border border-slate-200">
-                        🎯 <strong>Идеально под цель:</strong> {recipe.why_it_fits_goal}
+                      <p className="text-[11px] text-slate-700 font-medium bg-white dark:bg-slate-800 p-2.5 rounded-xl border border-slate-200">
+                        <Target className="inline-block align-text-bottom" size={15} aria-hidden="true" />{' '}
+                        <strong>Идеально под цель:</strong> {recipe.why_it_fits_goal}
                       </p>
                     )}
 
                     {/* Ingredients */}
                     <div>
                       <h4 className="text-xs font-bold text-slate-800 mb-1">Ингредиенты на 1 порцию:</h4>
-                      <ul className="space-y-1 bg-white p-2.5 rounded-xl border border-slate-200 text-xs text-slate-700">
+                      <ul className="space-y-1 bg-white dark:bg-slate-800 p-2.5 rounded-xl border border-slate-200 text-xs text-slate-700">
                         {recipe.ingredients.map((ing, idx) => (
                           <li key={idx} className="flex items-center gap-1.5 font-medium">
                             <span className="w-1.5 h-1.5 rounded-full bg-orange-500 shrink-0" />
@@ -592,7 +595,7 @@ export const RecipeGeneratorModal: React.FC<RecipeGeneratorModalProps> = ({
                     {/* Instructions */}
                     <div>
                       <h4 className="text-xs font-bold text-slate-800 mb-1">Как приготовить:</h4>
-                      <ol className="space-y-1 bg-white p-2.5 rounded-xl border border-slate-200 text-xs text-slate-700">
+                      <ol className="space-y-1 bg-white dark:bg-slate-800 p-2.5 rounded-xl border border-slate-200 text-xs text-slate-700">
                         {recipe.instructions.map((step, idx) => (
                           <li key={idx} className="leading-snug font-medium">
                             {step}

@@ -902,7 +902,7 @@ test('Weekly plan changes only the requested day and keeps it intact on provider
   await page.getByTitle('График тренировок').first().click();
   const ai = 'Сгенерировать индивидуальный ИИ-план';
   await page.getByTitle(ai).click();
-  await page.getByText(ai, { exact: true }).click();
+  await page.getByRole('button', { name: 'Создать ИИ-план', exact: true }).click();
   const plan = () => getRow()?.payload.profile.workout_plan?.schedule;
   await expect.poll(plan).toEqual(schedule);
   const globalVenue = getRow().payload.profile.workout_venue;
@@ -942,9 +942,15 @@ test('Favorite photos stay local until requested and analysis can be retried', a
   const title = page.getByPlaceholder(/Творожная запеканка/);
   await expect(title).toHaveValue('Тестовый завтрак');
   expect(getRow()).toBeNull();
+  const icons = page.getByRole('group', { name: 'Иконка блюда' });
+  await expect(icons.locator('button svg')).toHaveCount(30);
+  const apple = icons.getByRole('button', { name: 'Яблоко' });
+  await apple.click();
+  await expect(apple).toHaveAttribute('aria-pressed', 'true');
   await title.fill('Исправленное блюдо');
   await page.getByText('Сохранить шаблон').click();
   await expect.poll(() => getRow()?.payload.favorites[0].title).toBe('Исправленное блюдо');
+  expect(getRow().payload.favorites[0].icon).toBe('apple');
   expect(getRow().payload.meals).toEqual([]);
   expect(JSON.stringify(getRow())).not.toContain('data:image/');
   expect(calls).toBe(2);
@@ -1321,4 +1327,55 @@ test('Phone touch events drag the indicator continuously and allow native vertic
   await touch('touchEnd', 232, 150);
   await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(20);
   await expect(main).toHaveAttribute('data-tab', 'schedule');
+});
+
+test('Workout focus stays readable on hover and selection in both themes', async ({ page, browserName }) => {
+  const { errors } = await openDiary(page);
+  await page.setViewportSize({ width: 360, height: 720 });
+  for (const theme of ['light', 'dark']) {
+    if (theme === 'dark') await page.getByTitle('Тёмная тема').click();
+    await page.getByTitle('График тренировок').first().click();
+    await page.getByTitle('Сгенерировать индивидуальный ИИ-план').click();
+    const dialog = page.getByRole('dialog', { name: 'ИИ-генератор тренировок' });
+    await expect(dialog.locator('.fit-plan-choice[aria-pressed=true]')).toHaveCount(1);
+    await expect(dialog.locator('.fit-place svg')).toHaveCount(3);
+    await expect(dialog).not.toContainText(/\p{Extended_Pictographic}/u);
+    const focus = dialog.locator('.fit-plan-choice').nth(2);
+    await focus.hover();
+    const contrast = () =>
+      focus.evaluate((el) => {
+        const luminance = (rgb: string) =>
+          rgb
+            .match(/\d+/g)!
+            .slice(0, 3)
+            .reduce((sum, c, i) => {
+              const v = Number(c) / 255;
+              return (
+                sum + [0.2126, 0.7152, 0.0722][i] * (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+              );
+            }, 0);
+        const style = getComputedStyle(el);
+        const a = luminance(style.color),
+          b = luminance(style.backgroundColor);
+        return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+      });
+    await page.waitForTimeout(230);
+    expect(await contrast()).toBeGreaterThanOrEqual(4.5);
+    await focus.click();
+    await expect(focus).toHaveAttribute('aria-pressed', 'true');
+    await expect(focus.locator('svg')).toHaveCount(1);
+    await page.waitForTimeout(230);
+    expect(await contrast()).toBeGreaterThanOrEqual(4.5);
+    if (process.env.FITAI_SCREENSHOTS && browserName === 'chromium')
+      await page.screenshot({ path: process.env.FITAI_SCREENSHOTS + '/focus-' + theme + '.png' });
+    await page.setViewportSize({ width: 320, height: 540 });
+    expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await dialog.getByRole('button', { name: 'На улице' }).click();
+    await expect(dialog.getByRole('button', { name: 'На улице' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(dialog.getByRole('button', { name: 'Создать ИИ-план', exact: true })).toBeInViewport();
+    await dialog.getByRole('button', { name: 'Закрыть генератор' }).click();
+    await page.setViewportSize({ width: 360, height: 720 });
+    await page.getByTitle('Дневник').first().click();
+  }
+  expect(errors).toEqual([]);
 });

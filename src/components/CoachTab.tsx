@@ -86,7 +86,7 @@ export const CoachTab: React.FC<CoachTabProps> = ({
     const isDuplicate = notesList.some((n) => n.content.trim().toLowerCase() === cleanContent);
 
     if (isDuplicate) {
-      alert('⚠️ Этот совет ИИ уже есть в ваших заметках!');
+      alert('Этот совет ИИ уже есть в ваших заметках!');
       return;
     }
 
@@ -122,7 +122,7 @@ export const CoachTab: React.FC<CoachTabProps> = ({
     );
 
     if (isDuplicate) {
-      alert('⚠️ Заметка с таким заголовком и текстом уже существует!');
+      alert('Заметка с таким заголовком и текстом уже существует!');
       return;
     }
 
@@ -290,7 +290,7 @@ export const CoachTab: React.FC<CoachTabProps> = ({
                           disabled={isSaved}
                         >
                           <Bookmark size={14} fill={isSaved ? 'currentColor' : 'none'} />
-                          <span>{isSaved ? '✓ Сохранено в заметках' : 'Сохранить в заметки'}</span>
+                          <span>{isSaved ? 'Сохранено в заметках' : 'Сохранить в заметки'}</span>
                         </button>
                       );
                     })()}

@@ -1,6 +1,8 @@
+import { mealIcon } from './FoodIcon';
 import { apiFetch } from '../lib/supabase';
 import React, { useState } from 'react';
 import {
+  ChartColumn,
   Utensils,
   Dumbbell,
   Trash2,
@@ -313,14 +315,7 @@ export const DailyFeed: React.FC<DailyFeedProps> = ({
                         carbs_g: meal.carbs_g,
                         fiber_g: meal.fiber_g || 0,
                         meal_type: meal.meal_type,
-                        icon:
-                          meal.meal_type === 'breakfast'
-                            ? '🥣'
-                            : meal.meal_type === 'lunch'
-                              ? '🍗'
-                              : meal.meal_type === 'dinner'
-                                ? '🥗'
-                                : '🧀',
+                        icon: mealIcon(meal.meal_type),
                       };
                       if (onToggleFavorite) {
                         onToggleFavorite(mealData);
@@ -514,14 +509,7 @@ export const DailyFeed: React.FC<DailyFeedProps> = ({
               carbs_g: selectedMealModal.carbs_g,
               fiber_g: selectedMealModal.fiber_g || 0,
               meal_type: selectedMealModal.meal_type,
-              icon:
-                selectedMealModal.meal_type === 'breakfast'
-                  ? '🥣'
-                  : selectedMealModal.meal_type === 'lunch'
-                    ? '🍗'
-                    : selectedMealModal.meal_type === 'dinner'
-                      ? '🥗'
-                      : '🧀',
+              icon: mealIcon(selectedMealModal.meal_type),
             };
 
             if (onToggleFavorite) {
@@ -764,10 +752,14 @@ export const DailyFeed: React.FC<DailyFeedProps> = ({
 
                   <div className="text-xs text-slate-700 dark:text-slate-200 leading-relaxed font-medium bg-white/80 dark:bg-slate-900/90 backdrop-blur-sm p-3 rounded-xl border border-orange-100 dark:border-amber-900/50">
                     {selectedMealModal.ai_comment ? (
-                      <p>💡 {selectedMealModal.ai_comment}</p>
+                      <p>
+                        <Lightbulb className="inline-block align-text-bottom" size={15} aria-hidden="true" />{' '}
+                        {selectedMealModal.ai_comment}
+                      </p>
                     ) : (
                       <p>
-                        💡 Блюдо «<strong>{selectedMealModal.title}</strong>» рассчитано и внесено в дневник.
+                        <Lightbulb className="inline-block align-text-bottom" size={15} aria-hidden="true" />{' '}
+                        Блюдо «<strong>{selectedMealModal.title}</strong>» рассчитано и внесено в дневник.
                         {selectedMealModal.proteins_g > 20
                           ? ' Отличный высокобелковый прием пищи, который обеспечивает долгое чувство сытости и восстанавливает мышцы!'
                           : ' Сбалансированный прием пищи для поддержания дневной нормы энергии.'}
@@ -912,7 +904,7 @@ export const DailyFeed: React.FC<DailyFeedProps> = ({
                 {/* Summary Card */}
                 <div className="bg-slate-50 dark:bg-slate-800/60 p-3.5 rounded-2xl border border-slate-200/80 dark:border-slate-700/60">
                   <h4 className="text-xs font-bold text-slate-800 dark:text-slate-200 mb-1 flex items-center gap-1.5">
-                    <span>📊</span>
+                    <ChartColumn className="inline-block align-text-bottom" size={15} aria-hidden="true" />
                     <span>Общий разбор рациона</span>
                   </h4>
                   <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed font-medium">

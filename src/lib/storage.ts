@@ -90,7 +90,7 @@ export const DEFAULT_FAVORITES: FavoriteMeal[] = [
     carbs_g: 58,
     fiber_g: 7,
     meal_type: 'breakfast',
-    icon: '🥣',
+    icon: 'soup',
   },
   {
     id: 'fav_2',
@@ -101,7 +101,7 @@ export const DEFAULT_FAVORITES: FavoriteMeal[] = [
     carbs_g: 52,
     fiber_g: 6,
     meal_type: 'lunch',
-    icon: '🍗',
+    icon: 'chicken',
   },
   {
     id: 'fav_3',
@@ -112,7 +112,7 @@ export const DEFAULT_FAVORITES: FavoriteMeal[] = [
     carbs_g: 14,
     fiber_g: 1,
     meal_type: 'snack',
-    icon: '🧀',
+    icon: 'dairy',
   },
   {
     id: 'fav_4',
@@ -123,7 +123,7 @@ export const DEFAULT_FAVORITES: FavoriteMeal[] = [
     carbs_g: 22,
     fiber_g: 8,
     meal_type: 'dinner',
-    icon: '🐟',
+    icon: 'fish',
   },
 ];
 

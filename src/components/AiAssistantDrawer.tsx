@@ -18,7 +18,7 @@ export const AiAssistantDrawer: React.FC<AiAssistantDrawerProps> = ({ isOpen, on
     {
       role: 'assistant',
       content:
-        'Привет! Я твои персональный ИИ-тренер и нутрициолог FitAI. Чем могу помочь по питанию или тренировкам сегодня? 🥗🏋️',
+        'Привет! Я твой персональный ИИ-тренер и нутрициолог FitAI. Чем могу помочь по питанию или тренировкам сегодня?',
     },
   ]);
   const [inputMsg, setInputMsg] = useState('');

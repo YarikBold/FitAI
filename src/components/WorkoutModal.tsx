@@ -1,5 +1,17 @@
 import React, { useState } from 'react';
-import { Dumbbell, Check, RefreshCw, X, Clock, Flame, Plus, Calendar, MapPin } from 'lucide-react';
+import {
+  Lightbulb,
+  House,
+  Trees,
+  Dumbbell,
+  Check,
+  RefreshCw,
+  X,
+  Clock,
+  Flame,
+  Plus,
+  Calendar,
+} from 'lucide-react';
 import { WorkoutPlan, WorkoutLog, UserProfile, DailyWorkout } from '../types';
 import { WorkoutRestTimer } from './WorkoutRestTimer';
 import { useWorkout } from '../context/WorkoutContext';
@@ -122,11 +134,7 @@ export const WorkoutModal: React.FC<WorkoutModalProps> = ({
   };
 
   const venueLabel =
-    activeWorkout.venue === 'home'
-      ? 'Дома 🏠'
-      : activeWorkout.venue === 'outdoor'
-        ? 'На улице 🌳'
-        : 'В зале 🏋️';
+    activeWorkout.venue === 'home' ? 'Дома' : activeWorkout.venue === 'outdoor' ? 'На улице' : 'В зале';
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200">
@@ -221,7 +229,13 @@ export const WorkoutModal: React.FC<WorkoutModalProps> = ({
                   <>
                     <span>•</span>
                     <span className="flex items-center gap-1 text-amber-300 font-semibold whitespace-nowrap">
-                      <MapPin className="w-3.5 h-3.5" />
+                      {activeWorkout.venue === 'home' ? (
+                        <House size={15} />
+                      ) : activeWorkout.venue === 'outdoor' ? (
+                        <Trees size={15} />
+                      ) : (
+                        <Dumbbell size={15} />
+                      )}
                       {venueLabel}
                     </span>
                   </>
@@ -230,7 +244,8 @@ export const WorkoutModal: React.FC<WorkoutModalProps> = ({
 
               {activeWorkout.notes && (
                 <div className="mt-2.5 pt-2 border-t border-slate-700/60 text-[11px] text-slate-300 leading-relaxed">
-                  💡 {activeWorkout.notes}
+                  <Lightbulb className="inline-block align-text-bottom" size={15} aria-hidden="true" />{' '}
+                  {activeWorkout.notes}
                 </div>
               )}
             </div>

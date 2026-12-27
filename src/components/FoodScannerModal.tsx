@@ -2,7 +2,7 @@ import { preparePhoto } from '../lib/photo';
 import { MealEstimate } from './MealEstimate';
 import { useRecognition } from '../hooks/useRecognition';
 import React, { useState, useRef } from 'react';
-import { Camera, Upload, X, Sparkles, Check, RefreshCw, AlertCircle } from 'lucide-react';
+import { Lightbulb, Camera, Upload, X, Sparkles, Check, RefreshCw, AlertCircle } from 'lucide-react';
 import { MealLog, GeminiFoodAnalysis } from '../types';
 
 interface FoodScannerModalProps {
@@ -384,7 +384,8 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
               {/* Health Tip */}
               {analysisResult.health_tip && (
                 <p className="text-[11px] text-slate-600 dark:text-amber-200 italic bg-amber-50/80 dark:bg-amber-950/60 p-2.5 rounded-xl border border-amber-100 dark:border-amber-900/60">
-                  💡 {analysisResult.health_tip}
+                  <Lightbulb className="inline-block align-text-bottom" size={15} aria-hidden="true" />{' '}
+                  {analysisResult.health_tip}
                 </p>
               )}
 

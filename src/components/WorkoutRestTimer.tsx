@@ -1,5 +1,16 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Play, Pause, RotateCcw, Timer, Bell, Volume2, VolumeX, Plus, Minus } from 'lucide-react';
+import {
+  BicepsFlexed,
+  Play,
+  Pause,
+  RotateCcw,
+  Timer,
+  Bell,
+  Volume2,
+  VolumeX,
+  Plus,
+  Minus,
+} from 'lucide-react';
 import { sendNotification } from '../lib/notifications';
 import { sendTelegramBotMessage } from '../lib/telegram';
 
@@ -320,7 +331,10 @@ export const WorkoutRestTimer: React.FC<WorkoutRestTimerProps> = ({
         <div className="bg-emerald-500/15 border border-emerald-500/40 rounded-xl p-2.5 flex items-center justify-between text-xs font-bold text-emerald-800 dark:text-emerald-200 animate-in fade-in slide-in-from-top-1">
           <div className="flex items-center gap-2">
             <Bell className="w-4 h-4 text-emerald-600 dark:text-emerald-400 animate-bounce" />
-            <span>Время отдыха вышло! Пора к следующему подходу 💪</span>
+            <span>
+              Время отдыха вышло! Пора к следующему подходу{' '}
+              <BicepsFlexed className="inline-block align-text-bottom" size={15} aria-hidden="true" />
+            </span>
           </div>
           <button
             onClick={() => setShowFinishedAlert(false)}
