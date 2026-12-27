@@ -235,17 +235,16 @@ export function BottomSheet(props: Props) {
   return <AnimatePresence>{props.page && <Sheet key="sheet" {...props} />}</AnimatePresence>;
 }
 
-type DiaryTab = 'diary' | 'schedule';
+export const diaryTabs = ['diary', 'schedule', 'stats', 'coach'] as const;
+export type DiaryTab = (typeof diaryTabs)[number];
 interface NavProps {
-  tab: DiaryTab | 'stats' | 'coach';
+  tab: DiaryTab;
   onTab: (s: DiaryTab) => void;
   onAdd: () => void;
-  onStats: () => void;
-  onCoach: () => void;
   future: boolean;
 }
 
-export function DiaryNav({ tab, onTab, onAdd, onStats, onCoach, future }: NavProps) {
+export function DiaryNav({ tab, onTab, onAdd, future }: NavProps) {
   const reduce = useReducedMotion();
   const items = [
     { id: 'diary', label: 'Дневник', title: 'Дневник', Icon: BookOpen, action: () => onTab('diary') },
@@ -262,8 +261,14 @@ export function DiaryNav({ tab, onTab, onAdd, onStats, onCoach, future }: NavPro
       Icon: future ? Lock : Plus,
       action: onAdd,
     },
-    { id: 'stats', label: 'Прогресс', title: 'Графики прогресса', Icon: ChartNoAxesColumn, action: onStats },
-    { id: 'coach', label: 'Тренер', title: 'ИИ-Тренер', Icon: Sparkles, action: onCoach },
+    {
+      id: 'stats',
+      label: 'Прогресс',
+      title: 'Графики прогресса',
+      Icon: ChartNoAxesColumn,
+      action: () => onTab('stats'),
+    },
+    { id: 'coach', label: 'Тренер', title: 'ИИ-Тренер', Icon: Sparkles, action: () => onTab('coach') },
   ] as const;
   const index = items.findIndex((item) => item.id === tab);
   return (

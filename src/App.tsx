@@ -10,7 +10,7 @@ import { CalorieWidget } from './components/CalorieWidget';
 import { ActivityGrid } from './components/ActivityGrid';
 import { DailyFeed } from './components/DailyFeed';
 import { WorkoutScheduleTab } from './components/WorkoutScheduleTab';
-import { BottomSheet, DiaryNav, type SheetPage } from './components/BottomSheet';
+import { BottomSheet, DiaryNav, diaryTabs, type DiaryTab, type SheetPage } from './components/BottomSheet';
 
 import { LoginScreen } from './components/LoginScreen';
 import { FoodScannerModal } from './components/FoodScannerModal';
@@ -21,7 +21,7 @@ import { FavoritesModal } from './components/FavoritesModal';
 import { ProfileModal } from './components/ProfileModal';
 import { WaterModal } from './components/WaterModal';
 import { SupabaseModal } from './components/SupabaseModal';
-import { AiCoachModal } from './components/AiCoachModal';
+import { CoachTab } from './components/CoachTab';
 import { RecipeGeneratorModal } from './components/RecipeGeneratorModal';
 import { recentWeights } from './lib/progress';
 import { NotificationBanner } from './components/NotificationBanner';
@@ -181,8 +181,17 @@ function Diary({
   }, [currentUserEmail]);
   const [selectedDate, setSelectedDate] = useState<string>(getTodayString());
 
-  // Active Main Navigation Tab ('diary' | 'schedule')
-  const [activeTab, setActiveTab] = useState<'diary' | 'schedule'>('diary');
+  const [activeTab, setActiveTab] = useState<DiaryTab>('diary');
+  const [backward, setBackward] = useState(false);
+  const [coachView, setCoachView] = useState<'chat' | 'notes'>('chat');
+  const dated = activeTab === 'diary' || activeTab === 'schedule';
+  function selectTab(tab: DiaryTab) {
+    if (tab !== activeTab) {
+      setBackward(diaryTabs.indexOf(tab) < diaryTabs.indexOf(activeTab));
+      setActiveTab(tab);
+    }
+    window.scrollTo({ top: 0, behavior: tab === activeTab && !reduce ? 'smooth' : 'instant' });
+  }
 
   // Core Application State (strictly scoped per user)
   const [profile, setProfile] = useState<UserProfile>(() => loadProfile(currentUserEmail || undefined));
@@ -240,16 +249,15 @@ function Diary({
   const [isWeightModalOpen, setIsWeightModalOpen] = useState(false);
   const [isWaterModalOpen, setIsWaterModalOpen] = useState(false);
   const [isFavoritesModalOpen, setIsFavoritesModalOpen] = useState(false);
-  const [isStatsModalOpen, setIsStatsModalOpen] = useState(false);
-  const [Charts, setCharts] = useState<typeof import('./components/ProgressChartModal').ProgressChartModal>();
+  const [Charts, setCharts] = useState<typeof import('./components/ProgressTab').ProgressTab>();
   const [chartFailed, setChartFailed] = useState(false);
   useEffect(() => {
-    if (!isStatsModalOpen || Charts) return;
+    if (activeTab !== 'stats' || Charts) return;
     let active = true;
     setChartFailed(false);
-    import('./components/ProgressChartModal').then(
-      ({ ProgressChartModal }) => {
-        if (active) setCharts(() => ProgressChartModal);
+    import('./components/ProgressTab').then(
+      ({ ProgressTab }) => {
+        if (active) setCharts(() => ProgressTab);
       },
       () => {
         if (active) setChartFailed(true);
@@ -258,17 +266,13 @@ function Diary({
     return () => {
       active = false;
     };
-  }, [isStatsModalOpen, Charts]);
+  }, [activeTab, Charts]);
   const [recipeModal, setRecipeModal] = useState<{ isOpen: boolean; initialTab: 'recipe' | 'fridge' }>({
     isOpen: false,
     initialTab: 'recipe',
   });
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
   const [isSupabaseModalOpen, setIsSupabaseModalOpen] = useState(false);
-  const [aiCoachModal, setAiCoachModal] = useState<{ isOpen: boolean; tab: 'chat' | 'notes' }>({
-    isOpen: false,
-    tab: 'chat',
-  });
 
   const handleSaveNotes = (updatedNotes: NoteItem[]) => {
     setNotes(updatedNotes);
@@ -282,7 +286,7 @@ function Diary({
   const [isGeneratingAiPlan, setIsGeneratingAiPlan] = useState(false);
   const [isSyncingSupabase, setIsSyncingSupabase] = useState(false);
 
-  useTelegramBack(activeTab === 'schedule', () => setActiveTab('diary'));
+  useTelegramBack(activeTab !== 'diary', () => selectTab('diary'));
   const closeOverlay = [
     sheet &&
       (() => {
@@ -296,10 +300,8 @@ function Diary({
     isWaterModalOpen && (() => setIsWaterModalOpen(false)),
     isWeightModalOpen && (() => setIsWeightModalOpen(false)),
     isFavoritesModalOpen && (() => setIsFavoritesModalOpen(false)),
-    isStatsModalOpen && (() => setIsStatsModalOpen(false)),
     isSupabaseModalOpen && (() => setIsSupabaseModalOpen(false)),
     isProfileModalOpen && (() => setIsProfileModalOpen(false)),
-    aiCoachModal.isOpen && (() => setAiCoachModal({ ...aiCoachModal, isOpen: false })),
     foodScannerModal.isOpen && (() => setFoodScannerModal({ ...foodScannerModal, isOpen: false })),
     recipeModal.isOpen && (() => setRecipeModal({ ...recipeModal, isOpen: false })),
   ].find((close): close is () => void => typeof close === 'function');
@@ -971,7 +973,10 @@ function Diary({
               name={profile.name}
               dark={dark}
               onTheme={() => handleSaveProfileField('is_dark_mode', !dark)}
-              onNotes={() => setAiCoachModal({ isOpen: true, tab: 'notes' })}
+              onNotes={() => {
+                setCoachView('notes');
+                selectTab('coach');
+              }}
               onSyncNow={handleManualSync}
               currentUserEmail={currentUserEmail}
               onLogout={handleLogout}
@@ -981,172 +986,176 @@ function Diary({
               }
             />
 
-            {/* Calendar Ribbon */}
-            <CalendarBar
-              selectedDate={selectedDate}
-              onSelectDate={setSelectedDate}
-              activeDatesWithData={activeDatesWithData}
-            />
-
-            <main className="fit-main">
-              <AnimatePresence mode="wait" initial={false}>
-                {activeTab === 'schedule' ? (
-                  <motion.div
-                    key="schedule"
-                    className="fit-schedule"
-                    initial={{ opacity: 0, x: 18 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    exit={{ opacity: 0 }}
-                    transition={{ duration: reduce ? 0 : 0.18, ease: 'easeOut' }}
-                  >
-                    {!endDemo && (
-                      <ImportWorkouts
-                        id={currentUserId}
-                        workouts={workouts}
-                        onImport={(rows) => {
-                          const ids = new Set(workouts.map((w) => w.id));
-                          const merged = [...rows.filter((w) => !ids.has(w.id)), ...workouts];
-                          setWorkouts(merged);
-                          saveWorkoutLogs(merged, currentUserEmail);
-                        }}
-                      />
-                    )}
-                    <WorkoutScheduleTab
-                      profile={profile}
-                      selectedDate={selectedDate}
-                      onSelectDate={setSelectedDate}
-                      onSaveProfile={handleSaveProfile}
-                      onLogWorkout={handleLogWorkoutFromSchedule}
-                      onGenerateAiPlan={handleGenerateAiPlan}
-                      isGeneratingAi={isGeneratingAiPlan}
-                      notes={notes}
-                      onSaveNotes={handleSaveNotes}
-                      currentUserEmail={currentUserEmail || undefined}
+            {dated && (
+              <CalendarBar
+                selectedDate={selectedDate}
+                onSelectDate={setSelectedDate}
+                activeDatesWithData={activeDatesWithData}
+              />
+            )}
+            <main className="fit-main" data-tab={activeTab} data-direction={backward ? 'back' : 'forward'}>
+              {activeTab === 'schedule' && (
+                <div className="fit-page fit-schedule">
+                  {!endDemo && (
+                    <ImportWorkouts
+                      id={currentUserId}
+                      workouts={workouts}
+                      onImport={(rows) => {
+                        const ids = new Set(workouts.map((w) => w.id));
+                        const merged = [...rows.filter((w) => !ids.has(w.id)), ...workouts];
+                        setWorkouts(merged);
+                        saveWorkoutLogs(merged, currentUserEmail);
+                      }}
                     />
-                  </motion.div>
-                ) : (
-                  <motion.div
-                    key="diary"
-                    initial={{ opacity: 0, x: -18 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    exit={{ opacity: 0 }}
-                    transition={{ duration: reduce ? 0 : 0.18, ease: 'easeOut' }}
-                    className="fit-diary space-y-1"
-                  >
-                    <div className="fit-summary">
-                      {/* Future Date Lock Banner */}
-                      {isFutureDate && (
-                        <div className="max-w-md mx-auto my-2 p-3 bg-red-500/10 border border-red-200 rounded-2xl flex items-center justify-between text-xs text-red-700 font-semibold shadow-sm">
-                          <span className="flex items-center gap-1.5">
-                            <span>🔒</span>
-                            <span>Выбран будущий день ({selectedDate}). Запись заблокирована.</span>
-                          </span>
-                          <button
-                            onClick={() => setSelectedDate(getTodayString())}
-                            className="bg-red-600 text-white text-[10px] px-2.5 py-1 rounded-xl shadow-sm hover:bg-red-700 transition-colors"
-                          >
-                            На сегодня
-                          </button>
-                        </div>
-                      )}
-
-                      {/* Main Calorie Balance Ring */}
-                      <CalorieWidget
-                        targetCalories={baseDayCalories}
-                        eatenCalories={eatenCalories}
-                        burnedCalories={burnedCalories}
-                        stepsBurnedCalories={stepsBurnedCalories}
-                        macrosLogged={macrosLogged}
-                        macrosTarget={dynamicMacrosTarget}
-
-                        dayName={dayTargetInfo.dayName}
-                        dayOffset={dayTargetInfo.offset}
-                      />
-
-                      <div className="fit-pair fit-actions">
+                  )}
+                  <WorkoutScheduleTab
+                    profile={profile}
+                    selectedDate={selectedDate}
+                    onSelectDate={setSelectedDate}
+                    onSaveProfile={handleSaveProfile}
+                    onLogWorkout={handleLogWorkoutFromSchedule}
+                    onGenerateAiPlan={handleGenerateAiPlan}
+                    isGeneratingAi={isGeneratingAiPlan}
+                    notes={notes}
+                    onSaveNotes={handleSaveNotes}
+                    currentUserEmail={currentUserEmail || undefined}
+                  />
+                </div>
+              )}
+              {activeTab === 'diary' && (
+                <div className="fit-page fit-diary space-y-1">
+                  <div className="fit-summary">
+                    {/* Future Date Lock Banner */}
+                    {isFutureDate && (
+                      <div className="max-w-md mx-auto my-2 p-3 bg-red-500/10 border border-red-200 rounded-2xl flex items-center justify-between text-xs text-red-700 font-semibold shadow-sm">
+                        <span className="flex items-center gap-1.5">
+                          <span>🔒</span>
+                          <span>Выбран будущий день ({selectedDate}). Запись заблокирована.</span>
+                        </span>
                         <button
-                          className="fit-primary"
-                          disabled={isFutureDate}
-                          onClick={() => handleSelectBottomSheetAction('camera')}
+                          onClick={() => setSelectedDate(getTodayString())}
+                          className="bg-red-600 text-white text-[10px] px-2.5 py-1 rounded-xl shadow-sm hover:bg-red-700 transition-colors"
                         >
-                          <Camera size={19} />
-                          Фото еды
-                        </button>
-                        <button
-                          disabled={isFutureDate}
-                          onClick={() => handleSelectBottomSheetAction('voice')}
-                        >
-                          <Mic size={19} />
-                          Текст и голос
+                          На сегодня
                         </button>
                       </div>
-                      <ActivityGrid
-                        stepsCount={stepsCount}
-                        stepsTarget={profile.daily_steps || profile.steps_target || 10000}
-                        onEditSteps={() => openSheet('steps')}
-                        waterMl={waterMl}
-                        waterTargetMl={profile.water_ml || 2500}
-                        onAddWater={handleAddWater}
-                        onOpenWaterModal={() => setIsWaterModalOpen(true)}
-                        isFutureDate={isFutureDate}
-                      />
-                    </div>
-                    {/* Daily Timeline Activity Feed */}
-                    <DailyFeed
-                      meals={dailyMeals}
-                      workouts={dailyWorkouts}
-                      weights={dailyWeights}
-                      favorites={favorites}
-                      onDeleteMeal={handleDeleteMeal}
-                      onUpdateMeal={handleUpdateMeal}
-                      onDeleteWorkout={handleDeleteWorkout}
-                      onDeleteWeight={handleDeleteWeight}
-                      onSaveNewFavorite={handleSaveNewFavorite}
-                      onToggleFavorite={handleToggleFavorite}
+                    )}
+
+                    {/* Main Calorie Balance Ring */}
+                    <CalorieWidget
                       targetCalories={baseDayCalories}
-                      targetMacros={dynamicMacrosTarget}
-                      selectedDate={selectedDate}
-                      onOpenFAB={() => {
-                        if (isFutureDate) {
-                          alert('🔒 Нельзя вносить записи на будущие дни!');
-                          return;
-                        }
-                        openSheet('menu');
-                      }}
+                      eatenCalories={eatenCalories}
+                      burnedCalories={burnedCalories}
+                      stepsBurnedCalories={stepsBurnedCalories}
+                      macrosLogged={macrosLogged}
+                      macrosTarget={dynamicMacrosTarget}
+
+                      dayName={dayTargetInfo.dayName}
+                      dayOffset={dayTargetInfo.offset}
+                    />
+
+                    <div className="fit-pair fit-actions">
+                      <button
+                        className="fit-primary"
+                        disabled={isFutureDate}
+                        onClick={() => handleSelectBottomSheetAction('camera')}
+                      >
+                        <Camera size={19} />
+                        Фото еды
+                      </button>
+                      <button disabled={isFutureDate} onClick={() => handleSelectBottomSheetAction('voice')}>
+                        <Mic size={19} />
+                        Текст и голос
+                      </button>
+                    </div>
+                    <ActivityGrid
+                      stepsCount={stepsCount}
+                      stepsTarget={profile.daily_steps || profile.steps_target || 10000}
+                      onEditSteps={() => openSheet('steps')}
+                      waterMl={waterMl}
+                      waterTargetMl={profile.water_ml || 2500}
+                      onAddWater={handleAddWater}
+                      onOpenWaterModal={() => setIsWaterModalOpen(true)}
                       isFutureDate={isFutureDate}
                     />
-                    <FastingBanner
-                      userEmail={currentUserEmail || undefined}
-                      profile={profile}
-                      onSaveProfileField={handleSaveProfileField}
-                    />
-                  </motion.div>
-                )}
-              </AnimatePresence>
-              <NotificationBanner />
-              <a
-                className="fit-bot"
-                href="https://t.me/fitai_67Bot/fitai"
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                Открыть FitAI в Telegram
-              </a>
+                  </div>
+                  {/* Daily Timeline Activity Feed */}
+                  <DailyFeed
+                    meals={dailyMeals}
+                    workouts={dailyWorkouts}
+                    weights={dailyWeights}
+                    favorites={favorites}
+                    onDeleteMeal={handleDeleteMeal}
+                    onUpdateMeal={handleUpdateMeal}
+                    onDeleteWorkout={handleDeleteWorkout}
+                    onDeleteWeight={handleDeleteWeight}
+                    onSaveNewFavorite={handleSaveNewFavorite}
+                    onToggleFavorite={handleToggleFavorite}
+                    targetCalories={baseDayCalories}
+                    targetMacros={dynamicMacrosTarget}
+                    selectedDate={selectedDate}
+                    onOpenFAB={() => {
+                      if (isFutureDate) {
+                        alert('🔒 Нельзя вносить записи на будущие дни!');
+                        return;
+                      }
+                      openSheet('menu');
+                    }}
+                    isFutureDate={isFutureDate}
+                  />
+                  <FastingBanner
+                    userEmail={currentUserEmail || undefined}
+                    profile={profile}
+                    onSaveProfileField={handleSaveProfileField}
+                  />
+                </div>
+              )}
+              {Charts ? (
+                <Charts
+                  active={activeTab === 'stats'}
+                  weights={weights}
+                  meals={meals}
+                  email={currentUserEmail || undefined}
+                  onDay={(date) => {
+                    setSelectedDate(date);
+                    selectTab('diary');
+                  }}
+                />
+              ) : (
+                activeTab === 'stats' && (
+                  <section className="fit-page fit-block" role="status">
+                    <h2 className="fit-title">Прогресс</h2>
+                    {chartFailed
+                      ? 'Не удалось загрузить графики. Проверьте соединение и откройте их снова.'
+                      : 'Загружаем графики…'}
+                  </section>
+                )
+              )}
+              <CoachTab
+                active={activeTab === 'coach'}
+                view={coachView}
+                onView={setCoachView}
+                profile={profile}
+                notes={notes}
+                onSaveNotes={handleSaveNotes}
+              />
+              {dated && (
+                <>
+                  <NotificationBanner />
+                  <a
+                    className="fit-bot"
+                    href="https://t.me/fitai_67Bot/fitai"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Открыть FitAI в Telegram
+                  </a>
+                </>
+              )}
             </main>
             <DiaryNav
-              tab={
-                isStatsModalOpen
-                  ? 'stats'
-                  : aiCoachModal.isOpen && aiCoachModal.tab === 'chat'
-                    ? 'coach'
-                    : activeTab
-              }
-              onTab={(tab) => {
-                setActiveTab(tab);
-                window.scrollTo({ top: 0, behavior: reduce ? 'instant' : 'smooth' });
-              }}
-              onStats={() => setIsStatsModalOpen(true)}
-              onCoach={() => setAiCoachModal({ isOpen: true, tab: 'chat' })}
+              tab={activeTab}
+              onTab={selectTab}
               onAdd={() => openSheet('menu')}
               future={isFutureDate}
             />
@@ -1226,36 +1235,6 @@ function Diary({
               onDeleteWeight={handleDeleteWeight}
             />
 
-            {isStatsModalOpen &&
-              (Charts ? (
-                <Charts
-                  isOpen
-                  onClose={() => setIsStatsModalOpen(false)}
-                  weights={weights}
-                  meals={meals}
-                  email={currentUserEmail || undefined}
-                  onDay={(date) => {
-                    setSelectedDate(date);
-                    setActiveTab('diary');
-                    setIsStatsModalOpen(false);
-                    window.scrollTo(0, 0);
-                  }}
-                />
-              ) : (
-                <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/60 p-4">
-                  <div role="status" className="rounded-2xl bg-white dark:bg-slate-900 p-5 space-y-3">
-                    <p>
-                      {chartFailed
-                        ? 'Не удалось загрузить графики. Проверьте соединение и откройте их снова.'
-                        : 'Загружаем графики…'}
-                    </p>
-                    <button className="font-bold text-orange-600" onClick={() => setIsStatsModalOpen(false)}>
-                      Закрыть
-                    </button>
-                  </div>
-                </div>
-              ))}
-
             <WaterModal
               isOpen={isWaterModalOpen}
               onClose={() => setIsWaterModalOpen(false)}
@@ -1286,15 +1265,6 @@ function Diary({
               onClose={() => setIsSupabaseModalOpen(false)}
               onSyncNow={handleSyncSupabase}
               isSyncing={isSyncingSupabase}
-            />
-
-            <AiCoachModal
-              isOpen={aiCoachModal.isOpen}
-              onClose={() => setAiCoachModal({ ...aiCoachModal, isOpen: false })}
-              profile={profile}
-              notes={notes}
-              onSaveNotes={handleSaveNotes}
-              initialTab={aiCoachModal.tab}
             />
           </div>
         </div>

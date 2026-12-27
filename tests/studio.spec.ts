@@ -784,7 +784,7 @@ test('Recipe portions, fridge input and coach reply use the selected tool', asyn
   await expect(page.getByText('Яблочная каша', { exact: true })).toBeVisible();
   await page.evaluate(() => window.dispatchEvent(new Event('tg-back')));
   await page.getByTitle('ИИ-Тренер').click();
-  const chat = page.getByPlaceholder(/Спроси о дефиците/);
+  const chat = page.getByLabel('Вопрос тренеру');
   await chat.fill('Завтрак');
   await chat.press('Enter');
   await expect(page.getByText('Ответ тренера для теста', { exact: true })).toBeVisible();
@@ -1092,5 +1092,99 @@ test('Floating menu follows the selected tab and keeps the raised action clear o
     await expect(nav.getByRole('button', { name: 'Дневник' })).toHaveAttribute('aria-current', 'page');
     await aligned();
   }
+  expect(errors).toEqual([]);
+});
+
+test('Progress and coach are pages with persistent navigation, selections, chat and drafts', async ({
+  page,
+  browserName,
+}) => {
+  const { errors } = await openDiary(page);
+  const capture = async (name: string) => {
+    if (process.env.FITAI_SCREENSHOTS && browserName === 'chromium') {
+      await page.waitForTimeout(330);
+      await page.screenshot({ path: process.env.FITAI_SCREENSHOTS + '/' + name + '.png' });
+    }
+  };
+  const nav = page.getByRole('navigation', { name: 'Разделы FitAI' });
+  const visit = async (title: string) => {
+    const button = nav.getByTitle(title);
+    await button.click();
+    await expect(button).toHaveAttribute('aria-current', 'page');
+    await expect(page.locator('main > .fit-page')).toHaveCount(1);
+    await expect(page.locator('.fixed.inset-0')).toHaveCount(0);
+    await expect(nav).toBeInViewport({ ratio: 1 });
+  };
+  await page.getByTitle('Добавить 250 мл').click();
+  await visit('Графики прогресса');
+  const week = page.locator('.fit-week');
+  await week.getByText('Вода', { exact: true }).click();
+  await expect(week.getByRole('strong')).toContainText('250 мл');
+  const first = week.locator('.fit-bars button').first();
+  await first.click();
+  await capture('tabs-progress');
+  await visit('ИИ-Тренер');
+  const input = page.getByLabel('Вопрос тренеру');
+  await page.getByText('Что приготовить на завтрак?', { exact: true }).click();
+  await expect(input).toHaveValue('Что приготовить на завтрак?');
+  await input.fill('Черновик вопроса');
+  await capture('tabs-coach');
+  await page.evaluate(() => {
+    const s = document.documentElement.style;
+    s.setProperty('--tg-viewport-height', '450px');
+    s.setProperty('--tg-content-safe-area-inset-top', '24px');
+    s.setProperty('--tg-safe-area-inset-bottom', '16px');
+  });
+  expect(await input.evaluate((e) => e.getBoundingClientRect().bottom)).toBeLessThan(
+    await nav.locator('.fit-add').evaluate((e) => e.getBoundingClientRect().top),
+  );
+  await page.evaluate(() => {
+    const s = document.documentElement.style;
+    for (const k of [
+      '--tg-viewport-height',
+      '--tg-content-safe-area-inset-top',
+      '--tg-safe-area-inset-bottom',
+    ])
+      s.removeProperty(k);
+  });
+
+  for (const width of [320, 375, 430, 768, 1280]) {
+    await page.setViewportSize({ width, height: 710 });
+    expect(await input.evaluate((e) => e.getBoundingClientRect().bottom)).toBeLessThan(
+      await nav.locator('.fit-add').evaluate((e) => e.getBoundingClientRect().top),
+    );
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  }
+  await page.setViewportSize({ width: 375, height: 812 });
+  await nav.getByTitle('Добавить запись').click();
+  await expect(page.getByRole('dialog', { name: 'Добавить в дневник' })).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new Event('tg-back')));
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(input).toHaveValue('Черновик вопроса');
+  await visit('Графики прогресса');
+  await expect(first).toHaveAttribute('aria-pressed', 'true');
+  await expect(week.getByText('Вода', { exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await visit('График тренировок');
+  await visit('ИИ-Тренер');
+  await expect(input).toHaveValue('Черновик вопроса');
+  let response!: Route;
+  await page.route('**/api/gemini/chat', (r) => {
+    response = r;
+  });
+  await input.press('Enter');
+  await expect.poll(() => !!response).toBeTruthy();
+  await visit('Дневник');
+  await response.fulfill({ json: { reply: 'Ответ после переключения' } });
+  await page.getByTitle('Тёмная тема').click();
+  await visit('ИИ-Тренер');
+  await expect(page.getByText('Ответ после переключения', { exact: true })).toBeVisible();
+  await capture('tabs-chat');
+  await page.getByTitle('Заметки').click();
+  await page.getByText('Новая', { exact: true }).click();
+  await page.getByPlaceholder('Заголовок заметки').fill('Моя заметка');
+  await visit('Графики прогресса');
+  await visit('ИИ-Тренер');
+  await expect(page.getByPlaceholder('Заголовок заметки')).toHaveValue('Моя заметка');
+  await visit('Дневник');
   expect(errors).toEqual([]);
 });
