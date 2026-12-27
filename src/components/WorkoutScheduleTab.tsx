@@ -1,6 +1,9 @@
+import { useTelegramBack } from '../lib/miniApp';
 import { apiFetch } from '../lib/supabase';
 import React, { useState, useRef, useEffect } from 'react';
 import {
+  House,
+  Trees,
   Dumbbell,
   Sparkles,
   Edit3,
@@ -145,6 +148,8 @@ export const WorkoutScheduleTab: React.FC<WorkoutScheduleTabProps> = ({
 
   // State for modal / inline editing
   const [isEditing, setIsEditing] = useState<boolean>(false);
+  useTelegramBack(isEditing, () => setIsEditing(false));
+  useTelegramBack(showAiModal, () => setShowAiModal(false));
   const [editWorkoutName, setEditWorkoutName] = useState<string>(activeWorkout.workout_name);
   const [editWorkoutType, setEditWorkoutType] = useState<DailyWorkout['type']>(activeWorkout.type || 'rest');
   const [editCalories, setEditCalories] = useState<number>(activeWorkout.estimated_calories_burn || 0);
@@ -600,28 +605,15 @@ export const WorkoutScheduleTab: React.FC<WorkoutScheduleTabProps> = ({
       {/* Active Day Workout Card */}
       <div className="fit-workout p-4 space-y-4 relative">
         {/* Status Badge & Workout Title */}
-        <div className="border-b border-slate-100 dark:border-slate-800 pb-3.5 space-y-2">
-          {/* Top Row: Status badge on Left, "В заметки" and Edit on Right */}
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span
-              className={`text-xs font-black px-2.5 py-1 rounded-full border whitespace-nowrap inline-flex items-center shrink-0 ${
-                isRestDay
-                  ? 'bg-sky-50 dark:bg-sky-950/80 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-800'
-                  : 'bg-emerald-50 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
-              }`}
-            >
-              {isRestDay ? 'Отдых' : 'Тренировка'}
-            </span>
+        <div className="fit-session">
+          <div className="fit-between flex-wrap gap-1">
+            <span className="fit-tag">{isRestDay ? 'Отдых' : 'Тренировка'}</span>
 
             <div className="flex items-center gap-1.5 shrink-0">
               {/* Quick Save to Notes Button in the Top-Right Corner */}
               <button
                 onClick={handleSaveActiveWorkoutToNotes}
-                className={`px-2.5 py-1.5 rounded-xl text-[11px] font-extrabold border transition-all flex items-center gap-1.5 shadow-xs active:scale-95 whitespace-nowrap ${
-                  isSavedToNotesToast
-                    ? 'bg-emerald-50 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700'
-                    : 'bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border-amber-200/90 dark:border-amber-800/70 hover:bg-amber-100 dark:hover:bg-amber-900/60'
-                }`}
+                className="fit-quiet"
                 title="Сохранить эту тренировку в Заметки как шаблон"
               >
                 {isSavedToNotesToast ? (
@@ -639,7 +631,7 @@ export const WorkoutScheduleTab: React.FC<WorkoutScheduleTabProps> = ({
 
               <button
                 onClick={handleStartEdit}
-                className="p-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 border border-slate-200/60 dark:border-slate-700 transition-all shrink-0"
+                className="fit-quiet"
                 title="Редактировать график на этот день"
               >
                 <Edit3 className="w-3.5 h-3.5" />
@@ -648,18 +640,12 @@ export const WorkoutScheduleTab: React.FC<WorkoutScheduleTabProps> = ({
           </div>
 
           {/* Main Title Row & Toggle Rest/Workout Button */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-0.5">
-            <h3 className="text-base sm:text-lg font-black text-slate-900 dark:text-slate-100 leading-snug break-words flex-1">
-              {activeWorkout.workout_name}
-            </h3>
+          <div className="fit-session-title">
+            <h3>{activeWorkout.workout_name}</h3>
 
             <button
               onClick={handleToggleRestDay}
-              className={`px-3 py-1.5 rounded-xl text-xs font-extrabold border transition-all self-start sm:self-auto shrink-0 whitespace-nowrap shadow-xs ${
-                isRestDay
-                  ? 'bg-emerald-50 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100 dark:hover:bg-emerald-900/60'
-                  : 'bg-sky-50 dark:bg-sky-950/80 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-800 hover:bg-sky-100 dark:hover:bg-sky-900/60'
-              }`}
+              className="fit-switch"
               title="Переключить между днем тренировки и выходным"
             >
               {isRestDay ? '+ Сделать тренировкой' : 'Сделать выходным'}
@@ -685,19 +671,16 @@ export const WorkoutScheduleTab: React.FC<WorkoutScheduleTabProps> = ({
 
         {/* Venue Location Selector (Home, Outdoor, Gym) */}
         {!isRestDay && (
-          <div className="bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800 rounded-2xl p-3 space-y-2.5">
-            <div className="flex items-center justify-between text-xs font-bold text-slate-700 dark:text-slate-200">
-              <span className="flex items-center gap-1.5">
-                <MapPin className="w-3.5 h-3.5 text-orange-500" />
-                <span>Где вы будете заниматься {formatDayInAccusative(activeDayName)}?</span>
-              </span>
-            </div>
-
+          <div className="fit-venue">
+            <h4 className="flex items-center gap-1.5">
+              <MapPin size={16} />
+              Где тренируемся {formatDayInAccusative(activeDayName)}?
+            </h4>
             <div className="grid grid-cols-3 gap-1.5">
               {[
-                { id: 'home', label: 'Дома', icon: '🏠' },
-                { id: 'outdoor', label: 'На улице', icon: '🌳' },
-                { id: 'gym', label: 'В зале', icon: '🏋️' },
+                { id: 'home', label: 'Дома', Icon: House },
+                { id: 'outdoor', label: 'На улице', Icon: Trees },
+                { id: 'gym', label: 'В зале', Icon: Dumbbell },
               ].map((v) => {
                 const isSelected = currentActiveVenue === v.id;
                 return (
@@ -710,15 +693,11 @@ export const WorkoutScheduleTab: React.FC<WorkoutScheduleTabProps> = ({
                       }
                     }}
                     disabled={isAdaptingVenue}
-                    className={`py-2 px-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1 transition-all border ${
-                      isSelected
-                        ? 'bg-gradient-to-r from-orange-500 to-amber-500 text-white border-orange-500 shadow-sm'
-                        : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
-                    }`}
+                    aria-pressed={isSelected}
+                    className="fit-place"
                   >
-                    <span>{v.icon}</span>
+                    <v.Icon size={19} aria-hidden="true" />
                     <span>{v.label}</span>
-                    {isSelected && <Check className="w-3.5 h-3.5 shrink-0" />}
                   </button>
                 );
               })}
@@ -729,16 +708,14 @@ export const WorkoutScheduleTab: React.FC<WorkoutScheduleTabProps> = ({
               type="button"
               onClick={() => handleAiAdaptVenue(currentActiveVenue, true)}
               disabled={isAdaptingVenue}
-              className="w-full py-2 px-3 bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white font-extrabold text-xs rounded-xl flex items-center justify-center gap-1.5 transition-all active:scale-95 shadow-sm disabled:opacity-60"
+              className="fit-quiet w-full disabled:opacity-60"
             >
               {isAdaptingVenue ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
               ) : (
                 <RefreshCw className="w-3.5 h-3.5" />
               )}
-              <span>
-                {isAdaptingVenue ? 'ИИ подбирает упражнения...' : 'Поменять упражнения под место проведения'}
-              </span>
+              <span>{isAdaptingVenue ? 'Подбираем упражнения…' : 'Обновить упражнения с ИИ'}</span>
             </button>
 
             {venueAdaptMessage && (
@@ -908,22 +885,20 @@ export const WorkoutScheduleTab: React.FC<WorkoutScheduleTabProps> = ({
           /* Normal Display of Workout */
           <div className="space-y-3">
             {/* Stats row */}
-            <div className="grid grid-cols-2 gap-2 text-xs">
-              <div className="bg-slate-50 dark:bg-slate-800/80 p-2.5 rounded-2xl border border-slate-100 dark:border-slate-700/80 flex items-center gap-2">
-                <Flame className="w-4 h-4 text-orange-500 shrink-0" />
+            <div className="fit-facts grid grid-cols-2 gap-2">
+              <div>
+                <Flame size={18} />
                 <div>
-                  <span className="text-[10px] text-slate-400 font-bold block">Оценка расхода</span>
-                  <strong className="text-slate-800 dark:text-slate-100 text-xs font-black">
-                    ~{activeWorkout.estimated_calories_burn || 0} ккал
-                  </strong>
+                  <span>Расход</span>
+                  <strong>~{activeWorkout.estimated_calories_burn || 0} ккал</strong>
                 </div>
               </div>
 
-              <div className="bg-slate-50 dark:bg-slate-800/80 p-2.5 rounded-2xl border border-slate-100 dark:border-slate-700/80 flex items-center gap-2">
-                <Clock className="w-4 h-4 text-indigo-500 shrink-0" />
+              <div>
+                <Clock size={18} />
                 <div>
-                  <span className="text-[10px] text-slate-400 font-bold block">Длительность</span>
-                  <strong className="text-slate-800 dark:text-slate-100 text-xs font-black">
+                  <span>Время</span>
+                  <strong>
                     {activeWorkout.duration_minutes
                       ? `${activeWorkout.duration_minutes} мин`
                       : isRestDay
@@ -946,9 +921,12 @@ export const WorkoutScheduleTab: React.FC<WorkoutScheduleTabProps> = ({
 
             {/* Exercises List */}
             <div className="space-y-2">
-              <h4 className="text-xs font-extrabold text-slate-800 dark:text-slate-100 flex items-center justify-between">
-                <span>План упражнений на этот день ({activeWorkout.exercises?.length || 0})</span>
-                <span className="text-[10px] text-slate-400 font-normal">Отмечайте выполненное</span>
+              <h4 className="fit-between">
+                Упражнения
+                <span className="fit-tag" aria-live="polite">
+                  {activeWorkout.exercises?.filter((ex) => completedExercises[ex.name]).length || 0} из{' '}
+                  {activeWorkout.exercises?.length || 0}
+                </span>
               </h4>
 
               {!activeWorkout.exercises || activeWorkout.exercises.length === 0 ? (
@@ -964,59 +942,28 @@ export const WorkoutScheduleTab: React.FC<WorkoutScheduleTabProps> = ({
                   {activeWorkout.exercises.map((ex, i) => {
                     const isChecked = Boolean(completedExercises[ex.name]);
                     return (
-                      <div
+                      <button
                         key={i}
+                        type="button"
+                        className="fit-exercise"
+                        aria-pressed={isChecked}
                         onClick={() => toggleExerciseCheck(ex.name)}
-                        className={`p-2.5 rounded-2xl border transition-all cursor-pointer flex flex-col gap-1.5 ${
-                          isChecked
-                            ? 'bg-emerald-50/80 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200'
-                            : 'bg-slate-50 dark:bg-slate-800/80 hover:bg-slate-100/80 dark:hover:bg-slate-700/80 border-slate-100 dark:border-slate-700/80 text-slate-800 dark:text-slate-100'
-                        }`}
                       >
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-2.5">
-                            <div
-                              className={`w-5 h-5 rounded-lg border flex items-center justify-center transition-colors shrink-0 ${
-                                isChecked
-                                  ? 'bg-emerald-500 border-emerald-500 text-white'
-                                  : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700'
-                              }`}
-                            >
-                              {isChecked && <Check className="w-3.5 h-3.5 stroke-[3]" />}
-                            </div>
-
-                            <div>
-                              <span
-                                className={`text-xs font-bold block leading-snug ${
-                                  isChecked
-                                    ? 'line-through text-emerald-800 dark:text-emerald-300'
-                                    : 'text-slate-900 dark:text-slate-100'
-                                }`}
-                              >
-                                {ex.name}
-                              </span>
-                              <span className="text-[10px] text-slate-500 dark:text-slate-400 font-medium">
-                                {ex.sets} подх. × {ex.reps}
-                                {ex.weight_kg ? ` (${ex.weight_kg} кг)` : ''}
-                              </span>
-                            </div>
-                          </div>
-
-                          {isChecked && (
-                            <span className="text-[10px] font-extrabold text-emerald-600 dark:text-emerald-300 bg-emerald-100 dark:bg-emerald-950/80 px-2 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-800 shrink-0">
-                              Готово
-                            </span>
+                        <span aria-hidden="true">{isChecked ? <Check size={16} /> : i + 1}</span>
+                        <span>
+                          <strong>{ex.name}</strong>
+                          <small>
+                            {ex.sets} подх. × {ex.reps}
+                            {ex.weight_kg ? ' · ' + ex.weight_kg + ' кг' : ''}
+                          </small>
+                          {ex.notes && (
+                            <small className="flex items-start gap-1">
+                              <Sparkles size={14} className="shrink-0" />
+                              {ex.notes}
+                            </small>
                           )}
-                        </div>
-
-                        {/* Exercise Specific Note / Technique Tip */}
-                        {ex.notes && (
-                          <div className="ml-7 text-[10px] text-amber-700 dark:text-amber-300 bg-amber-500/10 px-2 py-0.5 rounded-lg border border-amber-500/20 flex items-center gap-1">
-                            <Sparkles className="w-2.5 h-2.5 shrink-0 text-amber-500" />
-                            <span>{ex.notes}</span>
-                          </div>
-                        )}
-                      </div>
+                        </span>
+                      </button>
                     );
                   })}
                 </div>
@@ -1025,12 +972,9 @@ export const WorkoutScheduleTab: React.FC<WorkoutScheduleTabProps> = ({
 
             {/* Quick Action: Log Active Workout to Diary */}
             {!isRestDay && (
-              <button
-                onClick={handleLogActiveWorkout}
-                className="w-full py-2.5 px-3 bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 active:scale-[0.98] text-white font-black text-xs rounded-2xl shadow-md transition-all flex items-center justify-center gap-2 mt-2"
-              >
+              <button onClick={handleLogActiveWorkout} className="fit-primary w-full">
                 <CheckCircle2 className="w-4 h-4" />
-                <span>Записать {activeWorkout.workout_name} в дневник</span>
+                <span>Записать в дневник</span>
               </button>
             )}
           </div>

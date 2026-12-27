@@ -445,7 +445,7 @@
 }
 .fit-nav {
   position: fixed;
-  bottom: 0;
+  bottom: var(--fit-offset, 0px);
   left: var(--fit-left, 0px);
   right: var(--fit-right, 0px);
   max-width: 480px;
@@ -500,7 +500,7 @@
   max-width: none;
   max-height: none;
   width: 100%;
-  height: 100%;
+  height: var(--fit-height, 100%);
   padding: calc(var(--fit-top, env(safe-area-inset-top, 0px)) + 12px) calc(var(--fit-right, 0px) + 10px)
     calc(var(--bottom) + 10px) calc(var(--fit-left, 0px) + 10px);
   backdrop-filter: blur(6px);

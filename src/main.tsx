@@ -5,6 +5,7 @@ import App from './App.tsx';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import './index.css';
 import './diary.css';
+import './details.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

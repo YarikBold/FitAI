@@ -993,6 +993,7 @@ function Diary({
                 {activeTab === 'schedule' ? (
                   <motion.div
                     key="schedule"
+                    className="fit-schedule"
                     initial={{ opacity: 0, x: 18 }}
                     animate={{ opacity: 1, x: 0 }}
                     exit={{ opacity: 0 }}
@@ -1030,61 +1031,66 @@ function Diary({
                     animate={{ opacity: 1, x: 0 }}
                     exit={{ opacity: 0 }}
                     transition={{ duration: reduce ? 0 : 0.18, ease: 'easeOut' }}
-                    className="space-y-1"
+                    className="fit-diary space-y-1"
                   >
-                    {/* Future Date Lock Banner */}
-                    {isFutureDate && (
-                      <div className="max-w-md mx-auto my-2 p-3 bg-red-500/10 border border-red-200 rounded-2xl flex items-center justify-between text-xs text-red-700 font-semibold shadow-sm">
-                        <span className="flex items-center gap-1.5">
-                          <span>🔒</span>
-                          <span>Выбран будущий день ({selectedDate}). Запись заблокирована.</span>
-                        </span>
+                    <div className="fit-summary">
+                      {/* Future Date Lock Banner */}
+                      {isFutureDate && (
+                        <div className="max-w-md mx-auto my-2 p-3 bg-red-500/10 border border-red-200 rounded-2xl flex items-center justify-between text-xs text-red-700 font-semibold shadow-sm">
+                          <span className="flex items-center gap-1.5">
+                            <span>🔒</span>
+                            <span>Выбран будущий день ({selectedDate}). Запись заблокирована.</span>
+                          </span>
+                          <button
+                            onClick={() => setSelectedDate(getTodayString())}
+                            className="bg-red-600 text-white text-[10px] px-2.5 py-1 rounded-xl shadow-sm hover:bg-red-700 transition-colors"
+                          >
+                            На сегодня
+                          </button>
+                        </div>
+                      )}
+
+                      {/* Main Calorie Balance Ring */}
+                      <CalorieWidget
+                        targetCalories={baseDayCalories}
+                        eatenCalories={eatenCalories}
+                        burnedCalories={burnedCalories}
+                        stepsBurnedCalories={stepsBurnedCalories}
+                        macrosLogged={macrosLogged}
+                        macrosTarget={dynamicMacrosTarget}
+
+                        dayName={dayTargetInfo.dayName}
+                        dayOffset={dayTargetInfo.offset}
+                      />
+
+                      <div className="fit-pair fit-actions">
                         <button
-                          onClick={() => setSelectedDate(getTodayString())}
-                          className="bg-red-600 text-white text-[10px] px-2.5 py-1 rounded-xl shadow-sm hover:bg-red-700 transition-colors"
+                          className="fit-primary"
+                          disabled={isFutureDate}
+                          onClick={() => handleSelectBottomSheetAction('camera')}
                         >
-                          На сегодня
+                          <Camera size={19} />
+                          Фото еды
+                        </button>
+                        <button
+                          disabled={isFutureDate}
+                          onClick={() => handleSelectBottomSheetAction('voice')}
+                        >
+                          <Mic size={19} />
+                          Текст и голос
                         </button>
                       </div>
-                    )}
-
-                    {/* Main Calorie Balance Ring */}
-                    <CalorieWidget
-                      targetCalories={baseDayCalories}
-                      eatenCalories={eatenCalories}
-                      burnedCalories={burnedCalories}
-                      stepsBurnedCalories={stepsBurnedCalories}
-                      macrosLogged={macrosLogged}
-                      macrosTarget={dynamicMacrosTarget}
-
-                      dayName={dayTargetInfo.dayName}
-                      dayOffset={dayTargetInfo.offset}
-                    />
-
-                    <div className="fit-pair fit-actions">
-                      <button
-                        className="fit-primary"
-                        disabled={isFutureDate}
-                        onClick={() => handleSelectBottomSheetAction('camera')}
-                      >
-                        <Camera size={19} />
-                        Фото еды
-                      </button>
-                      <button disabled={isFutureDate} onClick={() => handleSelectBottomSheetAction('voice')}>
-                        <Mic size={19} />
-                        Текст и голос
-                      </button>
+                      <ActivityGrid
+                        stepsCount={stepsCount}
+                        stepsTarget={profile.daily_steps || profile.steps_target || 10000}
+                        onEditSteps={() => openSheet('steps')}
+                        waterMl={waterMl}
+                        waterTargetMl={profile.water_ml || 2500}
+                        onAddWater={handleAddWater}
+                        onOpenWaterModal={() => setIsWaterModalOpen(true)}
+                        isFutureDate={isFutureDate}
+                      />
                     </div>
-                    <ActivityGrid
-                      stepsCount={stepsCount}
-                      stepsTarget={profile.daily_steps || profile.steps_target || 10000}
-                      onEditSteps={() => openSheet('steps')}
-                      waterMl={waterMl}
-                      waterTargetMl={profile.water_ml || 2500}
-                      onAddWater={handleAddWater}
-                      onOpenWaterModal={() => setIsWaterModalOpen(true)}
-                      isFutureDate={isFutureDate}
-                    />
                     {/* Daily Timeline Activity Feed */}
                     <DailyFeed
                       meals={dailyMeals}
@@ -1120,7 +1126,7 @@ function Diary({
               <NotificationBanner />
               <a
                 className="fit-bot"
-                href="https://t.me/fitai_67Bot"
+                href="https://t.me/fitai_67Bot/fitai"
                 target="_blank"
                 rel="noopener noreferrer"
               >

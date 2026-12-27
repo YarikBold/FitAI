@@ -85,6 +85,7 @@ html[data-telegram] {
       var(--tg-content-safe-area-inset-right, 0px)
   );
   --fit-height: min(100dvh, var(--tg-viewport-height, var(--tg-viewport-stable-height, 100dvh)));
+  --fit-offset: max(0px, calc(100dvh - var(--fit-height)));
   --fit-content: calc(var(--fit-height) - var(--fit-top) - var(--fit-bottom));
   background: var(--tg-theme-bg-color, white);
   overscroll-behavior: none;
@@ -92,10 +93,11 @@ html[data-telegram] {
 html[data-telegram] .fitai-frame {
   min-height: var(--fit-height);
   padding: var(--fit-top) var(--fit-right) var(--fit-bottom) var(--fit-left);
-  background: var(--tg-theme-bg-color, white);
+  background: var(--paper);
 }
 html[data-telegram] .fitai-scroll {
   min-height: var(--fit-content);
+  padding-bottom: var(--fit-offset);
   overscroll-behavior: contain;
 }
 html[data-telegram] .fixed.inset-0 {
@@ -108,7 +110,7 @@ html[data-telegram] .fixed.inset-0 > form {
   overflow-y: auto;
 }
 html[data-telegram] .fixed.bottom-0 {
-  bottom: var(--fit-bottom);
+  bottom: calc(var(--fit-bottom) + var(--fit-offset));
   left: var(--fit-left);
   right: var(--fit-right);
   max-height: var(--fit-content);

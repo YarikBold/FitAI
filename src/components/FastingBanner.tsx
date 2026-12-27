@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { useTelegramBack } from '../lib/miniApp';
 import { createPortal } from 'react-dom';
 import {
   Timer,
@@ -51,63 +52,21 @@ export const FastingBanner: React.FC<FastingBannerProps> = ({ userEmail, profile
   const [isSyncing, setIsSyncing] = useState(false);
   const [customHours, setCustomHours] = useState<number>(fastingHours || 16);
   const [isCustomMode, setIsCustomMode] = useState(false);
-  const [menuPosition, setMenuPosition] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
+  useTelegramBack(showPlanMenu, () => setShowPlanMenu(false));
+  useTelegramBack(showHistoryModal, () => setShowHistoryModal(false));
 
-  const triggerRef = useRef<HTMLButtonElement | null>(null);
-  const menuRef = useRef<HTMLDivElement | null>(null);
+  const menuRef = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
     setCustomHours(fastingHours || 16);
   }, [fastingHours]);
 
-  const updateMenuPosition = () => {
-    if (triggerRef.current) {
-      const rect = triggerRef.current.getBoundingClientRect();
-      setMenuPosition({
-        top: rect.bottom + 6,
-        left: Math.max(8, Math.min(rect.left, window.innerWidth - 240)),
-      });
-    }
-  };
-
-  const handleToggleMenu = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (!showPlanMenu) {
-      updateMenuPosition();
-    }
-    setShowPlanMenu((prev) => !prev);
-  };
-
-  // Close on outside click or window resize/scroll
+  const handleToggleMenu = () => setShowPlanMenu((prev) => !prev);
   useEffect(() => {
     if (!showPlanMenu) return;
-
-    const handleOutsideClick = (e: MouseEvent | TouchEvent) => {
-      if (
-        menuRef.current &&
-        !menuRef.current.contains(e.target as Node) &&
-        triggerRef.current &&
-        !triggerRef.current.contains(e.target as Node)
-      ) {
-        setShowPlanMenu(false);
-      }
-    };
-
-    const handleScrollOrResize = () => {
-      updateMenuPosition();
-    };
-
-    document.addEventListener('mousedown', handleOutsideClick);
-    document.addEventListener('touchstart', handleOutsideClick);
-    window.addEventListener('resize', handleScrollOrResize);
-    window.addEventListener('scroll', handleScrollOrResize, true);
-
-    return () => {
-      document.removeEventListener('mousedown', handleOutsideClick);
-      document.removeEventListener('touchstart', handleOutsideClick);
-      window.removeEventListener('resize', handleScrollOrResize);
-      window.removeEventListener('scroll', handleScrollOrResize, true);
-    };
+    const menu = menuRef.current;
+    menu?.showModal();
+    return () => menu?.close();
   }, [showPlanMenu]);
 
   const handleToggleFasting = async () => {
@@ -143,20 +102,10 @@ export const FastingBanner: React.FC<FastingBannerProps> = ({ userEmail, profile
 
   return (
     <>
-      <div className="max-w-md mx-auto px-2 pt-1 pb-1">
-        <div
-          id="fasting-banner-card"
-          className="relative rounded-2xl bg-slate-900/95 dark:bg-slate-950/95 text-slate-100 p-3.5 border border-slate-800/90 shadow-md backdrop-blur-md transition-all duration-300"
-        >
-          {/* Top & Background subtle ambient glow */}
-          <div
-            className={`absolute -right-8 -top-8 w-24 h-24 rounded-full blur-2xl pointer-events-none transition-opacity duration-700 overflow-hidden ${
-              isFasting ? 'bg-indigo-500/20' : 'bg-emerald-500/15'
-            }`}
-          />
-
+      <div className="fit-fasting">
+        <div id="fasting-banner-card" className="relative rounded-2xl overflow-hidden text-slate-100 p-3.5">
           {/* Main Flex Row */}
-          <div className="flex items-center justify-between gap-3 relative z-10">
+          <div className="flex items-center justify-between gap-2 relative z-10">
             {/* Left Block: Icon + Status + Time */}
             <div className="flex items-center gap-3 min-w-0">
               {/* Status Icon Indicator */}
@@ -173,7 +122,7 @@ export const FastingBanner: React.FC<FastingBannerProps> = ({ userEmail, profile
               {/* Status Details */}
               <div className="flex flex-col min-w-0">
                 <div className="flex items-center gap-1.5 flex-wrap">
-                  <span className="text-xs font-bold text-slate-200 flex items-center gap-1.5 shrink-0">
+                  <span className="text-sm font-bold text-slate-200 flex items-center gap-1.5">
                     <span
                       className={`w-2.5 h-2.5 rounded-full shrink-0 inline-block ${
                         isFasting
@@ -187,30 +136,37 @@ export const FastingBanner: React.FC<FastingBannerProps> = ({ userEmail, profile
                   {/* Plan Badge / Selector button */}
                   <div className="relative">
                     <button
-                      ref={triggerRef}
                       type="button"
                       id="fasting-plan-selector-btn"
                       onClick={handleToggleMenu}
-                      className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-800/90 hover:bg-slate-750 active:bg-slate-700 text-slate-300 border border-slate-700 flex items-center gap-1 transition-colors cursor-pointer shadow-sm"
+                      aria-expanded={showPlanMenu}
+                      className="flex items-center gap-1 px-2 rounded-xl bg-white/10 min-h-9 text-sm"
                       title="Настроить часы и схему голодания"
                     >
                       <span>{currentPlan}</span>
                       <ChevronDown className="w-2.5 h-2.5 text-slate-400" />
                     </button>
 
-                    {/* Plan Selection Dropdown rendered via Portal directly to body */}
+                    {/* Keep the plan selector outside the animated panel */}
                     {showPlanMenu &&
                       typeof document !== 'undefined' &&
                       createPortal(
-                        <div
+                        <dialog
                           ref={menuRef}
-                          style={{
-                            position: 'fixed',
-                            top: `${menuPosition.top}px`,
-                            left: `${menuPosition.left}px`,
-                            zIndex: 9999,
+                          onCancel={() => setShowPlanMenu(false)}
+                          onClick={(e) => {
+                            if (e.target !== e.currentTarget) return;
+                            const box = e.currentTarget.getBoundingClientRect();
+                            if (
+                              e.clientX < box.left ||
+                              e.clientX > box.right ||
+                              e.clientY < box.top ||
+                              e.clientY > box.bottom
+                            )
+                              setShowPlanMenu(false);
                           }}
-                          className="w-60 bg-slate-900/98 dark:bg-slate-950/98 border border-slate-700/90 rounded-2xl shadow-2xl p-2 text-left backdrop-blur-xl animate-in fade-in zoom-in-95 duration-150"
+                          aria-label="Схема голодания"
+                          className="fit-fast-menu rounded-2xl shadow-2xl p-3 text-left"
                         >
                           <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 px-2 py-1 border-b border-slate-800 flex items-center justify-between">
                             <span>Схема и цель</span>
@@ -310,7 +266,7 @@ export const FastingBanner: React.FC<FastingBannerProps> = ({ userEmail, profile
                               <span>История за 7 дней</span>
                             </button>
                           </div>
-                        </div>,
+                        </dialog>,
                         document.body,
                       )}
                   </div>
@@ -319,13 +275,11 @@ export const FastingBanner: React.FC<FastingBannerProps> = ({ userEmail, profile
                 {/* Time display */}
                 <div className="mt-0.5">
                   {isFasting ? (
-                    <div className="text-xs text-slate-300 flex items-center gap-1">
+                    <div className="text-xs text-slate-300 flex flex-wrap items-center gap-1">
                       <span className="text-slate-400 font-medium text-[11px]">
                         {isGoalReached ? 'Сверх цели:' : 'Осталось:'}
                       </span>
-                      <span className="font-extrabold font-mono text-sm tracking-tight text-white">
-                        {formattedTimeLeft}
-                      </span>
+                      <span className="font-semibold text-sm text-white">{formattedTimeLeft}</span>
                       {isGoalReached && (
                         <span className="text-[10px] text-emerald-400 font-bold bg-emerald-950/80 border border-emerald-700/60 px-1.5 py-0.5 rounded-full ml-1">
                           Цель выполнена!
@@ -333,13 +287,13 @@ export const FastingBanner: React.FC<FastingBannerProps> = ({ userEmail, profile
                       )}
                     </div>
                   ) : (
-                    <div className="text-xs text-slate-300 flex items-center gap-1">
+                    <div className="text-xs text-slate-300 flex flex-wrap items-center gap-1">
                       <span className="text-slate-400 font-medium text-[11px]">
                         {statusText === 'Окно питания' && formattedTimeLeft !== '00:00:00'
                           ? 'Окно закроется:'
                           : 'Статус:'}
                       </span>
-                      <span className="font-extrabold font-mono text-sm tracking-tight text-white">
+                      <span className="font-semibold text-sm text-white">
                         {statusText === 'Окно питания' && formattedTimeLeft !== '00:00:00'
                           ? formattedTimeLeft
                           : 'Готов к старту'}
@@ -369,7 +323,7 @@ export const FastingBanner: React.FC<FastingBannerProps> = ({ userEmail, profile
                   id="start-fasting-btn"
                   onClick={handleToggleFasting}
                   disabled={isSubmitting}
-                  className="px-3.5 py-1.5 rounded-full text-xs font-bold border border-indigo-400/40 text-indigo-200 hover:bg-indigo-500/20 hover:border-indigo-400 active:scale-95 transition-all flex items-center gap-1.5 shadow-sm cursor-pointer"
+                  className="fit-quiet"
                 >
                   <Play className="w-3.5 h-3.5 fill-indigo-400/40 text-indigo-300" />
                   <span>Начать</span>

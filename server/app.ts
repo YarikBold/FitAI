@@ -21,6 +21,7 @@ installIntegrations(app);
 app.get('/api/health', (req, res) => {
   res.json({
     status: 'ok',
+    telegramNotifications: Boolean(process.env.TELEGRAM_BOT_TOKEN),
     commit: process.env.VERCEL_GIT_COMMIT_SHA?.match(/^[0-9a-f]{40}$/)?.[0],
     server_now: new Date().toISOString(),
     server_timestamp: Date.now(),

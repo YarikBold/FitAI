@@ -13,7 +13,6 @@ import {
   RefreshCw,
   Check,
   Timer,
-  Sliders,
   Minus,
   Plus,
 } from 'lucide-react';
@@ -52,6 +51,21 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   const { url } = getSupabaseConfig();
   const isSupabaseConnected = Boolean(url);
 
+  const [hasBot, setHasBot] = useState<boolean>();
+  const inMiniApp = Boolean(window.Telegram?.WebApp?.initData);
+  useEffect(() => {
+    if (!isOpen || !inMiniApp || currentUserEmail === 'demo') return;
+    const controller = new AbortController();
+    fetch('/api/health', { signal: controller.signal })
+      .then((r) => r.json())
+      .then((data) => {
+        if (!controller.signal.aborted) setHasBot(data.telegramNotifications);
+      })
+      .catch(() => {
+        /* The delivery endpoint still reports failures. */
+      });
+    return () => controller.abort();
+  }, [isOpen, inMiniApp, currentUserEmail]);
   const [telegramOn, setTelegramOn] = useState(telegramEnabled);
   const [sendingTest, setSendingTest] = useState(false);
   const [telegramNotice, setTelegramNotice] = useState('');
@@ -257,38 +271,37 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/60 dark:bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
-      <div className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 w-full max-w-md rounded-t-[32px] sm:rounded-3xl p-5 shadow-2xl border border-slate-100 dark:border-slate-800 max-h-[90vh] overflow-y-auto transition-colors">
+      <div
+        className="fit-profile w-full max-w-md overflow-y-auto shadow-2xl"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Профиль и цели"
+      >
         {/* Header */}
-        <div className="flex items-center justify-between mb-3 pb-2 border-b border-slate-100 dark:border-slate-800">
+        <div className="fit-profile-head fit-between">
           <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-xl bg-orange-50 dark:bg-orange-950 text-orange-500 dark:text-orange-400 flex items-center justify-center">
+            <div className="fit-tag">
               <User className="w-4 h-4" />
             </div>
             <div>
-              <h2 className="text-sm font-bold text-slate-900 dark:text-white">Профиль и Цели CalZen</h2>
-              <p className="text-[10px] text-slate-500 dark:text-slate-400">Параметры и расчет КБЖУ</p>
+              <h2 className="font-bold">Профиль и цели</h2>
             </div>
           </div>
-          <button
-            onClick={onClose}
-            className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-500 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700"
-          >
+          <button onClick={onClose} className="fit-quiet rounded-full" aria-label="Закрыть профиль">
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Account Info & Logout Card */}
-        <div className="bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900 text-white p-3.5 rounded-2xl border border-slate-800 shadow-sm mb-3">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
+        <div className="fit-account">
+          <div className="fit-between flex-wrap gap-2">
+            <div className="flex items-center gap-2 min-w-0">
               <div className="w-9 h-9 rounded-xl bg-orange-500/20 text-orange-400 border border-orange-500/30 flex items-center justify-center font-bold text-sm">
                 {currentUserEmail ? currentUserEmail.charAt(0).toUpperCase() : 'U'}
               </div>
               <div>
                 <div className="font-extrabold text-xs text-white">{profile.name || 'Пользователь'}</div>
-                <div className="text-[10px] text-orange-300 font-mono">
-                  {currentUserEmail || 'Не авторизован'}
-                </div>
+                <div className="text-xs text-emerald-100">{currentUserEmail || 'Не авторизован'}</div>
               </div>
             </div>
 
@@ -309,7 +322,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
         </div>
 
         {/* Supabase Cloud Database Sync Card */}
-        <div className="bg-emerald-50/90 dark:bg-emerald-950/40 p-3.5 rounded-2xl border border-emerald-200/80 dark:border-emerald-800/60 mb-4 space-y-2.5">
+        <div className="fit-block mb-5">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="w-9 h-9 rounded-xl bg-emerald-100 dark:bg-emerald-900/80 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
@@ -317,9 +330,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               </div>
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5 flex-wrap">
-                  <span className="font-extrabold text-xs text-emerald-950 dark:text-emerald-200 truncate">
-                    База данных Supabase
-                  </span>
+                  <span className="font-semibold">Синхронизация</span>
                   <span
                     className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
                       isSupabaseConnected
@@ -330,14 +341,12 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                     {isSupabaseConnected ? 'Настроена' : 'Не подключена'}
                   </span>
                 </div>
-                <p className="text-[10px] text-emerald-800/80 dark:text-emerald-300/80 mt-0.5 leading-tight">
-                  Автоматическая синхронизация профиля и калорий на всех устройствах
-                </p>
+                <p>Профиль и дневник на всех устройствах</p>
               </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 pt-1 border-t border-emerald-200/50 dark:border-emerald-800/50">
+          <div className="flex flex-wrap gap-2">
             {onSyncNow && (
               <button
                 type="button"
@@ -358,15 +367,11 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                     setIsSyncing(false);
                   }
                 }}
-                className="flex-1 py-2 px-3 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white font-bold text-xs rounded-xl shadow-xs transition-transform active:scale-95 flex items-center justify-center gap-1.5"
+                className="fit-quiet flex-1"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
                 <span>
-                  {isSyncing
-                    ? 'Синхронизируем...'
-                    : syncSuccess
-                      ? 'Синхронизировано!'
-                      : 'Синхронизировать сейчас'}
+                  {isSyncing ? 'Синхронизируем...' : syncSuccess ? 'Синхронизировано!' : 'Синхронизировать'}
                 </span>
                 {syncSuccess && <Check className="w-3.5 h-3.5 text-emerald-200" />}
               </button>
@@ -379,7 +384,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                   onClose();
                   onOpenSupabase();
                 }}
-                className="px-3 py-2 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold text-xs rounded-xl border border-slate-200 dark:border-slate-700 transition-colors shrink-0"
+                className="fit-quiet"
               >
                 Настройки
               </button>
@@ -389,10 +394,14 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
 
         <form onSubmit={handleSubmit} className="space-y-3.5">
           {/* Name & Gender */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <h3>Личные данные</h3>
+          <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300">Имя</label>
+              <label htmlFor="fit-name" className="text-[11px] font-bold text-slate-700 dark:text-slate-300">
+                Имя
+              </label>
               <input
+                id="fit-name"
                 type="text"
                 value={formData.name}
                 onChange={(e) => setFormData({ ...formData, name: e.target.value })}
@@ -401,8 +410,14 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               />
             </div>
             <div>
-              <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300">Пол</label>
+              <label
+                htmlFor="fit-gender"
+                className="text-[11px] font-bold text-slate-700 dark:text-slate-300"
+              >
+                Пол
+              </label>
               <select
+                id="fit-gender"
                 value={formData.gender}
                 onChange={(e) => {
                   const newGender = e.target.value as 'male' | 'female';
@@ -427,10 +442,13 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
           </div>
 
           {/* Age, Weight, Target Weight, Height */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400">Возраст</label>
+              <label htmlFor="fit-age" className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                Возраст
+              </label>
               <input
+                id="fit-age"
                 type="number"
                 value={rawAge}
                 onChange={(e) => {
@@ -445,10 +463,14 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               />
             </div>
             <div>
-              <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
+              <label
+                htmlFor="fit-weight"
+                className="text-[10px] font-bold text-slate-500 dark:text-slate-400"
+              >
                 Текущий вес (кг)
               </label>
               <input
+                id="fit-weight"
                 type="number"
                 step="0.1"
                 value={rawWeight}
@@ -464,10 +486,14 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               />
             </div>
             <div>
-              <label className="text-[10px] font-bold text-orange-600 dark:text-orange-400 flex items-center gap-0.5">
-                <span>🎯 Желаемый (кг)</span>
+              <label
+                htmlFor="fit-target"
+                className="text-[10px] font-bold text-orange-600 dark:text-orange-400 flex items-center gap-0.5"
+              >
+                <span>Цель по весу (кг)</span>
               </label>
               <input
+                id="fit-target"
                 type="number"
                 step="0.1"
                 value={rawTargetWeight}
@@ -484,8 +510,14 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               />
             </div>
             <div>
-              <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400">Рост (см)</label>
+              <label
+                htmlFor="fit-height"
+                className="text-[10px] font-bold text-slate-500 dark:text-slate-400"
+              >
+                Рост (см)
+              </label>
               <input
+                id="fit-height"
                 type="number"
                 value={rawHeight}
                 onChange={(e) => {
@@ -501,98 +533,39 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
             </div>
           </div>
 
-          {/* Goal Projection Forecast Box */}
-          <div className="bg-gradient-to-br from-orange-50 via-amber-50 to-orange-100/60 dark:from-orange-950/40 dark:via-amber-950/30 dark:to-orange-900/30 p-3.5 rounded-2xl border border-orange-200/80 dark:border-orange-800/60 shadow-sm space-y-2">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-1.5 text-xs font-extrabold text-orange-950 dark:text-orange-200">
-                <span>📅</span>
-                <span>Прогноз достижения цели</span>
-              </div>
-              <span className="text-[10px] font-bold bg-orange-500 text-white px-2 py-0.5 rounded-full">
-                {isLosing
-                  ? `-${weightDiff.toFixed(1)} кг`
-                  : isGaining
-                    ? `+${weightDiff.toFixed(1)} кг`
-                    : 'Цель достигнута'}
-              </span>
+          <section className="fit-projection">
+            <div className="fit-between gap-1 flex-wrap">
+              <h3>Прогноз веса</h3>
+              <strong>
+                {isLosing || isGaining
+                  ? (isLosing ? '−' : '+') +
+                    weightDiff.toLocaleString('ru-RU', { maximumFractionDigits: 1 }) +
+                    ' кг'
+                  : 'Цель достигнута'}
+              </strong>
             </div>
-
-            {weightDiff > 0.1 ? (
+            {(isLosing || isGaining) && (
               <>
-                <div className="grid grid-cols-2 gap-2 text-xs">
-                  <div className="bg-white/80 dark:bg-slate-800/80 backdrop-blur-sm p-2 rounded-xl border border-orange-100 dark:border-orange-900/50">
-                    <span className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold block">
-                      Ориентировочно
-                    </span>
-                    <span className="font-extrabold text-slate-900 dark:text-slate-100 text-xs">
-                      {estimatedWeeks} недель
-                    </span>
-                    <span className="text-[9px] text-slate-400 dark:text-slate-500 block">
-                      (~{(estimatedWeeks / 4.33).toFixed(1)} мес.)
-                    </span>
-                  </div>
-
-                  <div className="bg-white/80 dark:bg-slate-800/80 backdrop-blur-sm p-2 rounded-xl border border-orange-100 dark:border-orange-900/50">
-                    <span className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold block">
-                      Дата цели
-                    </span>
-                    <span className="font-extrabold text-orange-600 dark:text-orange-400 text-xs block mt-0.5">
-                      {formattedTargetDate}
-                    </span>
-                    <span className="text-[9px] text-slate-400 dark:text-slate-500 block">
-                      Темп: {ratePerWeek} кг/нед
-                    </span>
-                  </div>
+                <div className="fit-between flex-wrap gap-2">
+                  <span>Через {estimatedWeeks} нед.</span>
+                  <strong>{formattedTargetDate}</strong>
                 </div>
-
-                <div className="text-[10px] text-slate-700 dark:text-slate-300 bg-white/70 dark:bg-slate-800/70 p-2 rounded-xl border border-orange-100/70 dark:border-orange-900/40 leading-relaxed font-medium">
-                  {isLosing ? (
-                    <span>
-                      Чтобы сбросить{' '}
-                      <strong className="text-orange-900 dark:text-orange-300 font-extrabold">
-                        {weightDiff.toFixed(1)} кг
-                      </strong>{' '}
-                      (с {currentWeight} до {targetWeight} кг) при темпе{' '}
-                      <strong className="text-orange-900 dark:text-orange-300 font-extrabold">
-                        {ratePerWeek} кг/нед
-                      </strong>
-                      , потребуется около{' '}
-                      <strong className="text-orange-900 dark:text-orange-300 font-extrabold">
-                        {estimatedWeeks} недель
-                      </strong>
-                      .
-                    </span>
-                  ) : (
-                    <span>
-                      Чтобы набрать{' '}
-                      <strong className="text-orange-900 dark:text-orange-300 font-extrabold">
-                        {weightDiff.toFixed(1)} кг
-                      </strong>{' '}
-                      (с {currentWeight} до {targetWeight} кг) при темпе{' '}
-                      <strong className="text-orange-900 dark:text-orange-300 font-extrabold">
-                        0.4 кг/нед
-                      </strong>
-                      , потребуется около{' '}
-                      <strong className="text-orange-900 dark:text-orange-300 font-extrabold">
-                        {estimatedWeeks} недель
-                      </strong>
-                      .
-                    </span>
-                  )}
-                </div>
+                <p>
+                  С {currentWeight.toLocaleString('ru-RU')} до {targetWeight.toLocaleString('ru-RU')} кг при
+                  темпе {(isLosing ? ratePerWeek : 0.4).toLocaleString('ru-RU')} кг/нед.
+                </p>
               </>
-            ) : (
-              <div className="text-[11px] font-semibold text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 p-2 rounded-xl border border-emerald-200 dark:border-emerald-800/80">
-                🎉 Текущий вес совпадает с вашей целью! Режим: Поддержание формы.
-              </div>
             )}
-          </div>
+          </section>
 
           {/* Goal & Activity */}
-          <div className="grid grid-cols-2 gap-2">
+          <div className="fit-targets grid gap-3">
             <div>
-              <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300">Цель</label>
+              <label htmlFor="fit-goal" className="text-[11px] font-bold text-slate-700 dark:text-slate-300">
+                Цель
+              </label>
               <select
+                id="fit-goal"
                 value={formData.goal}
                 onChange={(e) => {
                   const newGoal = e.target.value as any;
@@ -621,8 +594,14 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               </select>
             </div>
             <div>
-              <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300">Активность</label>
+              <label
+                htmlFor="fit-activity"
+                className="text-[11px] font-bold text-slate-700 dark:text-slate-300"
+              >
+                Активность
+              </label>
               <select
+                id="fit-activity"
                 value={formData.activity_level}
                 onChange={(e) => {
                   const newAct = e.target.value as any;
@@ -660,18 +639,12 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
 
           {/* Rate of Weight Loss Slider Block (for lose goal) */}
           {formData.goal === 'lose' && (
-            <div className="bg-orange-50/80 dark:bg-orange-950/40 border border-orange-200/80 dark:border-orange-800/60 p-3.5 rounded-2xl space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-orange-950 dark:text-orange-200 flex items-center gap-1.5">
-                  <span>🔥 Желаемый темп похудения</span>
-                </span>
-                <span className="text-xs font-extrabold bg-orange-500 text-white px-2 py-0.5 rounded-lg shadow-sm">
-                  {(Number(formData.weekly_loss_rate_kg) || 0.6).toFixed(1)} кг / нед.
-                </span>
+            <section className="fit-block">
+              <div className="fit-between gap-1 flex-wrap">
+                <h3>Темп похудения</h3>
+                <span className="fit-tag">{ratePerWeek.toLocaleString('ru-RU')} кг/нед.</span>
               </div>
-
-              {/* Range Slider 0.4 - 1.2 kg/week with 0.2 step */}
-              <div className="pt-1 px-1">
+              <div>
                 <input
                   type="range"
                   min="0.4"
@@ -682,77 +655,42 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                     const val = parseFloat(e.target.value) || 0.6;
                     updateFormDataAndRecalculate({ weekly_loss_rate_kg: val });
                   }}
-                  className="w-full accent-orange-500 cursor-pointer h-2 bg-orange-200 dark:bg-orange-900 rounded-lg appearance-none"
+                  className="w-full"
+                  aria-label="Темп похудения"
                 />
               </div>
 
-              {/* 3 Signatures under the slider */}
-              <div className="flex justify-between items-center text-[10px] font-bold text-slate-600 dark:text-slate-400 pt-0.5 px-0.5">
-                <button
-                  type="button"
-                  onClick={() => updateFormDataAndRecalculate({ weekly_loss_rate_kg: 0.4 })}
-                  className={`transition-colors text-left ${
-                    (Number(formData.weekly_loss_rate_kg) || 0.6) <= 0.6
-                      ? 'text-orange-600 dark:text-orange-400 font-extrabold'
-                      : 'text-slate-500 dark:text-slate-400 hover:text-orange-500'
-                  }`}
-                >
-                  Медленно
-                  <span className="text-[9px] font-normal block text-slate-400 dark:text-slate-500">
-                    0.4 - 0.6 кг/нед
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => updateFormDataAndRecalculate({ weekly_loss_rate_kg: 0.8 })}
-                  className={`transition-colors text-center ${
-                    (Number(formData.weekly_loss_rate_kg) || 0.6) === 0.8
-                      ? 'text-orange-600 dark:text-orange-400 font-extrabold'
-                      : 'text-slate-500 dark:text-slate-400 hover:text-orange-500'
-                  }`}
-                >
-                  Сбалансированно
-                  <span className="text-[9px] font-normal block text-slate-400 dark:text-slate-500">
-                    0.8 кг/нед
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => updateFormDataAndRecalculate({ weekly_loss_rate_kg: 1.2 })}
-                  className={`transition-colors text-right ${
-                    (Number(formData.weekly_loss_rate_kg) || 0.6) >= 1.0
-                      ? 'text-orange-600 dark:text-orange-400 font-extrabold'
-                      : 'text-slate-500 dark:text-slate-400 hover:text-orange-500'
-                  }`}
-                >
-                  Быстро
-                  <span className="text-[9px] font-normal block text-slate-400 dark:text-slate-500">
-                    1.0 - 1.2 кг/нед
-                  </span>
-                </button>
+              <div className="grid grid-cols-3 gap-1">
+                {[0.4, 0.8, 1.2].map((rate) => (
+                  <button
+                    type="button"
+                    className="fit-place"
+                    key={rate}
+                    aria-pressed={rate === ratePerWeek}
+                    onClick={() => updateFormDataAndRecalculate({ weekly_loss_rate_kg: rate })}
+                  >
+                    {rate.toLocaleString('ru-RU')} кг
+                  </button>
+                ))}
               </div>
-            </div>
+            </section>
           )}
 
           {/* Recalculate KBZhU action button */}
-          <button
-            type="button"
-            onClick={handleRecalculate}
-            className="w-full py-2 bg-amber-50 dark:bg-amber-950/60 hover:bg-amber-100 dark:hover:bg-amber-900/60 text-amber-800 dark:text-amber-200 border border-amber-200 dark:border-amber-800/80 font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 transition-colors"
-          >
+          <button type="button" onClick={handleRecalculate} className="fit-quiet w-full">
             <Calculator className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
             <span>Рассчитать КБЖУ по формуле</span>
           </button>
 
           {/* Target Calories & Water */}
-          <div className="bg-slate-50 dark:bg-slate-800/60 p-3 rounded-2xl border border-slate-200 dark:border-slate-700/80 space-y-2">
+          <div className="fit-block">
+            <h3>Цели на день</h3>
             <div className="flex justify-between items-center">
-              <label className="text-xs font-bold text-slate-800 dark:text-slate-200">
+              <label htmlFor="fit-calories" className="text-xs font-bold text-slate-800 dark:text-slate-200">
                 Норма калорий (ккал)
               </label>
               <input
+                id="fit-calories"
                 type="number"
                 value={formData.target_calories}
                 onChange={(e) =>
@@ -782,9 +720,9 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               </label>
             ))}
             {/* Macros */}
-            <div className="grid grid-cols-4 gap-1.5 text-center text-xs pt-1">
-              <div>
-                <span className="text-[9px] text-slate-400 dark:text-slate-400 font-semibold">Белки (г)</span>
+            <div className="fit-nutrients grid gap-2 pt-1">
+              <label>
+                Белки (г)
                 <input
                   type="number"
                   value={formData.macros.proteins_g}
@@ -796,9 +734,9 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                   }
                   className="w-full text-center p-1 border border-slate-200 dark:border-slate-700 rounded-lg text-xs bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 font-bold"
                 />
-              </div>
-              <div>
-                <span className="text-[9px] text-slate-400 dark:text-slate-400 font-semibold">Жиры (г)</span>
+              </label>
+              <label>
+                Жиры (г)
                 <input
                   type="number"
                   value={formData.macros.fats_g}
@@ -810,9 +748,9 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                   }
                   className="w-full text-center p-1 border border-slate-200 dark:border-slate-700 rounded-lg text-xs bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 font-bold"
                 />
-              </div>
-              <div>
-                <span className="text-[9px] text-slate-400 dark:text-slate-400 font-semibold">Углеводы</span>
+              </label>
+              <label>
+                Углеводы (г)
                 <input
                   type="number"
                   value={formData.macros.carbs_g}
@@ -824,9 +762,9 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                   }
                   className="w-full text-center p-1 border border-slate-200 dark:border-slate-700 rounded-lg text-xs bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 font-bold"
                 />
-              </div>
-              <div>
-                <span className="text-[9px] text-slate-400 dark:text-slate-400 font-semibold">Клетчатка</span>
+              </label>
+              <label>
+                Клетчатка (г)
                 <input
                   type="number"
                   value={formData.macros.fiber_g}
@@ -838,37 +776,16 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                   }
                   className="w-full text-center p-1 border border-slate-200 dark:border-slate-700 rounded-lg text-xs bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 font-bold"
                 />
-              </div>
+              </label>
             </div>
           </div>
 
           {/* Fasting Plan Preference & Target Hours */}
-          <div className="bg-slate-50 dark:bg-slate-800/80 p-3.5 rounded-2xl border border-slate-200/90 dark:border-slate-700/80 space-y-3 transition-colors">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-indigo-100/80 dark:bg-indigo-950/80 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
-                  <Timer className="w-4 h-4" />
-                </div>
-                <div>
-                  <h3 className="text-xs font-bold text-slate-900 dark:text-slate-100">
-                    Интервальное голодание
-                  </h3>
-                  <p className="text-[10px] text-slate-500 dark:text-slate-400">
-                    Схема и цель голодания (часы)
-                  </p>
-                </div>
-              </div>
-              {(() => {
-                const planVal = formData.preferred_fasting_plan || '16:8';
-                const parts = planVal.split(':').map((n: string) => parseInt(n.trim(), 10));
-                const h = parts[0] || parseInt(planVal.replace(/\D/g, ''), 10) || 16;
-                return (
-                  <span className="text-xs font-mono font-black text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/60 px-2 py-0.5 rounded-lg border border-indigo-200 dark:border-indigo-800">
-                    {h}ч / {Math.max(0, 24 - h)}ч
-                  </span>
-                );
-              })()}
-            </div>
+          <div className="fit-block">
+            <h3 className="flex items-center gap-2">
+              <Timer size={18} />
+              Интервальное голодание
+            </h3>
 
             {/* Presets Row */}
             <div className="grid grid-cols-4 gap-1.5">
@@ -884,11 +801,8 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                     key={preset.id}
                     type="button"
                     onClick={() => setFormData((prev) => ({ ...prev, preferred_fasting_plan: preset.id }))}
-                    className={`py-1.5 px-2 rounded-xl text-xs font-bold transition-all ${
-                      isSelected
-                        ? 'bg-indigo-600 text-white shadow-xs'
-                        : 'bg-white dark:bg-slate-700/80 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-600 hover:border-indigo-400'
-                    }`}
+                    aria-pressed={isSelected}
+                    className="fit-place"
                   >
                     {preset.label}
                   </button>
@@ -909,22 +823,16 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               };
 
               return (
-                <div className="pt-2 border-t border-slate-200/80 dark:border-slate-700/60">
-                  <div className="flex items-center justify-between text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1.5">
-                    <span className="flex items-center gap-1">
-                      <Sliders className="w-3 h-3 text-indigo-500" />
-                      Точная цель голодания:
-                    </span>
-                    <span className="text-xs font-extrabold text-indigo-600 dark:text-indigo-400">
-                      {currentHours} часов (окно питания: {Math.max(0, 24 - currentHours)} ч)
-                    </span>
-                  </div>
-
+                <div>
+                  <p>
+                    Голодание {currentHours} ч · питание {Math.max(0, 24 - currentHours)} ч
+                  </p>
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
                       onClick={() => setHours(currentHours - 1)}
-                      className="w-7 h-7 rounded-lg bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 hover:border-indigo-400 text-slate-700 dark:text-slate-200 flex items-center justify-center font-bold text-xs transition-colors"
+                      className="fit-quiet"
+                      disabled={currentHours <= 8}
                       title="Уменьшить на 1 час"
                     >
                       <Minus className="w-3.5 h-3.5" />
@@ -937,13 +845,15 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                       step={1}
                       value={currentHours}
                       onChange={(e) => setHours(parseInt(e.target.value, 10))}
-                      className="flex-1 accent-indigo-500 cursor-pointer h-1.5 bg-slate-200 dark:bg-slate-700 rounded-lg"
+                      className="min-w-0 flex-1"
+                      aria-label="Часы голодания"
                     />
 
                     <button
                       type="button"
                       onClick={() => setHours(currentHours + 1)}
-                      className="w-7 h-7 rounded-lg bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 hover:border-indigo-400 text-slate-700 dark:text-slate-200 flex items-center justify-center font-bold text-xs transition-colors"
+                      className="fit-quiet"
+                      disabled={currentHours >= 24}
                       title="Увеличить на 1 час"
                     >
                       <Plus className="w-3.5 h-3.5" />
@@ -955,39 +865,32 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
           </div>
 
           {/* Telegram Bot Notification Card */}
-          <div className="bg-gradient-to-r from-sky-50 to-blue-50 dark:from-sky-950/40 dark:to-blue-950/40 p-3.5 rounded-2xl border border-sky-200/90 dark:border-sky-800/80 space-y-2">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-xl bg-sky-500 text-white flex items-center justify-center font-bold text-sm shadow-xs">
-                  ✈️
-                </div>
-                <div>
-                  <h3 className="text-xs font-bold text-slate-900 dark:text-slate-100">
-                    Уведомления в Telegram
-                  </h3>
-                  <p className="text-[10px] text-slate-500 dark:text-slate-400">
-                    Напоминания действуют только для этого запуска Mini App. При включении бот отправит
-                    тестовое сообщение.
-                  </p>
-                </div>
-              </div>
-            </div>
+          <div className="fit-block">
+            <h3>Уведомления в Telegram</h3>
+            <p>
+              {!inMiniApp
+                ? 'Откройте FitAI из Telegram, чтобы настроить напоминания.'
+                : hasBot === false
+                  ? 'Отправка напоминаний через бота пока не подключена.'
+                  : 'Напоминания действуют до закрытия приложения. При включении бот отправит тестовое сообщение.'}
+            </p>
+            <div className="grid gap-2">
+              {!inMiniApp && (
+                <a
+                  href="https://t.me/fitai_67Bot/fitai"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="fit-quiet"
+                >
+                  <span>Открыть @fitai_67Bot</span>
+                </a>
+              )}
 
-            <div className="flex gap-2 pt-1">
-              <a
-                href="https://t.me/fitai_67Bot/fitai"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex-1 py-2 bg-sky-500 hover:bg-sky-600 text-white font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 transition-all shadow-xs text-center"
-              >
-                <span>Открыть @fitai_67Bot</span>
-              </a>
-
-              {currentUserEmail !== 'demo' && (
+              {inMiniApp && hasBot !== false && currentUserEmail !== 'demo' && (
                 <button
                   type="button"
                   disabled={sendingTest}
-                  className="px-3 py-2 bg-white dark:bg-slate-800 text-sky-700 dark:text-sky-300 rounded-xl text-xs font-semibold"
+                  className="fit-quiet"
                   onClick={async () => {
                     if (telegramEnabled()) {
                       disableTelegram();
@@ -1018,9 +921,9 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
           </div>
 
           {/* Dark Mode Toggle Card */}
-          <div className="bg-slate-50 dark:bg-slate-800/80 p-3.5 rounded-2xl border border-slate-200/90 dark:border-slate-700/80 flex items-center justify-between transition-colors">
-            <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-xl bg-indigo-100/80 dark:bg-indigo-950/80 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
+          <div className="fit-block flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <div className="text-current">
                 {formData.is_dark_mode ? (
                   <Moon className="w-4 h-4" />
                 ) : (
@@ -1028,12 +931,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                 )}
               </div>
               <div>
-                <h3 className="text-xs font-bold text-slate-900 dark:text-slate-100">
-                  Тёмная тема оформления
-                </h3>
-                <p className="text-[10px] text-slate-500 dark:text-slate-400">
-                  Комфортный ночной режим интерфейса
-                </p>
+                <h3>Тёмная тема</h3>
               </div>
             </div>
             <label className="relative inline-flex items-center cursor-pointer select-none">
@@ -1060,37 +958,18 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
             type="button"
             onClick={handleGenerateAi}
             disabled={isGenerating}
-            className="w-full py-2.5 bg-gradient-to-r from-orange-500 to-amber-500 text-white font-bold text-xs rounded-2xl shadow-md shadow-orange-500/20 flex items-center justify-center gap-2"
+            className="fit-quiet w-full"
           >
-            <Sparkles className={`w-4 h-4 ${isGenerating ? 'animate-spin' : 'text-yellow-200'}`} />
-            <span>
-              {isGenerating ? 'Перерасчет нормативов ИИ...' : 'Авторасчет КБЖУ и плана через Gemini'}
-            </span>
+            <Sparkles className={isGenerating ? 'animate-spin' : ''} size={18} />
+            <span>{isGenerating ? 'Рассчитываем план…' : 'Рассчитать КБЖУ и план с Gemini'}</span>
           </button>
 
           {/* Save Profile Button */}
-          <div className="grid grid-cols-2 gap-2 pt-1">
-            <button
-              type="submit"
-              className="py-3 bg-slate-900 hover:bg-black dark:bg-orange-500 dark:hover:bg-orange-600 text-white font-bold text-xs rounded-2xl shadow-md flex items-center justify-center gap-1.5 active:scale-98 transition-all"
-            >
+          <div className="fit-save">
+            <button type="submit" className="fit-primary w-full">
               <Save className="w-4 h-4" />
               <span>Сохранить</span>
             </button>
-
-            {onLogout && (
-              <button
-                type="button"
-                onClick={() => {
-                  onLogout();
-                  onClose();
-                }}
-                className="py-3 bg-rose-50 dark:bg-rose-950/60 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/80 font-bold text-xs rounded-2xl flex items-center justify-center gap-1.5 active:scale-98 transition-all"
-              >
-                <X className="w-4 h-4 text-rose-600 dark:text-rose-400" />
-                <span>Выйти из аккаунта</span>
-              </button>
-            )}
           </div>
         </form>
       </div>

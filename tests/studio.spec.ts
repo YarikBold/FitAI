@@ -20,6 +20,7 @@ async function openDiary(page: Page) {
         contentType: 'text/javascript',
         body: `
       window.Telegram={WebApp:{initData:'test',ready(){document.documentElement.dataset.ready='true'},expand(){},
+setHeaderColor(c){document.documentElement.dataset.header=c},setBottomBarColor(c){document.documentElement.dataset.bar=c},
         onEvent(name,f){window.addEventListener('tg-'+name,f)},offEvent(name,f){window.removeEventListener('tg-'+name,f)},
         isVersionAtLeast:()=>true,BackButton:{
           show(){},hide(){},onClick(f){window.addEventListener('tg-back',f)},offClick(f){window.removeEventListener('tg-back',f)}
@@ -49,6 +50,7 @@ async function openDiary(page: Page) {
       return json([]);
     }
     if (url.hostname !== '127.0.0.1') return r.abort();
+    if (url.pathname === '/api/health') return r.fulfill({ json: { telegramNotifications: true } });
     if (url.pathname === '/api/gemini/analyze-food') {
       expect(r.request().headers().authorization).toBe('Bearer test');
       const [image] = r.request().postDataJSON().imagesBase64;
@@ -929,4 +931,101 @@ test('Favorite photos stay local until requested and analysis can be retried', a
   expect(getRow().payload.meals).toEqual([]);
   expect(JSON.stringify(getRow())).not.toContain('data:image/');
   expect(calls).toBe(2);
+});
+
+test('Responsive Telegram workout, profile and add sheet respect the visible area', async ({
+  page,
+  browserName,
+}) => {
+  const { errors } = await openDiary(page);
+  const capture = async (name: string) => {
+    if (process.env.FITAI_SCREENSHOTS && browserName === 'chromium')
+      await page.screenshot({ path: process.env.FITAI_SCREENSHOTS + '/' + name + '.png' });
+  };
+  await page.getByTitle('Тёмная тема').click();
+  await expect(page.locator('html')).toHaveAttribute('data-header', '#0e1917');
+  await expect(page.locator('html')).toHaveAttribute('data-bar', '#192825');
+  await page.getByTitle('График тренировок').click();
+  await page
+    .getByRole('group', { name: 'Дни тренировок' })
+    .getByRole('button', { name: /Тренировка/ })
+    .first()
+    .click();
+  const card = page.locator('.fit-workout');
+  const exercise = card.locator('.fit-exercise').first();
+  await page.getByTitle('Редактировать график на этот день').click();
+  await expect(page.getByText('Сохранить изменения')).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new Event('tg-back')));
+  await expect(page.getByText('Сохранить изменения')).toHaveCount(0);
+  await expect(card).toBeVisible();
+  await exercise.click();
+  await expect(exercise).toHaveAttribute('aria-pressed', 'true');
+  await exercise.press('Space');
+  await expect(exercise).toHaveAttribute('aria-pressed', 'false');
+  for (const width of [320, 375, 430, 768, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await card.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBeTruthy();
+    if (width === 375) {
+      await card.evaluate((e) => e.scrollIntoView());
+      await capture('exercise');
+    }
+  }
+  await page.getByTitle('Профиль и настройки').click();
+  const profile = page.getByRole('dialog', { name: 'Профиль и цели' });
+  await profile.getByRole('button', { name: '14:10' }).click();
+  await expect(profile.getByRole('slider', { name: 'Часы голодания' })).toHaveValue('14');
+  for (const width of [320, 375, 430, 768, 1280]) {
+    await page.setViewportSize({ width, height: 812 });
+    await profile.locator('.fit-projection').evaluate((e) => e.scrollIntoView());
+    expect(await profile.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBeTruthy();
+    expect(
+      await profile
+        .locator('.fit-nutrients input')
+        .evaluateAll((fields) => fields.every((e) => e.clientWidth >= 80)),
+    ).toBeTruthy();
+    if (width === 375 || width === 320) await capture('goals-' + width);
+  }
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.evaluate(() => {
+    const style = document.documentElement.style;
+    style.setProperty('--tg-content-safe-area-inset-top', '24px');
+    style.setProperty('--tg-safe-area-inset-bottom', '16px');
+    style.setProperty('--tg-viewport-height', '480px');
+  });
+  await expect.poll(() => profile.evaluate((e) => e.getBoundingClientRect().bottom)).toBeLessThanOrEqual(464);
+  await page.evaluate(() => window.dispatchEvent(new Event('tg-back')));
+  await expect(profile).toHaveCount(0);
+  const add = page.getByTitle('Добавить запись');
+  expect(await add.evaluate((e) => e.getBoundingClientRect().bottom)).toBeLessThanOrEqual(464);
+  await add.click();
+  const sheet = page.locator('.fit-sheet');
+  await expect(sheet).toBeVisible();
+  await expect.poll(() => sheet.evaluate((e) => e.getBoundingClientRect().bottom)).toBeLessThanOrEqual(464);
+  expect(await sheet.evaluate((e) => e.getBoundingClientRect().top)).toBeGreaterThanOrEqual(24);
+  expect(errors).toEqual([]);
+});
+test('Fasting options open above navigation, back closes them and missing bot configuration is explicit', async ({
+  page,
+  browserName,
+}) => {
+  await openDiary(page);
+  await page.route('**/api/health', (r) => r.fulfill({ json: { telegramNotifications: false } }));
+  for (const width of [320, 390, 768, 1280]) {
+    await page.setViewportSize({ width, height: 720 });
+    const banner = page.locator('#fasting-banner-card');
+    await expect(banner).toBeVisible();
+    expect(await banner.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBeTruthy();
+    if (width === 1280 && process.env.FITAI_SCREENSHOTS && browserName === 'chromium')
+      await page.screenshot({ path: process.env.FITAI_SCREENSHOTS + '/wide.png' });
+  }
+  await page.setViewportSize({ width: 320, height: 480 });
+  await page.getByTitle('Настроить часы и схему голодания').click();
+  const menu = page.getByRole('dialog', { name: 'Схема голодания' });
+  await expect(menu).toBeVisible();
+  expect(await menu.evaluate((e) => e.getBoundingClientRect().bottom <= innerHeight)).toBeTruthy();
+  await page.evaluate(() => window.dispatchEvent(new Event('tg-back')));
+  await expect(menu).toHaveCount(0);
+  await page.getByTitle('Профиль и настройки').click();
+  await expect(page.getByText('Отправка напоминаний через бота пока не подключена.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Включить и проверить' })).toHaveCount(0);
 });

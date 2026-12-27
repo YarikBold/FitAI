@@ -5,6 +5,9 @@ interface WebApp {
   colorScheme?: 'dark' | 'light';
   onEvent?(name: string, handler: () => void): void;
   offEvent?(name: string, handler: () => void): void;
+  setHeaderColor?(color: string): void;
+  setBackgroundColor?(color: string): void;
+  setBottomBarColor?(color: string): void;
   ready(): void;
   expand(): void;
   isVersionAtLeast(version: string): boolean;
@@ -54,6 +57,16 @@ export function useTelegram() {
   useEffect(() => {
     const script = document.getElementById('telegram-sdk');
     if (!script) return;
+    const root = document.documentElement;
+    const syncColors = () => {
+      if (!app) return;
+      const dark = root.classList.contains('dark');
+      const paper = dark ? '#0e1917' : '#f4f6f1';
+      if (app.isVersionAtLeast('6.1')) app.setBackgroundColor?.(paper);
+      if (app.isVersionAtLeast('6.9')) app.setHeaderColor?.(paper);
+      if (app.isVersionAtLeast('7.10')) app.setBottomBarColor?.(dark ? '#192825' : '#ffffff');
+    };
+    const observer = new MutationObserver(syncColors);
     const events = {
       themeChanged: () => window.dispatchEvent(new Event('fitai-theme')),
       activated: () => window.dispatchEvent(new Event('fitai-activated')),
@@ -67,6 +80,8 @@ export function useTelegram() {
       if (sdk.isVersionAtLeast('6.1')) sdk.BackButton.onClick(back);
       for (const [name, handler] of Object.entries(events)) sdk.onEvent?.(name, handler);
       events.themeChanged();
+      observer.observe(root, { attributes: true, attributeFilter: ['class'] });
+      syncColors();
       syncBackButton();
       sdk.ready();
       sdk.expand();
@@ -74,6 +89,7 @@ export function useTelegram() {
     script.addEventListener('load', connect);
     connect();
     return () => {
+      observer.disconnect();
       script.removeEventListener('load', connect);
       if (app?.isVersionAtLeast('6.1')) app.BackButton.offClick(back);
       for (const [name, handler] of Object.entries(events)) app?.offEvent?.(name, handler);
