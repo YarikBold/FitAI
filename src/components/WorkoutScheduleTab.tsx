@@ -1,3 +1,4 @@
+import {getLocalDateString,getTodayString} from '../lib/storage';
 import React, { useState, useRef, useEffect } from 'react';
 import {
   Dumbbell,
@@ -51,7 +52,9 @@ export const WorkoutScheduleTab: React.FC<WorkoutScheduleTabProps> = ({
 
   // Active selected day of week (defaults to the day corresponding to selectedDate)
   const currentDayName = getDayNameFromDate(selectedDate);
-  const [activeDayName, setActiveDayName] = useState<string>(currentDayName);
+  const activeDayName = currentDayName;
+  const [isEditing, setIsEditing] = useState(false);
+  useEffect(()=>setIsEditing(false),[selectedDate]);
 
   // Horizontal day selector scroll container and button refs
   const daysContainerRef = useRef<HTMLDivElement>(null);
@@ -104,18 +107,20 @@ export const WorkoutScheduleTab: React.FC<WorkoutScheduleTabProps> = ({
     };
 
   // State for modal / inline editing
-  const [isEditing, setIsEditing] = useState<boolean>(false);
+
   const [editWorkoutName, setEditWorkoutName] = useState<string>(activeWorkout.workout_name);
   const [editWorkoutType, setEditWorkoutType] = useState<DailyWorkout['type']>(activeWorkout.type || 'rest');
   const [editCalories, setEditCalories] = useState<number>(activeWorkout.estimated_calories_burn || 0);
   const [editExercises, setEditExercises] = useState<ExerciseItem[]>(activeWorkout.exercises || []);
 
   // Exercise completion state
-  const [completedExercises, setCompletedExercises] = useState<Record<string, boolean>>({});
+  const completedExercises = profile.completedExercises || {};
 
   // When active day changes, update edit form states
   const handleSelectDay = (dayName: string) => {
-    setActiveDayName(dayName);
+    const date = new Date(selectedDate+'T12:00:00');
+    date.setDate(date.getDate()+DAYS_OF_WEEK.indexOf(dayName)-DAYS_OF_WEEK.indexOf(currentDayName));
+    onSelectDate(getLocalDateString(date));
     setIsEditing(false);
     const targetW = workoutPlan.schedule.find((w) => w.day.toLowerCase() === dayName.toLowerCase());
     if (targetW) {
@@ -171,10 +176,13 @@ export const WorkoutScheduleTab: React.FC<WorkoutScheduleTabProps> = ({
 
   // Save edited workout for active day
   const handleSaveEdit = () => {
+    if (!editWorkoutName.trim() || editCalories < 0 || editExercises.some(e=>!e.name.trim() || !String(e.reps).trim() || e.sets<1)) {
+      alert('Проверьте название, калории и упражнения.'); return;
+    }
     updateScheduleForDay(activeDayName, {
       workout_name: editWorkoutName,
       type: editWorkoutType,
-      estimated_calories_burn: editCalories,
+      estimated_calories_burn: editWorkoutType==='rest' ? 0 : editCalories,
       exercises: editExercises
     });
     setIsEditing(false);
@@ -195,18 +203,20 @@ export const WorkoutScheduleTab: React.FC<WorkoutScheduleTabProps> = ({
         day: dayName,
         workout_name: updatedWorkout.workout_name || 'Тренировка',
         type: updatedWorkout.type || 'strength',
-        estimated_calories_burn: updatedWorkout.estimated_calories_burn || 200,
+        estimated_calories_burn: updatedWorkout.estimated_calories_burn ?? 200,
         exercises: updatedWorkout.exercises || []
       });
     }
 
     const updatedPlan: WorkoutPlan = {
       ...workoutPlan,
+      weekly_frequency: existingSchedule.filter(w=>w.type!=='rest').length,
       schedule: existingSchedule
     };
 
     const updatedProfile: UserProfile = {
       ...profile,
+      workout_venue: updatedWorkout.venue ?? profile.workout_venue,
       workout_plan: updatedPlan
     };
 
@@ -216,14 +226,12 @@ export const WorkoutScheduleTab: React.FC<WorkoutScheduleTabProps> = ({
   const handleSelectVenue = (venue: 'home' | 'outdoor' | 'gym') => {
     const adapted = adaptWorkoutForVenue(activeWorkout, venue);
     updateScheduleForDay(activeDayName, adapted);
-    onSaveProfile({
-      ...profile,
-      workout_venue: venue
-    });
+
   };
 
   // Reset/Regenerate schedule based on profile activity parameters
   const handleRegenerateFromProfile = () => {
+    if (!confirm('Заменить текущий график и все правки?')) return;
     const newPlan = generateScheduleForProfile(profile);
     const updatedProfile: UserProfile = {
       ...profile,
@@ -252,18 +260,19 @@ export const WorkoutScheduleTab: React.FC<WorkoutScheduleTabProps> = ({
 
   // Toggle exercise checkbox
   const toggleExerciseCheck = (exName: string) => {
-    setCompletedExercises((prev) => ({
-      ...prev,
-      [exName]: !prev[exName]
-    }));
+    if (selectedDate > getTodayString()) return;
+    const updated = {...completedExercises};
+    if (updated[exName]) delete updated[exName];
+    else updated[exName] = true;
+    onSaveProfile({...profile,completedExercises:updated});
   };
 
   // Log workout to daily activity
   const handleLogActiveWorkout = () => {
     onLogWorkout(
       activeWorkout.workout_name,
-      activeWorkout.estimated_calories_burn || 200,
-      30
+      activeWorkout.estimated_calories_burn ?? 200,
+      45
     );
   };
 
@@ -479,7 +488,7 @@ export const WorkoutScheduleTab: React.FC<WorkoutScheduleTabProps> = ({
             <div className="flex items-center justify-between text-xs font-bold text-slate-700">
               <span className="flex items-center gap-1.5">
                 <MapPin className="w-3.5 h-3.5 text-orange-500" />
-                <span>Где вы будете заниматься на {activeDayName.toLowerCase()}?</span>
+                <span>Место тренировки</span>
               </span>
             </div>
 
@@ -685,11 +694,12 @@ export const WorkoutScheduleTab: React.FC<WorkoutScheduleTabProps> = ({
               ) : (
                 <div className="space-y-1.5">
                   {activeWorkout.exercises.map((ex, i) => {
-                    const isChecked = Boolean(completedExercises[ex.name]);
+                    const code = [selectedDate,i,ex.name].join(':');
+                    const isChecked = Boolean(completedExercises[code]);
                     return (
                       <div
                         key={i}
-                        onClick={() => toggleExerciseCheck(ex.name)}
+                        onClick={() => toggleExerciseCheck(code)}
                         className={`p-2.5 rounded-2xl border transition-all cursor-pointer flex items-center justify-between gap-2 ${
                           isChecked
                             ? 'bg-emerald-50/80 border-emerald-200 text-emerald-900'
@@ -737,11 +747,11 @@ export const WorkoutScheduleTab: React.FC<WorkoutScheduleTabProps> = ({
             {/* Quick Action: Log Active Workout to Diary */}
             {!isRestDay && (
               <button
-                onClick={handleLogActiveWorkout}
+                disabled={selectedDate>getTodayString()} onClick={handleLogActiveWorkout}
                 className="w-full py-2.5 px-3 bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 active:scale-[0.98] text-white font-black text-xs rounded-2xl shadow-md transition-all flex items-center justify-center gap-2 mt-2"
               >
                 <CheckCircle2 className="w-4 h-4" />
-                <span>Записать {activeWorkout.workout_name} в дневник</span>
+                <span>{selectedDate>getTodayString() ? 'Будущая тренировка' : 'Записать '+activeWorkout.workout_name+' за '+selectedDate}</span>
               </button>
             )}
           </div>

@@ -57,6 +57,7 @@ export const DailyFeed: React.FC<DailyFeedProps> = ({
       alert('Добавьте хотя бы одну запись приема пищи за сегодня для анализа.');
       return;
     }
+    setAnalysisResult(null);
     setIsAnalyzing(true);
     setAnalysisError(null);
     setShowAnalysisModal(true);
@@ -66,7 +67,7 @@ export const DailyFeed: React.FC<DailyFeedProps> = ({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          meals,
+          meals: meals.map(({photo_url,...fields})=>fields),
           targetCalories,
           targetMacros,
           date: selectedDate
@@ -119,7 +120,7 @@ export const DailyFeed: React.FC<DailyFeedProps> = ({
   const hasEntries = meals.length > 0 || workouts.length > 0 || weights.length > 0;
 
   return (
-    <div className="max-w-md mx-auto my-4 px-1 pb-24">
+    <div className="max-w-md mx-auto my-4 px-1 pb-4">
       {/* Section Header */}
       <div className="flex items-center justify-between mb-3 px-1">
         <h2 className="text-sm font-bold text-slate-900 tracking-tight flex items-center gap-1.5">
@@ -131,7 +132,7 @@ export const DailyFeed: React.FC<DailyFeedProps> = ({
             </span>
           )}
         </h2>
-        <span className="text-[11px] text-slate-400 font-medium">Нажмите на блюдо для ИИ-инфо</span>
+        {meals.length>0 && <span className="text-[11px] text-slate-500">Нажмите на блюдо</span>}
       </div>
 
       {/* AI Day Analysis Button Banner */}
@@ -204,8 +205,8 @@ export const DailyFeed: React.FC<DailyFeedProps> = ({
                     <Dumbbell className="w-5 h-5" />
                   </div>
                   <div>
-                    <div className="flex items-center gap-2">
-                      <h3 className="text-xs font-bold text-slate-800">{workout.title}</h3>
+                    <div className="flex items-center flex-wrap gap-2">
+                      <h3 className="text-xs font-bold text-slate-800 break-all">{workout.title}</h3>
                       <span className="text-[10px] bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded-full font-semibold border border-emerald-200">
                         Тренировка
                       </span>
@@ -213,17 +214,17 @@ export const DailyFeed: React.FC<DailyFeedProps> = ({
                     <div className="flex items-center gap-2 text-[11px] text-slate-400 font-medium mt-0.5">
                       <span className="flex items-center gap-1">
                         <Clock className="w-3 h-3 text-slate-300" />
-                        {workout.logged_at || '18:00'}
+                        {workout.logged_at || (workout.id.startsWith('ag:') ? 'Antigravity.me' : '—')}
                       </span>
                       <span>•</span>
-                      <span>{workout.duration_minutes} мин</span>
+                      <span>{workout.duration_minutes || '—'} мин</span>
                     </div>
                   </div>
                 </div>
 
                 <div className="flex items-center gap-2">
                   <span className="text-xs font-extrabold text-emerald-600 bg-emerald-50 px-2.5 py-1 rounded-xl">
-                    +{workout.calories_burned} ккал
+                    {workout.calories_unknown ? 'ккал не указаны' : '+'+workout.calories_burned+' ккал'}
                   </span>
                   <button
                     onClick={() => onDeleteWorkout(workout.id)}

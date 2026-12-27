@@ -31,7 +31,7 @@ export const WeightModal: React.FC<WeightModalProps> = ({
   };
 
   // Recent 5 entries
-  const recentHistory = weightHistory.slice(-5).reverse();
+  const recentHistory = weightHistory.slice().sort((a,b)=>b.date.localeCompare(a.date)).slice(0,5);
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
@@ -61,7 +61,7 @@ export const WeightModal: React.FC<WeightModalProps> = ({
             <div className="flex items-center justify-center gap-2 mt-2">
               <input
                 type="number"
-                step="0.1"
+                step="0.1" min="20.1" max="299.9"
                 value={weightVal}
                 onChange={(e) => setWeightVal(e.target.value)}
                 className="w-32 text-center text-3xl font-black text-slate-900 bg-white p-2 rounded-2xl border border-sky-200 focus:outline-none focus:border-sky-500 shadow-sm"

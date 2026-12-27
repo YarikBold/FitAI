@@ -1,13 +1,20 @@
 import express from 'express';
 import path from 'path';
-import { createServer as createViteServer } from 'vite';
+import { createClient } from '@supabase/supabase-js';
+import { accounts } from './server/accounts';
+import { antigravity } from './server/antigravity';
+import { outputs } from './server/schema';
+import { rateLimit } from 'express-rate-limit';
 import { GoogleGenAI, Type } from '@google/genai';
 import dotenv from 'dotenv';
 
-dotenv.config();
+dotenv.config({ path: ['.env.local', '.env'], quiet: true });
 
 const app = express();
-const PORT = 3000;
+app.disable('x-powered-by');
+const PORT = Number(process.env.PORT || 3000);
+const model = process.env.GEMINI_MODEL || 'gemini-flash-latest';
+const production = process.argv.includes('--production') || process.env.NODE_ENV === 'production';
 
 // Increase payload limit for base64 image uploads
 app.use(express.json({ limit: '20mb' }));
@@ -21,6 +28,7 @@ function getGeminiClient() {
   return new GoogleGenAI({
     apiKey,
     httpOptions: {
+      timeout: 45000,
       headers: {
         'User-Agent': 'aistudio-build',
       },
@@ -36,6 +44,46 @@ function getGeminiClient() {
 app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', time: new Date().toISOString() });
 });
+
+app.use('/api', accounts());
+app.use('/api/antigravity', antigravity);
+app.post('/api/export/supabase',async (req,res)=>{
+  const {SUPABASE_URL:url,SUPABASE_SERVICE_ROLE_KEY:key} = process.env;
+  const {id,date,profile,summary} = req.body || {};
+  if (id!==res.locals.id || profile?.user_id!==res.locals.email || !summary || !date)
+    return res.status(400).json({error:'Проверьте профиль и дату.'});
+  if (!url || !key) return res.status(503).json({error:'Настройте Supabase на сервере.'});
+  try {
+    const client = createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});
+    const {error} = await client.from('fitai_exports').upsert({account_id:id,day:date,profile,summary},{onConflict:'account_id,day'});
+    if (error) throw error;
+    res.json({success:true});
+  } catch { res.status(502).json({error:'Экспорт не выполнен. Проверьте подключение и таблицу fitai_exports.'}); }
+});
+app.use('/api/gemini', rateLimit({windowMs:60000,limit:30,message:{error:'Повторите через минуту.'}}), (req,res,next)=>{
+  if (!process.env.GEMINI_API_KEY || process.env.GEMINI_API_KEY === 'MY_GEMINI_API_KEY') {
+    return res.status(503).json({error:'ИИ не настроен. Добавьте GEMINI_API_KEY в .env.local на сервере и перезапустите FitAI.'});
+  }
+  next();
+});
+
+function sendResult(res:express.Response, raw?:string) {
+  const name = res.req.path.split('/').pop()!;
+  const result = outputs[name].parse(JSON.parse(raw || ''));
+  res.json(result);
+}
+
+function aiFailure(res:express.Response, error:unknown) {
+  const status = (error as {status?:number})?.status;
+  res.status(status === 429 ? 429 : 502).json({error:status === 429
+    ? 'Лимит ИИ исчерпан. Повторите позже.'
+    : 'ИИ не вернул корректный ответ. Повторите запрос или проверьте настройки модели.'});
+}
+
+function imagePart(img:string, fallback:string) {
+  const match = /^data:(image\/(?:jpeg|png|webp|heic|heif));base64,/i.exec(img);
+  return { inlineData:{data:img.slice(match?.[0].length || 0),mimeType:match?.[1] || fallback} };
+}
 
 // 1. Food Scanner (Image Analysis) - Supports multiple photos (up to 10) + userNotes
 app.post('/api/gemini/analyze-food', async (req, res) => {
@@ -57,15 +105,8 @@ app.post('/api/gemini/analyze-food', async (req, res) => {
     const ai = getGeminiClient();
 
     // Prepare image inline parts for Gemini
-    const imageParts = rawImagesList.map((img) => {
-      const cleanBase64 = img.replace(/^data:image\/\w+;base64,/, '');
-      return {
-        inlineData: {
-          data: cleanBase64,
-          mimeType,
-        },
-      };
-    });
+    if (rawImagesList.some(img=>typeof img !== 'string' || !img)) return res.status(400).json({error:'Проверьте фото.'});
+    const imageParts = rawImagesList.map(img => imagePart(img,mimeType));
 
     const promptText = `Проанализируй ${rawImagesList.length > 1 ? `все ${rawImagesList.length} предоставленные фотографии блюда / приема пищи (вместе или по отдельности)` : 'фото еды'}.
 Определи суммарное название блюда/трапезы, тип приема пищи (breakfast, lunch, dinner, snack), примерную суммарную калорийность (ккал), белки, жиры, углеводы, клетчатку (в граммах), уровень уверенности распознавания (0.0 - 1.0), оценку полезности для здоровья (health_score от 1 до 10) и дай краткий полезный совет по питанию на русском языке.
@@ -76,7 +117,7 @@ app.post('/api/gemini/analyze-food', async (req, res) => {
 ${userNotes ? `ВАЖНО! Учти комментарий пользователя к фотографиям: "${userNotes}"` : ''}`;
 
     const response = await ai.models.generateContent({
-      model: 'gemini-3.6-flash',
+      model,
       contents: {
         parts: [...imageParts, { text: promptText }],
       },
@@ -107,15 +148,9 @@ ${userNotes ? `ВАЖНО! Учти комментарий пользовате�
       },
     });
 
-    const jsonText = response.text || '{}';
-    const parsed = JSON.parse(jsonText);
-    res.json(parsed);
+    sendResult(res, response.text);
   } catch (error: any) {
-    console.error('Error analyzing food:', error);
-    res.status(500).json({
-      error: 'Ошибка при анализе фотографии через Gemini API',
-      details: error.message || String(error),
-    });
+    aiFailure(res,error);
   }
 });
 
@@ -150,7 +185,7 @@ ${preferences ? `- Особые пожелания / предпочтения: $
 }`;
 
     const response = await ai.models.generateContent({
-      model: 'gemini-3.6-flash',
+      model,
       contents: 'Сгенерируй рецепт блюда.',
       config: {
         systemInstruction,
@@ -158,15 +193,9 @@ ${preferences ? `- Особые пожелания / предпочтения: $
       },
     });
 
-    const jsonText = response.text || '{}';
-    const parsed = JSON.parse(jsonText);
-    res.json(parsed);
+    sendResult(res, response.text);
   } catch (error: any) {
-    console.error('Error generating recipe:', error);
-    res.status(500).json({
-      error: 'Ошибка при генерации рецепта через Gemini API',
-      details: error.message || String(error),
-    });
+    aiFailure(res,error);
   }
 });
 
@@ -206,10 +235,9 @@ ${ingredientsText ? `Дополнительные ингредиенты от п
 
     let contents: any;
     if (imageBase64) {
-      const cleanBase64 = imageBase64.replace(/^data:image\/\w+;base64,/, '');
       contents = {
         parts: [
-          { inlineData: { data: cleanBase64, mimeType } },
+          imagePart(imageBase64,mimeType),
           { text: promptText },
         ],
       };
@@ -218,22 +246,16 @@ ${ingredientsText ? `Дополнительные ингредиенты от п
     }
 
     const response = await ai.models.generateContent({
-      model: 'gemini-3.6-flash',
+      model,
       contents,
       config: {
         responseMimeType: 'application/json',
       },
     });
 
-    const jsonText = response.text || '{}';
-    const parsed = JSON.parse(jsonText);
-    res.json(parsed);
+    sendResult(res, response.text);
   } catch (error: any) {
-    console.error('Error analyzing fridge:', error);
-    res.status(500).json({
-      error: 'Ошибка при анализе содержимого холодильника',
-      details: error.message || String(error),
-    });
+    aiFailure(res,error);
   }
 });
 
@@ -256,7 +278,7 @@ app.post('/api/gemini/parse-text-voice', async (req, res) => {
 Ответь СТРОГО в формате JSON без тегов markdown.`;
 
     const response = await ai.models.generateContent({
-      model: 'gemini-3.6-flash',
+      model,
       contents: prompt,
       config: {
         systemInstruction,
@@ -298,15 +320,9 @@ app.post('/api/gemini/parse-text-voice', async (req, res) => {
       },
     });
 
-    const jsonText = response.text || '{}';
-    const parsed = JSON.parse(jsonText);
-    res.json(parsed);
+    sendResult(res, response.text);
   } catch (error: any) {
-    console.error('Error parsing text/voice:', error);
-    res.status(500).json({
-      error: 'Ошибка при обработке запроса ИИ',
-      details: error.message || String(error),
-    });
+    aiFailure(res,error);
   }
 });
 
@@ -353,7 +369,7 @@ ${focus_custom ? `- Особые пожелания: ${focus_custom}` : ''}
 }`;
 
     const response = await ai.models.generateContent({
-      model: 'gemini-3.6-flash',
+      model,
       contents: 'Сгенерируй персональный ИИ-план питания и тренировок.',
       config: {
         systemInstruction,
@@ -361,15 +377,9 @@ ${focus_custom ? `- Особые пожелания: ${focus_custom}` : ''}
       },
     });
 
-    const jsonText = response.text || '{}';
-    const parsed = JSON.parse(jsonText);
-    res.json(parsed);
+    sendResult(res, response.text);
   } catch (error: any) {
-    console.error('Error generating workout plan:', error);
-    res.status(500).json({
-      error: 'Ошибка при генерации ИИ-плана тренировок',
-      details: error.message || String(error),
-    });
+    aiFailure(res,error);
   }
 });
 
@@ -383,11 +393,16 @@ app.post('/api/gemini/chat', async (req, res) => {
 
     const ai = getGeminiClient();
 
-    const lastMessage = messages[messages.length - 1]?.content || 'Привет';
+    if (!messages.length || messages.some(m=>!m || typeof m.content !== 'string' || !['user','assistant'].includes(m.role))) {
+      return res.status(400).json({error:'Проверьте сообщения.'});
+    }
+    const history = messages.slice(-20);
+    if (history[0]?.role === 'assistant') history.shift();
+    if (history.at(-1)?.role !== 'user') return res.status(400).json({error:'Введите сообщение.'});
 
     const response = await ai.models.generateContent({
-      model: 'gemini-3.6-flash',
-      contents: lastMessage,
+      model,
+      contents: history.map(m => ({role:m.role === 'assistant' ? 'model' : 'user',parts:[{text:m.content}]})),
       config: {
         systemInstruction: `Ты — экспертный дружелюбный ИИ-тренер и нутрициолог приложения FitAI. 
 Отвечай вежливо, мотивирующе, на русском языке. Давай точные советы по питанию, тренировкам, рельефу и восстановлению. Пиши лаконично и структурировано с использованием эмодзи.`,
@@ -396,11 +411,7 @@ app.post('/api/gemini/chat', async (req, res) => {
 
     res.json({ reply: response.text || 'Извините, не удалось сформировать ответ.' });
   } catch (error: any) {
-    console.error('Error in AI Coach Chat:', error);
-    res.status(500).json({
-      error: 'Ошибка чата ИИ-тренера',
-      details: error.message || String(error),
-    });
+    aiFailure(res,error);
   }
 });
 
@@ -453,7 +464,7 @@ ${mealsSummary}
 }`;
 
     const response = await ai.models.generateContent({
-      model: 'gemini-3.6-flash',
+      model,
       contents: 'Проанализируй дневной рацион.',
       config: {
         systemInstruction,
@@ -473,15 +484,9 @@ ${mealsSummary}
       },
     });
 
-    const jsonText = response.text || '{}';
-    const parsed = JSON.parse(jsonText);
-    res.json(parsed);
+    sendResult(res, response.text);
   } catch (error: any) {
-    console.error('Error analyzing day nutrition:', error);
-    res.status(500).json({
-      error: 'Ошибка при анализе рациона за день',
-      details: error.message || String(error),
-    });
+    aiFailure(res,error);
   }
 });
 
@@ -492,7 +497,7 @@ app.post('/api/gemini/weather-advice', async (req, res) => {
 
     const ai = getGeminiClient();
 
-    const systemInstruction = `Ты фитнес-тренер и эксперт по активности CalZen.
+    const systemInstruction = `Ты фитнес-тренер и эксперт по активности FitAI.
 Дай персональную рекомендацию по выбору типа и локации тренировки на сегодня исходя из погоды.
 
 Данные о погоде:
@@ -512,7 +517,7 @@ app.post('/api/gemini/weather-advice', async (req, res) => {
 }`;
 
     const response = await ai.models.generateContent({
-      model: 'gemini-3.6-flash',
+      model,
       contents: 'Дай рекомендацию по тренировке с учетом погоды.',
       config: {
         systemInstruction,
@@ -537,117 +542,42 @@ app.post('/api/gemini/weather-advice', async (req, res) => {
       },
     });
 
-    const jsonText = response.text || '{}';
-    const parsed = JSON.parse(jsonText);
-    res.json(parsed);
+    sendResult(res, response.text);
   } catch (error: any) {
-    console.error('Error generating weather activity advice:', error);
-    res.status(500).json({
-      error: 'Ошибка при получении совета ИИ по погоде',
-      details: error.message || String(error),
-    });
+    aiFailure(res,error);
   }
 });
 
 // ==========================================
-// 5. CLOUD DATABASE SYNC BETWEEN DEVICES
-// ==========================================
-import fs from 'fs';
-
-const SYNC_DATA_FILE = path.join(process.cwd(), 'cloud_users_db.json');
-
-function loadCloudDatabase(): Record<string, any> {
-  try {
-    if (fs.existsSync(SYNC_DATA_FILE)) {
-      const content = fs.readFileSync(SYNC_DATA_FILE, 'utf-8');
-      return JSON.parse(content || '{}');
-    }
-  } catch (e) {
-    console.warn('Failed to read cloud_users_db.json:', e);
-  }
-  return {};
-}
-
-function saveCloudDatabase(data: Record<string, any>) {
-  try {
-    fs.writeFileSync(SYNC_DATA_FILE, JSON.stringify(data, null, 2), 'utf-8');
-  } catch (e) {
-    console.warn('Failed to write cloud_users_db.json:', e);
-  }
-}
-
-// Memory cache backed by persistent file
-let cloudDbCache: Record<string, any> = loadCloudDatabase();
-
-app.get('/api/sync/get', (req, res) => {
-  try {
-    const rawEmail = (req.query.email as string) || '';
-    const email = rawEmail.trim().toLowerCase();
-    if (!email) {
-      return res.status(400).json({ error: 'Email parameter is required.' });
-    }
-
-    const userData = cloudDbCache[email] || null;
-    res.json({ success: true, exists: !!userData, data: userData });
-  } catch (e: any) {
-    console.error('Error getting sync data:', e);
-    res.status(500).json({ error: 'Internal server error during sync get.' });
-  }
-});
-
-app.post('/api/sync/save', (req, res) => {
-  try {
-    const { email: rawEmail, profile, meals, workouts, weights, water, steps, favorites } = req.body;
-    const email = (rawEmail || '').trim().toLowerCase();
-
-    if (!email) {
-      return res.status(400).json({ error: 'Email parameter is required.' });
-    }
-
-    const existing = cloudDbCache[email] || {};
-    const updatedStore = {
-      ...existing,
-      email,
-      updated_at: Date.now(),
-      profile: profile !== undefined ? profile : existing.profile,
-      meals: meals !== undefined ? meals : existing.meals,
-      workouts: workouts !== undefined ? workouts : existing.workouts,
-      weights: weights !== undefined ? weights : existing.weights,
-      water: water !== undefined ? { ...(existing.water || {}), ...water } : existing.water,
-      steps: steps !== undefined ? { ...(existing.steps || {}), ...steps } : existing.steps,
-      favorites: favorites !== undefined ? favorites : existing.favorites,
-    };
-
-    cloudDbCache[email] = updatedStore;
-    saveCloudDatabase(cloudDbCache);
-
-    res.json({ success: true, updated_at: updatedStore.updated_at });
-  } catch (e: any) {
-    console.error('Error saving sync data:', e);
-    res.status(500).json({ error: 'Internal server error during sync save.' });
-  }
-});
+app.use('/api', (_req,res) => res.status(404).json({error:'Маршрут не найден.'}));
+const apiError: express.ErrorRequestHandler = (err,_req,res,_next) => {
+  const status = err.status === 413 ? 413 : err.status === 400 ? 400 : 500;
+  res.status(status).json({error:status === 413 ? 'Файл слишком большой.' : 'Запрос не выполнен. Проверьте данные.'});
+};
+app.use(apiError);
 
 // ==========================================
 // VITE MIDDLEWARE & SERVER STARTUP
 // ==========================================
 async function startServer() {
-  if (process.env.NODE_ENV !== 'production') {
+  if (!production) {
+    const {createServer:createViteServer} = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
     });
     app.use(vite.middlewares);
   } else {
-    const distPath = path.join(process.cwd(), 'dist');
+    const distPath = path.join(process.cwd(), 'dist/client');
     app.use(express.static(distPath));
     app.get('*', (req, res) => {
       res.sendFile(path.join(distPath, 'index.html'));
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`FitAI Server running on http://localhost:${PORT}`);
+  const server = app.listen(PORT, process.env.HOST || '127.0.0.1', () => {
+    const address = server.address();
+    if (address && typeof address !== 'string') console.log('FitAI Server running on http://localhost:'+address.port);
   });
 }
 

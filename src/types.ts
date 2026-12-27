@@ -52,6 +52,7 @@ export interface UserProfile {
   water_ml: number;
   daily_steps: number;
   workout_plan: WorkoutPlan;
+  completedExercises?: Record<string,boolean>;
 }
 
 export interface MealLog {
@@ -80,6 +81,7 @@ export interface WorkoutLog {
   title: string;
   type?: string;
   calories_burned: number;
+  calories_unknown?: boolean;
   duration_minutes: number;
   logged_at: string;
 }

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Flame, Sparkles, Zap, Activity } from 'lucide-react';
-import { motion, AnimatePresence } from 'motion/react';
+import { Flame, Sparkles } from 'lucide-react';
+import { motion } from 'motion/react';
 import { MacroNutrients } from '../types';
 
 interface CalorieWidgetProps {
@@ -82,8 +82,8 @@ export const CalorieWidget: React.FC<CalorieWidgetProps> = ({
     : 0;
 
   // Circular progress dimensions
-  const size = 200;
-  const strokeWidth = 14;
+  const size = 158;
+  const strokeWidth = 10;
   const center = size / 2;
   const radius = center - strokeWidth / 2;
   const circumference = 2 * Math.PI * radius;
@@ -98,58 +98,19 @@ export const CalorieWidget: React.FC<CalorieWidgetProps> = ({
   return (
     <motion.div
       layout
-      className="bg-white rounded-3xl p-5 shadow-sm border border-slate-100 max-w-md mx-auto my-3 relative overflow-hidden"
+      className="bg-white rounded-3xl p-4 shadow-sm border border-slate-100 max-w-md mx-auto my-3 relative overflow-hidden"
     >
       {/* Background soft decorative gradient */}
       <div className="absolute top-0 right-0 w-36 h-36 bg-orange-50/70 rounded-full blur-2xl -mr-10 -mt-10 pointer-events-none" />
 
-      {/* Top Header Label */}
       <div className="flex items-center justify-between mb-3">
-        <div>
-          <span className="text-[10px] font-bold uppercase tracking-wider text-orange-500 bg-orange-50 px-2 py-0.5 rounded-full border border-orange-100">
-            Динамический КБЖУ
-          </span>
-          <h2 className="text-sm font-bold text-slate-800 mt-1">Расчет нормы на день</h2>
-        </div>
-        <div className="text-right">
-          <span className="text-[10px] text-slate-500 bg-slate-50 border border-slate-100 px-2 py-1 rounded-xl font-semibold flex items-center gap-1">
-            <Zap className="w-3 h-3 text-amber-500 fill-amber-400" />
-            <span>Остаток = Норма − Съедено</span>
-          </span>
-        </div>
-      </div>
-
-      {/* Dynamic Calories Explanation Badge */}
-      <div className="bg-gradient-to-r from-orange-500/10 via-amber-500/10 to-yellow-500/10 border border-orange-200/80 p-2.5 rounded-2xl mb-4 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <div className="w-7 h-7 rounded-xl bg-orange-500 text-white flex items-center justify-center shrink-0 shadow-sm shadow-orange-500/30">
-            <Activity className="w-4 h-4" />
-          </div>
-          <div className="text-[11px] leading-tight">
-            <span className="font-bold text-slate-800">
-              {dayName ? `${dayName}` : 'Динамический перерасчет'}:
-              {dayOffset !== 0 && (
-                <span className="text-orange-600 font-bold ml-1">
-                  ({dayOffset > 0 ? `+${dayOffset}` : dayOffset} ккал)
-                </span>
-              )}
-            </span>
-            <div className="text-slate-600 mt-0.5">
-              База дня <span className="font-bold">{animTargetBase}</span> + Нагрузка <span className="font-bold text-emerald-600">+{animActiveBurned}</span> = <span className="font-extrabold text-orange-600">{animDynamicTarget} ккал</span>
-            </div>
-          </div>
-        </div>
-
-        {totalActiveBurned > 0 && (
-          <span className="text-[10px] font-extrabold text-amber-700 bg-amber-100 px-2 py-0.5 rounded-full border border-amber-300 shrink-0">
-            +{animActiveBurned} ккал
-          </span>
-        )}
+        <h2 className="font-bold text-slate-900">Баланс калорий</h2>
+        <span className="text-xs font-semibold text-slate-500">{dayName} · {dayOffset > 0 ? '+' : ''}{dayOffset} ккал</span>
       </div>
 
       {/* Main Ring & Counter Container */}
       <div className="flex flex-col items-center justify-center my-1 relative">
-        <div className="relative w-[200px] h-[200px] flex items-center justify-center">
+        <div className="relative w-[158px] h-[158px] flex items-center justify-center">
           {/* SVG Progress Arc */}
           <svg width={size} height={size} className="transform -rotate-90">
             {/* Background Circle */}
@@ -190,12 +151,12 @@ export const CalorieWidget: React.FC<CalorieWidgetProps> = ({
               initial={{ scale: 0.95 }}
               animate={{ scale: 1 }}
               transition={{ duration: 0.2 }}
-              className="text-3xl font-extrabold text-slate-900 tracking-tight leading-none"
+              className="text-2xl font-extrabold text-slate-900 tracking-tight leading-none"
             >
-              {animRemaining >= 0 ? animRemaining.toLocaleString('ru-RU') : `0`}
+              {Math.abs(animRemaining).toLocaleString('ru-RU')}
             </motion.span>
             <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider mt-1">
-              {remainingCalories < 0 ? 'Превышение!' : 'ккал осталось'}
+              {remainingCalories < 0 ? 'ккал сверх цели' : 'ккал осталось'}
             </span>
 
             {/* Burned Flame Badge inside circle */}
@@ -230,19 +191,19 @@ export const CalorieWidget: React.FC<CalorieWidgetProps> = ({
       </div>
 
       {/* Macro Nutrients (БЖУ) & Fiber Section */}
-      <div className="mt-5 pt-4 border-t border-slate-100">
+      <div className="mt-3 pt-3 border-t border-slate-100">
         <div className="flex items-center justify-between mb-2">
           <div className="flex items-center gap-1">
             <Sparkles className="w-3.5 h-3.5 text-orange-500" />
-            <span className="text-xs font-bold text-slate-700">Динамический БЖУ под нагрузку</span>
+            <span className="text-xs font-bold text-slate-700">Питательные вещества</span>
           </div>
-          <span className="text-[10px] text-slate-400 font-medium">Факт / Адапт. цель</span>
+          <span className="text-[10px] text-slate-400 font-medium">Факт / цель</span>
         </div>
 
         <div className="grid grid-cols-4 gap-2">
           {/* Protein (Белки) */}
           <div className="bg-slate-50/80 p-2 rounded-xl border border-slate-100">
-            <div className="flex justify-between items-baseline mb-1">
+            <div className="flex flex-wrap gap-0.5 justify-between items-baseline mb-1">
               <span className="text-[11px] font-semibold text-slate-700">Белки</span>
               <span className="text-[10px] text-slate-400 font-bold">{animProtein}г</span>
             </div>
@@ -257,7 +218,7 @@ export const CalorieWidget: React.FC<CalorieWidgetProps> = ({
 
           {/* Fats (Жиры) */}
           <div className="bg-slate-50/80 p-2 rounded-xl border border-slate-100">
-            <div className="flex justify-between items-baseline mb-1">
+            <div className="flex flex-wrap gap-0.5 justify-between items-baseline mb-1">
               <span className="text-[11px] font-semibold text-slate-700">Жиры</span>
               <span className="text-[10px] text-slate-400 font-bold">{animFat}г</span>
             </div>
@@ -272,7 +233,7 @@ export const CalorieWidget: React.FC<CalorieWidgetProps> = ({
 
           {/* Carbs (Углеводы) */}
           <div className="bg-slate-50/80 p-2 rounded-xl border border-slate-100">
-            <div className="flex justify-between items-baseline mb-1">
+            <div className="flex flex-wrap gap-0.5 justify-between items-baseline mb-1">
               <span className="text-[11px] font-semibold text-slate-700">Угл.</span>
               <span className="text-[10px] text-slate-400 font-bold">{animCarb}г</span>
             </div>
@@ -287,7 +248,7 @@ export const CalorieWidget: React.FC<CalorieWidgetProps> = ({
 
           {/* Fiber (Клетчатка) */}
           <div className="bg-slate-50/80 p-2 rounded-xl border border-slate-100">
-            <div className="flex justify-between items-baseline mb-1">
+            <div className="flex flex-wrap gap-0.5 justify-between items-baseline mb-1">
               <span className="text-[11px] font-semibold text-slate-700">Клетч.</span>
               <span className="text-[10px] text-slate-400 font-bold">{animFiber}г</span>
             </div>
