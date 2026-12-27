@@ -272,7 +272,7 @@ export function DiaryNav({ tab, onTab, onAdd, onStats, onCoach, future }: NavPro
         aria-hidden="true"
         className="fit-nav-highlight"
         initial={false}
-        animate={{ x: index * 100 + '%' }}
+        animate={{ left: index * 20 + '%' }}
         transition={reduce ? { duration: 0 } : { type: 'spring', stiffness: 480, damping: 31, mass: 0.72 }}
       />
       {items.map((item) =>
