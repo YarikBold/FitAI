@@ -14,7 +14,8 @@ test('Charts use local calendar days and the newest measurement per day, includi
   for (const hour of [0, 23]) {
     const days = progressDays(weights, meals, new Date(2026, 2, 31, hour, 15));
     assert.equal(new Set(days.map((day) => day.date)).size, 30);
-    assert.deepEqual(days[0], { date: '02.03', weight: 70, calories: undefined });
+    assert.deepEqual(days[0], { date: '02.03', weight: undefined, calories: undefined });
+    assert.equal(days.filter((day) => day.weight !== undefined).length, 1);
     assert.deepEqual(days.at(-1), { date: '31.03', weight: 71, calories: 300 });
   }
   assert.deepEqual(

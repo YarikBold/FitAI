@@ -116,7 +116,9 @@ export const WeightModal: React.FC<WeightModalProps> = ({
                   key={item.id}
                   className="p-2.5 bg-slate-50 dark:bg-slate-800/80 rounded-xl border border-slate-100 dark:border-slate-700/80 flex items-center justify-between text-xs group"
                 >
-                  <span className="text-slate-500 dark:text-slate-400 font-medium">{item.date}</span>
+                  <span className="text-slate-500 dark:text-slate-400 font-medium">
+                    {item.date.split('-').reverse().join('.')}
+                  </span>
                   <div className="flex items-center gap-2">
                     <span className="font-extrabold text-slate-900 dark:text-slate-100">
                       {item.weight_kg} кг

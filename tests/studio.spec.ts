@@ -580,6 +580,8 @@ test('Backdated weight does not replace the current measurement and charts load 
   await page.getByLabel('Закрыть замеры').click();
   await page.getByTitle('Графики прогресса').click();
   await expect(page.getByText('Статистика (30 дней)')).toBeVisible();
+  await expect(page.getByText(/Последний замер/)).toContainText('73.5 кг');
+  await expect(page.getByText(/За 30 дней нет записей о питании/)).toBeVisible();
   await expect(page.locator('.recharts-surface').first()).toBeVisible();
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
   if (process.env.FITAI_SCREENSHOTS)

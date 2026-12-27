@@ -29,6 +29,9 @@ export const ProgressChartModal: React.FC<ProgressChartModalProps> = ({
   meals,
 }) => {
   const chartData = useMemo(() => progressDays(weights, meals, new Date()), [weights, meals]);
+  const measurements = chartData.filter((day) => day.weight !== undefined);
+  const last = measurements.at(-1);
+  const hasMeals = chartData.some((day) => day.calories !== undefined);
 
   if (!isOpen) return null;
 
@@ -64,45 +67,63 @@ export const ProgressChartModal: React.FC<ProgressChartModalProps> = ({
                 <Activity className="w-4 h-4 text-emerald-500" />
                 Динамика веса (кг)
               </h3>
-              <div className="h-48">
-                <ResponsiveContainer width="100%" height="100%">
-                  <LineChart data={chartData} margin={{ top: 5, right: 5, left: -20, bottom: 0 }}>
-                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#cbd5e1" opacity={0.2} />
-                    <XAxis
-                      dataKey="date"
-                      tick={{ fontSize: 10, fill: '#94a3b8' }}
-                      tickMargin={8}
-                      axisLine={false}
-                      tickLine={false}
-                    />
-                    <YAxis
-                      domain={['auto', 'auto']}
-                      tick={{ fontSize: 10, fill: '#94a3b8' }}
-                      axisLine={false}
-                      tickLine={false}
-                      tickFormatter={(val) => val.toFixed(1)}
-                    />
-                    <Tooltip
-                      contentStyle={{
-                        borderRadius: '12px',
-                        border: 'none',
-                        boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)',
-                        backgroundColor: 'var(--tw-colors-white)',
-                      }}
-                      labelStyle={{ color: '#64748b', fontWeight: 'bold', marginBottom: '4px' }}
-                    />
-                    <Line
-                      type="monotone"
-                      dataKey="weight"
-                      name="Вес (кг)"
-                      stroke="#10b981"
-                      strokeWidth={3}
-                      dot={{ r: 2 }}
-                      activeDot={{ r: 6, fill: '#10b981', stroke: '#fff', strokeWidth: 2 }}
-                    />
-                  </LineChart>
-                </ResponsiveContainer>
-              </div>
+              {last ? (
+                <>
+                  <p className="mb-3 text-xs text-slate-600 dark:text-slate-300">
+                    Последний замер · {last.date} · <strong>{last.weight} кг</strong>
+                  </p>
+                  <div className="h-48">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <LineChart data={chartData} margin={{ top: 5, right: 5, left: -20, bottom: 0 }}>
+                        <CartesianGrid
+                          strokeDasharray="3 3"
+                          vertical={false}
+                          stroke="#cbd5e1"
+                          opacity={0.2}
+                        />
+                        <XAxis
+                          dataKey="date"
+                          tick={{ fontSize: 10, fill: '#94a3b8' }}
+                          tickMargin={8}
+                          axisLine={false}
+                          tickLine={false}
+                        />
+                        <YAxis
+                          domain={['auto', 'auto']}
+                          tick={{ fontSize: 10, fill: '#94a3b8' }}
+                          axisLine={false}
+                          tickLine={false}
+                          tickFormatter={(val) => val.toFixed(1)}
+                        />
+                        <Tooltip
+                          contentStyle={{
+                            borderRadius: '12px',
+                            border: 'none',
+                            boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)',
+                            backgroundColor: 'var(--tw-colors-white)',
+                          }}
+                          labelStyle={{ color: '#64748b', fontWeight: 'bold', marginBottom: '4px' }}
+                        />
+                        <Line
+                          type="linear"
+                          connectNulls
+                          isAnimationActive={false}
+                          dataKey="weight"
+                          name="Вес (кг)"
+                          stroke="#10b981"
+                          strokeWidth={3}
+                          dot={{ r: 3, fill: '#10b981' }}
+                          activeDot={{ r: 6, fill: '#10b981', stroke: '#fff', strokeWidth: 2 }}
+                        />
+                      </LineChart>
+                    </ResponsiveContainer>
+                  </div>
+                </>
+              ) : (
+                <p className="text-sm text-slate-600 dark:text-slate-300">
+                  За 30 дней нет замеров. Добавьте вес в дневник, чтобы увидеть динамику.
+                </p>
+              )}
             </div>
 
             {/* Calories Chart */}
@@ -111,37 +132,43 @@ export const ProgressChartModal: React.FC<ProgressChartModalProps> = ({
                 <Flame className="w-4 h-4 text-orange-500" />
                 Калории (ккал)
               </h3>
-              <div className="h-48">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={chartData} margin={{ top: 5, right: 5, left: -20, bottom: 0 }}>
-                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#cbd5e1" opacity={0.2} />
-                    <XAxis
-                      dataKey="date"
-                      tick={{ fontSize: 10, fill: '#94a3b8' }}
-                      tickMargin={8}
-                      axisLine={false}
-                      tickLine={false}
-                    />
-                    <YAxis tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={false} tickLine={false} />
-                    <Tooltip
-                      cursor={{ fill: 'rgba(148, 163, 184, 0.1)' }}
-                      contentStyle={{
-                        borderRadius: '12px',
-                        border: 'none',
-                        boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)',
-                      }}
-                      labelStyle={{ color: '#64748b', fontWeight: 'bold', marginBottom: '4px' }}
-                    />
-                    <Bar
-                      dataKey="calories"
-                      name="Калории"
-                      fill="#f97316"
-                      radius={[4, 4, 0, 0]}
-                      maxBarSize={40}
-                    />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
+              {hasMeals ? (
+                <div className="h-48">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={chartData} margin={{ top: 5, right: 5, left: -20, bottom: 0 }}>
+                      <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#cbd5e1" opacity={0.2} />
+                      <XAxis
+                        dataKey="date"
+                        tick={{ fontSize: 10, fill: '#94a3b8' }}
+                        tickMargin={8}
+                        axisLine={false}
+                        tickLine={false}
+                      />
+                      <YAxis tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={false} tickLine={false} />
+                      <Tooltip
+                        cursor={{ fill: 'rgba(148, 163, 184, 0.1)' }}
+                        contentStyle={{
+                          borderRadius: '12px',
+                          border: 'none',
+                          boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)',
+                        }}
+                        labelStyle={{ color: '#64748b', fontWeight: 'bold', marginBottom: '4px' }}
+                      />
+                      <Bar
+                        dataKey="calories"
+                        name="Калории"
+                        fill="#f97316"
+                        radius={[4, 4, 0, 0]}
+                        maxBarSize={40}
+                      />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              ) : (
+                <p className="text-sm text-slate-600 dark:text-slate-300">
+                  За 30 дней нет записей о питании. График появится после первого приёма пищи.
+                </p>
+              )}
             </div>
           </div>
         </motion.div>
