@@ -1029,3 +1029,68 @@ test('Fasting options open above navigation, back closes them and missing bot co
   await expect(page.getByText('Отправка напоминаний через бота пока не подключена.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Включить и проверить' })).toHaveCount(0);
 });
+
+test('Floating menu follows the selected tab and keeps the raised action clear of Telegram controls', async ({
+  page,
+  browserName,
+}) => {
+  const { errors } = await openDiary(page);
+  const nav = page.getByRole('navigation', { name: 'Разделы FitAI' });
+  const add = nav.getByRole('button', { name: 'Добавить запись' });
+  const pill = nav.locator('.fit-nav-highlight');
+  const aligned = async () =>
+    expect
+      .poll(() =>
+        pill.evaluate((e) => {
+          const rect = e.getBoundingClientRect();
+          const target = e.parentElement!.querySelector('[aria-current]')!.getBoundingClientRect();
+          return Math.abs(rect.left - target.left) + Math.abs(rect.width - target.width);
+        }),
+      )
+      .toBeLessThan(1);
+  const screenshot = async (name: string) => {
+    if (browserName === 'chromium' && process.env.FITAI_SCREENSHOTS) {
+      await page.waitForTimeout(500);
+      await page.screenshot({ path: process.env.FITAI_SCREENSHOTS + '/' + name + '.png' });
+    }
+  };
+  await expect(nav.getByRole('button')).toHaveCount(5);
+  for (const width of [320, 375, 430, 768, 1280]) {
+    await page.setViewportSize({ width, height: 812 });
+    await aligned();
+    const bar = await nav.boundingBox(),
+      disc = await add.boundingBox();
+    expect(bar!.x).toBeGreaterThan(8);
+    expect(bar!.width).toBeLessThanOrEqual(355);
+    expect(disc!.width).toEqual(disc!.height);
+    expect(disc!.y).toBeLessThan(bar!.y);
+    expect(Math.abs(disc!.x + disc!.width / 2 - width / 2)).toBeLessThan(1);
+    if (width === 375) await screenshot('nav-light');
+  }
+  await page.setViewportSize({ width: 320, height: 680 });
+  await page.getByTitle('Тёмная тема').click();
+  await nav.getByTitle('График тренировок').click();
+  await aligned();
+  await screenshot('nav-sport');
+  await page.evaluate(() => window.dispatchEvent(new Event('tg-back')));
+  await expect(nav.getByRole('button', { name: 'Дневник' })).toHaveAttribute('aria-current', 'page');
+  await aligned();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await screenshot('nav-dark');
+  await add.click();
+  await expect(page.getByRole('dialog', { name: 'Добавить в дневник' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(add).toBeFocused();
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  for (const title of ['Графики прогресса', 'ИИ-Тренер']) {
+    const action = nav.getByTitle(title);
+    await action.click();
+    await expect(action).toHaveAttribute('aria-current', 'page');
+    await aligned();
+    await page.evaluate(() => window.dispatchEvent(new Event('tg-back')));
+    await expect(nav.getByRole('button', { name: 'Дневник' })).toHaveAttribute('aria-current', 'page');
+    await aligned();
+  }
+  expect(errors).toEqual([]);
+});

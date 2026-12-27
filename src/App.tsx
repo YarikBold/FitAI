@@ -1134,7 +1134,13 @@ function Diary({
               </a>
             </main>
             <DiaryNav
-              tab={activeTab}
+              tab={
+                isStatsModalOpen
+                  ? 'stats'
+                  : aiCoachModal.isOpen && aiCoachModal.tab === 'chat'
+                    ? 'coach'
+                    : activeTab
+              }
               onTab={(tab) => {
                 setActiveTab(tab);
                 window.scrollTo({ top: 0, behavior: reduce ? 'instant' : 'smooth' });

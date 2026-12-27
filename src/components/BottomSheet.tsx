@@ -235,48 +235,75 @@ export function BottomSheet(props: Props) {
   return <AnimatePresence>{props.page && <Sheet key="sheet" {...props} />}</AnimatePresence>;
 }
 
+type DiaryTab = 'diary' | 'schedule';
 interface NavProps {
-  tab: 'diary' | 'schedule';
-  onTab: (s: 'diary' | 'schedule') => void;
+  tab: DiaryTab | 'stats' | 'coach';
+  onTab: (s: DiaryTab) => void;
   onAdd: () => void;
   onStats: () => void;
   onCoach: () => void;
   future: boolean;
 }
+
 export function DiaryNav({ tab, onTab, onAdd, onStats, onCoach, future }: NavProps) {
+  const reduce = useReducedMotion();
+  const items = [
+    { id: 'diary', label: 'Дневник', title: 'Дневник', Icon: BookOpen, action: () => onTab('diary') },
+    {
+      id: 'schedule',
+      label: 'Спорт',
+      title: 'График тренировок',
+      Icon: Dumbbell,
+      action: () => onTab('schedule'),
+    },
+    {
+      id: 'add',
+      label: future ? 'Будущий день заблокирован' : 'Добавить запись',
+      Icon: future ? Lock : Plus,
+      action: onAdd,
+    },
+    { id: 'stats', label: 'Прогресс', title: 'Графики прогресса', Icon: ChartNoAxesColumn, action: onStats },
+    { id: 'coach', label: 'Тренер', title: 'ИИ-Тренер', Icon: Sparkles, action: onCoach },
+  ] as const;
+  const index = items.findIndex((item) => item.id === tab);
   return (
     <nav aria-label="Разделы FitAI" className="fit-nav">
-      <button aria-current={tab === 'diary' ? 'page' : undefined} onClick={() => onTab('diary')}>
-        <BookOpen />
-        Дневник
-      </button>
-      <button
-        aria-current={tab === 'schedule' ? 'page' : undefined}
-        title="График тренировок"
-        onClick={() => onTab('schedule')}
-      >
-        <Dumbbell />
-        <span className="fit-long">Тренировки</span>
-        <span className="fit-short">Спорт</span>
-      </button>
-      <motion.button
-        whileTap={{ scale: 0.88, rotate: 12 }}
-        disabled={future}
-        title={future ? 'Будущий день заблокирован' : 'Добавить запись'}
-        aria-haspopup="dialog"
-        className="fit-add"
-        onClick={onAdd}
-      >
-        {future ? <Lock /> : <Plus />}
-      </motion.button>
-      <button title="Графики прогресса" onClick={onStats}>
-        <ChartNoAxesColumn />
-        Прогресс
-      </button>
-      <button title="ИИ-Тренер" onClick={onCoach}>
-        <Sparkles />
-        Тренер
-      </button>
+      <motion.span
+        aria-hidden="true"
+        className="fit-nav-highlight"
+        initial={false}
+        animate={{ x: index * 100 + '%' }}
+        transition={reduce ? { duration: 0 } : { type: 'spring', stiffness: 480, damping: 31, mass: 0.72 }}
+      />
+      {items.map((item) =>
+        item.id === 'add' ? (
+          <motion.button
+            key={item.id}
+            whileTap={reduce ? undefined : { scale: 0.9, rotate: 15, y: 3 }}
+            transition={{ type: 'spring', stiffness: 480, damping: 21 }}
+            disabled={future}
+            title={item.label}
+            aria-label={item.label}
+            aria-haspopup="dialog"
+            className="fit-add"
+            onClick={item.action}
+          >
+            <item.Icon aria-hidden="true" size={future ? 23 : 32} strokeWidth={2.5} />
+          </motion.button>
+        ) : (
+          <button
+            key={item.id}
+            className="fit-nav-item"
+            aria-current={tab === item.id ? 'page' : undefined}
+            aria-label={item.label}
+            title={item.title}
+            onClick={item.action}
+          >
+            <item.Icon aria-hidden="true" />
+            <span aria-hidden="true">{item.label}</span>
+          </button>
+        ),
+      )}
     </nav>
   );
 }

@@ -352,15 +352,9 @@ html[data-telegram] .fit-bot {
   }
 }
 @media (min-width: 760px) {
-  .fitai-scroll,
-  .fit-nav {
-    max-width: 984px;
-  }
   .fitai-scroll {
+    max-width: 984px;
     --gutter: 24px;
-  }
-  .fit-nav {
-    padding-inline: 7%;
   }
   .fit-diary,
   .fit-schedule {
