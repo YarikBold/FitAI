@@ -73,12 +73,13 @@ export async function executeGeminiWithRotation<T>(
         errMessage.includes('over_query_limit') ||
         errMessage.includes('limit');
 
+      // The SDK can surface a request deadline as a native fetch AbortError
+      // without a provider HTTP status or the word "timeout" in its message.
+      const deadline =
+        err?.status === 504 || /abort|timed? ?out|timeout/i.test(String(err?.name) + ' ' + errMessage);
       const isNetworkTransient =
+        deadline ||
         errMessage.includes('econnreset') ||
-        errMessage.includes('etimedout') ||
-        errMessage.includes('timed out') ||
-        errMessage.includes('timeout') ||
-        err?.status === 504 ||
         errMessage.includes('fetch failed') ||
         errMessage.includes('socket hang up') ||
         errMessage.includes('500') ||
@@ -98,7 +99,9 @@ export async function executeGeminiWithRotation<T>(
               ? '503 High Demand / Unavailable'
               : isRateLimitOrQuota
                 ? 'Rate limit / Quota (429/403)'
-                : 'Transient network error'
+                : deadline
+                  ? 'Request deadline'
+                  : 'Transient network error'
           }).${attempts < MAX_RETRIES ? ' Retrying shortly.' : ' Retry budget exhausted.'}`,
         );
 

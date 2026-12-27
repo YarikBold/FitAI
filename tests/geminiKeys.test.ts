@@ -2,8 +2,34 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { configuredKeys, getEntryModel, keyNames } from '../server/geminiKeys';
 import { checkPreviewKeys } from '../scripts/check-gemini';
+import { executeGeminiWithRotation } from '../src/lib/geminiKeyRotation';
 
 const preview = { VERCEL_ENV: 'preview', VERCEL_GIT_COMMIT_REF: 'feat/studio-integration' };
+
+test('A fetch deadline retries once on the next key without logging request details', async (t) => {
+  const saved = new Map(keyNames.map((name) => [name, process.env[name]]));
+  t.after(() => {
+    for (const [name, value] of saved) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  });
+  for (const name of keyNames) delete process.env[name];
+  process.env.GEMINI_API_KEY = 'first-fixture';
+  process.env.GEMINI_API_KEY_2 = 'second-fixture';
+  const warnings: string[] = [];
+  t.mock.method(console, 'warn', (message: string) => warnings.push(message));
+  const tried: number[] = [];
+  const result = await executeGeminiWithRotation(async (_client, key, attempt) => {
+    tried.push(key);
+    if (!attempt) throw new DOMException('private input', 'AbortError');
+    return 'ok';
+  });
+  assert.equal(result, 'ok');
+  assert.deepEqual(tried, [0, 1]);
+  assert.match(warnings.join(' '), /Request deadline/);
+  assert.doesNotMatch(warnings.join(' '), /private input|fixture/);
+});
 
 test('Quick entry honors dedicated and project-wide model choices', () => {
   assert.equal(getEntryModel({}), 'gemini-3.1-flash-lite');
