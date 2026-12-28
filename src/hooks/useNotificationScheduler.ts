@@ -13,7 +13,7 @@ import {
   NOTIFICATION_TEMPLATES,
   getRandomTemplate,
 } from '../lib/notificationTemplates';
-import { telegramEnabled } from '../lib/telegram';
+import { currentPlan, telegramEnabled } from '../lib/telegram';
 import {
   getLocalDateString,
   getUserKeyPrefix,
@@ -89,7 +89,7 @@ export function useNotificationScheduler({ foodLogs = [], userEmail }: UseNotifi
   useEffect(() => {
     let active = true;
     const runTimeBasedChecks = async () => {
-      if (!active || document.hidden) return;
+      if (!active || document.hidden || currentPlan()) return;
       const now = new Date();
       const currentHour = now.getHours();
 

@@ -480,3 +480,100 @@ html[data-telegram] .fit-bot {
 .dark .fit-food-panel :is(.text-slate-700, .text-slate-800, .text-slate-900) {
   color: var(--ink);
 }
+.fit-reminders {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.fit-reminders p,
+.fit-reminder-toggle small {
+  color: var(--dim);
+  font-size: 12px;
+  line-height: 1.45;
+  font-weight: 450;
+}
+.fit-reminder-toggle,
+.fit-reminder-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 50px;
+  text-align: left;
+  font-size: 13px;
+  font-weight: 600;
+}
+.fit-reminder-toggle {
+  padding: 10px 12px;
+  border-radius: 16px;
+  background: var(--mint);
+  color: var(--pine);
+}
+.fit-reminder-toggle span:first-of-type,
+.fit-reminder-row label {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.fit-reminder-toggle small {
+  display: block;
+  margin-top: 3px;
+}
+.fit-reminder-row {
+  border-bottom: 1px solid var(--hair);
+  padding: 5px 0;
+}
+.fit-reminder-row svg {
+  color: var(--pine);
+  flex: none;
+}
+.fit-profile .fit-block .fit-reminder-row input[type='time'] {
+  width: 130px;
+  max-width: 54%;
+  border: 1px solid var(--hair);
+  border-radius: 11px;
+  padding: 4px;
+  min-height: 40px;
+  font-variant-numeric: tabular-nums;
+}
+.fit-reminder-row input[type='checkbox'] {
+  appearance: none;
+  display: block;
+  flex: none;
+  width: 38px;
+  height: 24px;
+  border-radius: 15px;
+  background: var(--dim);
+  padding: 3px;
+  cursor: pointer;
+}
+.fit-reminder-row input:checked {
+  background: var(--apricot);
+}
+.fit-reminder-row input[type='checkbox']::before {
+  content: '';
+  display: block;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: white;
+  transition: transform 0.18s;
+}
+.fit-reminder-row input:checked::before {
+  transform: translateX(14px);
+  background: #281c13;
+}
+.fit-reminders fieldset p {
+  margin: 8px 0;
+}
+.fit-reminders button:disabled {
+  opacity: 0.55;
+}
+@media (max-width: 365px) {
+  .fit-reminder-row svg {
+    display: none;
+  }
+  .fit-reminder-row {
+    gap: 6px;
+  }
+}

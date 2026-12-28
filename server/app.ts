@@ -1,3 +1,4 @@
+import { installClock, reminders, scheduled } from './reminders.js';
 import { sendReminder } from './telegramMessages.js';
 import { installIntegrations } from './integrations.js';
 import { analysis, entry, responses, geminiStatus, weeklyPlan, adaptedWorkout } from './geminiValidation.js';
@@ -11,6 +12,7 @@ dotenv.config({ path: ['.env.local', '.env'], quiet: true });
 
 const app = express();
 installIntegrations(app);
+installClock(app);
 
 // Increase payload limit for base64 image uploads
 
@@ -23,6 +25,7 @@ app.get('/api/health', (req, res) => {
   res.json({
     status: 'ok',
     telegramNotifications: Boolean(process.env.TELEGRAM_BOT_TOKEN),
+    telegramSchedule: scheduled(),
     commit: process.env.VERCEL_GIT_COMMIT_SHA?.match(/^[0-9a-f]{40}$/)?.[0],
     server_now: new Date().toISOString(),
     server_timestamp: Date.now(),
@@ -37,13 +40,21 @@ app.post('/api/telegram-webhook', async (req, res) => {
     if (!process.env.TELEGRAM_BOT_TOKEN || !secret || req.get('X-Telegram-Bot-Api-Secret-Token') !== secret)
       return res.sendStatus(403);
     const update = req.body;
-    const msg = update?.message || update?.callback_query?.message;
+    const msg = update?.message;
     if (!msg || !msg.chat?.id) {
       return res.status(200).json({ ok: true, ignored: 'no_chat_id' });
     }
 
     const chatId = msg.chat.id;
-    const rawText = (msg.text || '').trim();
+    if (
+      typeof msg.text !== 'string' ||
+      !Number.isSafeInteger(chatId) ||
+      chatId <= 0 ||
+      msg.from?.is_bot ||
+      (msg.date && Date.now() / 1000 - msg.date > 300)
+    )
+      return res.json({ ok: true });
+    const rawText = msg.text.trim();
     const rawCommand = rawText.split(' ')[0].toLowerCase();
     const command = rawCommand.split('@')[0];
     const botToken = process.env.TELEGRAM_BOT_TOKEN!;
@@ -51,14 +62,16 @@ app.post('/api/telegram-webhook', async (req, res) => {
     if (!appUrl?.startsWith('https://')) return res.sendStatus(503);
 
     if (msg.chat.type !== 'private' || !rawCommand.startsWith('/')) return res.json({ ok: true });
+    if (command === '/stop' && scheduled()) await reminders('stop', { chat: chatId });
     const commands: Record<string, [string, string]> = {
+      '/stop': ['welcome', 'Уведомления отключены.\n\nСнова включить их можно в профиле FitAI.'],
       '/start': [
         'welcome',
-        'Добро пожаловать в FitAI!\n\nОткрой дневник, чтобы добавить еду, записать тренировку или посмотреть прогресс.',
+        'Добро пожаловать в FitAI!\n\nОткрой дневник, чтобы добавить еду, записать тренировку или посмотреть прогресс. Расписание уведомлений настраивается в профиле. Отключить их можно командой /stop.',
       ],
       '/help': [
         'welcome',
-        'Как пользоваться FitAI\n\n/water — вода\n/food — питание\n/steps — шаги\n/workout — спорт\n/stats — прогресс\n/coach — тренер\n/fasting — таймер питания',
+        'Как пользоваться FitAI\n\n/water — вода\n/food — питание\n/steps — шаги\n/workout — спорт\n/stats — прогресс\n/coach — тренер\n/fasting — таймер питания\n/stop — отключить уведомления',
       ],
       '/stats': [
         'stats',

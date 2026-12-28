@@ -1,5 +1,5 @@
 import { NotificationBanner } from './NotificationBanner';
-import { enableTelegram, disableTelegram, telegramEnabled } from '../lib/telegram';
+import { ReminderSettings, type ScheduleHandle } from './ReminderSettings';
 import React, { useState, useEffect, useRef } from 'react';
 import {
   User,
@@ -52,7 +52,9 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   const { url } = getSupabaseConfig();
   const isSupabaseConnected = Boolean(url);
 
+  const scheduleRef = useRef<ScheduleHandle>(null);
   const [hasBot, setHasBot] = useState<boolean>();
+  const [cloud, setCloud] = useState(false);
   const inMiniApp = Boolean(window.Telegram?.WebApp?.initData);
   useEffect(() => {
     if (!isOpen || !inMiniApp || currentUserEmail === 'demo') return;
@@ -60,25 +62,16 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
     fetch('/api/health', { signal: controller.signal })
       .then((r) => r.json())
       .then((data) => {
-        if (!controller.signal.aborted) setHasBot(data.telegramNotifications);
+        if (!controller.signal.aborted) {
+          setHasBot(data.telegramNotifications);
+          setCloud(data.telegramSchedule === true);
+        }
       })
       .catch(() => {
-        /* The delivery endpoint still reports failures. */
+        if (!controller.signal.aborted) setHasBot(false);
       });
     return () => controller.abort();
   }, [isOpen, inMiniApp, currentUserEmail]);
-  const [telegramOn, setTelegramOn] = useState(telegramEnabled);
-  const [sendingTest, setSendingTest] = useState(false);
-  const [telegramNotice, setTelegramNotice] = useState('');
-  useEffect(() => {
-    if (isOpen) {
-      setTelegramOn(telegramEnabled());
-      setTelegramNotice('');
-    }
-    const sync = () => setTelegramOn(telegramEnabled());
-    window.addEventListener('fitai-telegram-consent', sync);
-    return () => window.removeEventListener('fitai-telegram-consent', sync);
-  }, [isOpen]);
   const [isSyncing, setIsSyncing] = useState(false);
   const [syncSuccess, setSyncSuccess] = useState(false);
 
@@ -207,8 +200,9 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
     updateFormDataAndRecalculate({});
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (scheduleRef.current && !(await scheduleRef.current.save())) return;
     const finalAge = parseInt(rawAge, 10) || formData.age || 25;
     const finalWeight = parseFloat(rawWeight) || formData.weight_kg || 70;
     const finalTargetWeight = parseFloat(rawTargetWeight) || formData.target_weight_kg || finalWeight;
@@ -872,58 +866,26 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
           {/* Telegram Bot Notification Card */}
           <div className="fit-block">
             <h3>Уведомления в Telegram</h3>
-            <p>
-              {!inMiniApp
-                ? 'Откройте FitAI из Telegram, чтобы настроить напоминания.'
-                : hasBot === false
-                  ? 'Отправка напоминаний через бота пока не подключена.'
-                  : telegramOn
-                    ? 'Включены на этом устройстве. Напоминания приходят, пока FitAI открыт.'
-                    : 'Запомним выбор на этом устройстве. При включении бот отправит одно тестовое сообщение. Напоминания работают, пока FitAI открыт.'}
-            </p>
-            <div className="grid gap-2">
-              {!inMiniApp && (
+            {!inMiniApp ? (
+              <>
+                <p>Откройте FitAI из Telegram, чтобы настроить напоминания.</p>
                 <a
                   href="https://t.me/fitai_67Bot/fitai"
                   target="_blank"
                   rel="noopener noreferrer"
                   className="fit-quiet"
                 >
-                  <span>Открыть @fitai_67Bot</span>
+                  Открыть @fitai_67Bot
                 </a>
-              )}
-
-              {inMiniApp && hasBot !== false && currentUserEmail !== 'demo' && (
-                <button
-                  type="button"
-                  disabled={sendingTest}
-                  className="fit-quiet"
-                  onClick={async () => {
-                    if (telegramEnabled()) {
-                      disableTelegram();
-                      setTelegramOn(false);
-                      setTelegramNotice('Напоминания отключены.');
-                      return;
-                    }
-                    setSendingTest(true);
-                    const ok = await enableTelegram();
-                    setSendingTest(false);
-                    setTelegramOn(ok);
-                    setTelegramNotice(
-                      ok
-                        ? 'Тестовое сообщение отправлено.'
-                        : 'Откройте Mini App заново и проверьте доступ бота.',
-                    );
-                  }}
-                >
-                  {sendingTest ? 'Проверяем…' : telegramOn ? 'Отключить' : 'Включить и проверить'}
-                </button>
-              )}
-            </div>
-            {telegramNotice && (
-              <p className="text-xs" role="status">
-                {telegramNotice}
-              </p>
+              </>
+            ) : currentUserEmail === 'demo' ? (
+              <p>Для уведомлений войдите в свой аккаунт.</p>
+            ) : hasBot === false ? (
+              <p>Отправка напоминаний через бота пока не подключена.</p>
+            ) : hasBot === undefined ? (
+              <p>Проверяем подключение…</p>
+            ) : (
+              <ReminderSettings ref={scheduleRef} key={currentUserEmail} cloud={cloud} />
             )}
           </div>
 

@@ -1379,3 +1379,75 @@ test('Workout focus stays readable on hover and selection in both themes', async
   }
   expect(errors).toEqual([]);
 });
+
+test('Server reminder plan saves per slot, restores after a fresh launch, no client repeats and can be disabled', async ({
+  page,
+  browserName,
+}) => {
+  await page.clock.install({ time: await page.evaluate(() => new Date().setHours(13, 59, 0, 0)) });
+  const { errors } = await openDiary(page);
+  let plan: any = null;
+  let sends = 0;
+  let fail = false;
+  await page.route('**/api/health', (r) =>
+    r.fulfill({ json: { telegramNotifications: true, telegramSchedule: true } }),
+  );
+  await page.route('**/api/telegram/session', (r) => r.fulfill({ json: { tag: 'test-pair', plan } }));
+  await page.route('**/api/telegram/notify', (r) => {
+    sends++;
+    return r.fulfill({ json: { tag: 'test-pair' } });
+  });
+  await page.route('**/api/telegram/schedule', (r) => {
+    const data = r.request().postDataJSON();
+    expect(data.initData).toBe('test');
+    expect(data.chat).toBeUndefined();
+    expect(data.uid).toBeUndefined();
+    if (fail) return r.fulfill({ status: 503, body: '' });
+    plan = data.action === 'off' ? null : data.plan;
+    return r.fulfill({ json: { tag: 'test-pair', ok: true, plan } });
+  });
+  await page.setViewportSize({ width: 360, height: 720 });
+  await page.getByTitle('Тёмная тема').click();
+  await page.getByTitle('Профиль и настройки').click();
+  const area = page.locator('.fit-reminders');
+  const open = area.getByRole('button', { name: /Расписание/ });
+  await open.click();
+  await area.getByRole('switch', { name: 'Завтрак' }).check();
+  const water = area.getByLabel('Время · Вода днём');
+  await water.fill('11:32');
+  await area.getByRole('switch', { name: 'Шаги' }).uncheck();
+  await water.scrollIntoViewIfNeeded();
+  if (process.env.FITAI_SCREENSHOTS && browserName === 'chromium')
+    await page.screenshot({ path: process.env.FITAI_SCREENSHOTS + '/reminders.png' });
+  expect(await area.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await area.getByText('Включить и проверить').click();
+  await expect(area.getByText('Тестовое сообщение отправлено.')).toBeVisible();
+  expect(plan.times.water).toBe('11:32');
+  expect(plan.times.breakfast).toBe('08:30');
+  expect(plan.times.steps).toBeNull();
+  await page.clock.fastForward(5 * 60000);
+  expect(sends).toBe(1);
+  await water.fill('11:43');
+  await area.getByText('Сохранить расписание').click();
+  await expect(area.getByText('Расписание сохранено.')).toBeVisible();
+  await page.evaluate(() =>
+    Object.keys(localStorage)
+      .filter((k) => k.startsWith('fitai_telegram_reminders'))
+      .forEach((k) => localStorage.removeItem(k)),
+  );
+  await page.reload();
+  await page.getByTitle('Профиль и настройки').click();
+  await expect(area.getByText('Отключить', { exact: true })).toBeVisible();
+  await open.click();
+  await expect(water).toHaveValue('11:43');
+  fail = true;
+  await area.getByText('Отключить', { exact: true }).click();
+  await expect(area.getByRole('status')).toContainText('не подтверждены');
+  expect(plan).not.toBeNull();
+  fail = false;
+  await area.getByText('Отключить', { exact: true }).click();
+  await expect(area.getByText('Напоминания отключены.')).toBeVisible();
+  expect(plan).toBeNull();
+  expect(sends).toBe(1);
+  expect(errors).toEqual([]);
+});

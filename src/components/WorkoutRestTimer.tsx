@@ -12,7 +12,7 @@ import {
   Minus,
 } from 'lucide-react';
 import { sendNotification } from '../lib/notifications';
-import { sendTelegramBotMessage } from '../lib/telegram';
+import { sendTelegramBotMessage, setRestDue } from '../lib/telegram';
 
 interface WorkoutRestTimerProps {
   initialSeconds?: number;
@@ -101,6 +101,12 @@ export const WorkoutRestTimer: React.FC<WorkoutRestTimerProps> = ({
     }
   };
 
+  const [deliveryFailed, setDeliveryFailed] = useState(false);
+  useEffect(() => {
+    const fail = () => setDeliveryFailed(true);
+    window.addEventListener('fitai-rest-failed', fail);
+    return () => window.removeEventListener('fitai-rest-failed', fail);
+  }, []);
   const endTimeRef = useRef<number | null>(null);
 
   // Countdown timer ticker with timestamp-based precision
@@ -158,16 +164,20 @@ export const WorkoutRestTimer: React.FC<WorkoutRestTimerProps> = ({
       setSecondsLeft(totalSeconds);
     }
     endTimeRef.current = Date.now() + timeToSet * 1000;
+    setDeliveryFailed(false);
+    setRestDue(endTimeRef.current);
     setShowFinishedAlert(false);
     setIsActive(true);
   };
 
   const handlePause = () => {
+    setRestDue(null);
     setIsActive(false);
     endTimeRef.current = null;
   };
 
   const handleReset = () => {
+    setRestDue(null);
     setIsActive(false);
     endTimeRef.current = null;
     setSecondsLeft(totalSeconds);
@@ -179,6 +189,7 @@ export const WorkoutRestTimer: React.FC<WorkoutRestTimerProps> = ({
     if (isActive) {
       setSecondsLeft(newTime);
       endTimeRef.current = Date.now() + newTime * 1000;
+      setRestDue(endTimeRef.current);
       if (newTime > totalSeconds) setTotalSeconds(newTime);
     } else {
       setTotalSeconds(newTime);
@@ -327,6 +338,7 @@ export const WorkoutRestTimer: React.FC<WorkoutRestTimerProps> = ({
       </div>
 
       {/* Finished Alert Banner */}
+      {deliveryFailed && <p role="status">Не удалось обновить таймер в Telegram.</p>}
       {showFinishedAlert && (
         <div className="bg-emerald-500/15 border border-emerald-500/40 rounded-xl p-2.5 flex items-center justify-between text-xs font-bold text-emerald-800 dark:text-emerald-200 animate-in fade-in slide-in-from-top-1">
           <div className="flex items-center gap-2">

@@ -1,3 +1,4 @@
+import { scheduled, reminders, parseAction } from './reminders.js';
 import { reminderTag, sendReminder } from './telegramMessages.js';
 import express, { type Express, type RequestHandler } from 'express';
 import { rateLimit } from 'express-rate-limit';
@@ -69,12 +70,13 @@ export function installIntegrations(app: Express) {
     if (!configuredKeys().length) return res.status(503).json({ error: 'Gemini не настроен на сервере.' });
     next();
   });
-  app.post(['/api/telegram/notify', '/api/telegram/session'], async (req, res) => {
+  app.post(['/api/telegram/notify', '/api/telegram/session', '/api/telegram/schedule'], async (req, res) => {
     const token = process.env.TELEGRAM_BOT_TOKEN;
     if (!token) return res.sendStatus(503);
     const { text, initData, category } = req.body || {};
     const session = req.path === '/api/telegram/session';
-    if (!session && (typeof text !== 'string' || !text.trim() || text.length > 4000))
+    const schedule = req.path === '/api/telegram/schedule';
+    if (!session && !schedule && (typeof text !== 'string' || !text.trim() || text.length > 4000))
       return res.sendStatus(400);
     let chat: number;
     try {
@@ -83,8 +85,22 @@ export function installIntegrations(app: Express) {
       return res.sendStatus(403);
     }
     const tag = reminderTag(res.locals.id, chat, token);
-    if (session) return res.json({ tag });
     try {
+      const pair = { uid: res.locals.id, chat };
+      if (session) return res.json({ tag, ...(scheduled() ? await reminders('session', pair) : {}) });
+      if (schedule) {
+        if (!scheduled()) return res.sendStatus(503);
+        const change = parseAction(req.body);
+        if (!change) return res.sendStatus(400);
+        const result = await reminders(change.action, { ...pair, ...change.data });
+        if (result.conflict) return res.sendStatus(409);
+        if (result.invalid) return res.sendStatus(400);
+        return res.json({ ...result, tag });
+      }
+      if (scheduled() && category !== 'welcome') {
+        const { plan } = await reminders('session', pair);
+        if (!plan || category !== 'fasting_closed' || !plan.fast) return res.sendStatus(409);
+      }
       const status = await sendReminder(token, chat, text, category);
       if (status !== 200) return res.sendStatus(status);
       return res.json({ ok: true, tag });
