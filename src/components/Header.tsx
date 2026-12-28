@@ -1,4 +1,5 @@
-import { Moon, Sun, Flame, FileText, LogOut } from 'lucide-react';
+import { Moon, Sun, FileText, LogOut } from 'lucide-react';
+import { BrandFlame } from './BrandFlame';
 import { useSyncStatus } from '../lib/syncStatus';
 interface HeaderProps {
   currentUserEmail?: string | null;
@@ -33,7 +34,7 @@ export function Header({
         title={failed ? 'Нажмите для синхронизации' : 'Статус синхронизации'}
         onClick={failed ? onSyncNow : onOpenSupabase}
       >
-        <Flame size={25} fill="#ffb077" color="#f36a39" />
+        <BrandFlame />
         FitAI
         <small className={failed || offline ? 'warn' : ''}>
           {demo

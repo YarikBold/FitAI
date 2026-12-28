@@ -158,6 +158,7 @@ test('Launch logo paints before the app and honours Telegram colours and reduced
   }
   await expect(page.getByPlaceholder('Почта аккаунта CalZen')).toBeVisible();
   await expect(logo).toBeHidden();
+  await expect(page.locator('.fit-login h1 .flame')).toHaveCSS('animation-name', 'none');
   await expect(page.locator('body')).toHaveAttribute('data-signals', '1');
 });
 
@@ -185,6 +186,17 @@ test('Launch logo stays animated during verification and yields to the diary', a
   }
   await expect(page.getByTitle('Добавить 250 мл')).toBeVisible();
   await expect(logo).toBeHidden();
+  await expect(logo.locator('.flame')).toHaveCSS('animation-play-state', 'paused');
+  const flame = page.locator('.fit-brand .flame');
+  await expect(flame).toHaveCSS('animation-name', 'fit-breathe');
+  await expect(flame).toHaveCSS('animation-play-state', 'running');
+  await expect(flame.locator('.heart')).toHaveCSS('animation-name', 'fit-flicker');
+  await expect(flame.locator('.ember')).toHaveCount(2);
+  const transform = () => flame.evaluate((el) => getComputedStyle(el).transform);
+  await expect.poll(transform).not.toBe(await transform());
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(flame).toHaveCSS('animation-name', 'none');
+  await expect(flame.locator('.heart')).toHaveCSS('animation-name', 'none');
   expect(errors).toEqual([]);
 });
 
@@ -677,8 +689,11 @@ test('Telegram header keeps cloud status clear of controls on small screens', as
   const { errors } = await openDiary(page);
   const header = page.locator('header').filter({ has: page.getByTitle('Профиль и настройки') });
   await expect(header.getByText('В облаке')).toBeVisible();
-  for (const width of [320, 360, 375, 390, 430, 480]) {
+  for (const width of [320, 360, 375, 390, 430, 480, 1024]) {
     await page.setViewportSize({ width, height: 812 });
+    await expect(header.locator('.fit-brand .flame')).toBeVisible();
+    if (width === 320 && process.env.FITAI_SCREENSHOTS)
+      await header.screenshot({ path: process.env.FITAI_SCREENSHOTS + '/brand-small.png' });
     await expect
       .poll(() =>
         header.evaluate((h) => {
@@ -698,6 +713,12 @@ test('Telegram header keeps cloud status clear of controls on small screens', as
   await page.setViewportSize({ width: 390, height: 844 });
   if (process.env.FITAI_SCREENSHOTS)
     await page.screenshot({ path: process.env.FITAI_SCREENSHOTS + '/header.png' });
+  await header.getByTitle('Тёмная тема').click();
+  await expect(header.locator('.fit-brand')).toHaveCSS('color', 'rgb(237, 248, 238)');
+  await expect(page.locator('.fitai-scroll')).toHaveCSS('background-color', 'rgb(14, 25, 23)');
+  await expect(header.locator('.fit-brand .flame')).toBeVisible();
+  if (process.env.FITAI_SCREENSHOTS)
+    await header.screenshot({ path: process.env.FITAI_SCREENSHOTS + '/brand-dark.png' });
   await header.getByTitle('Статус синхронизации').click();
   await expect(page.getByRole('dialog', { name: 'Синхронизация' })).toBeVisible();
   expect(errors).toEqual([]);

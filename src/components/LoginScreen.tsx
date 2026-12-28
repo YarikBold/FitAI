@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
+import { BrandFlame } from './BrandFlame';
 import {
   LoaderCircle,
-  Flame,
   Lock,
   Mail,
   Eye,
@@ -84,7 +84,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onDemo }) => {
       <div className="w-full max-w-sm m-auto rounded-[28px] p-6 text-white bg-[#173b32]">
         <div className="mb-6">
           <h1 className="flex items-center gap-2 text-3xl tracking-tight font-bold">
-            <Flame color="#ff8956" fill="#ffb57d" />
+            <BrandFlame />
             FitAI
           </h1>
           <p className="text-sm text-[#c2e0d4] mt-2">Дневник питания и тренировок</p>

@@ -103,6 +103,7 @@
   font-size: 15px;
 }
 .fit-brand {
+  white-space: nowrap;
   font-size: 23px;
   font-weight: 790;
   letter-spacing: -1.1px;
@@ -1210,7 +1211,7 @@
   .fit-schedule-days {
     gap: 2px;
   }
-  .fit-head .fit-brand svg {
-    display: none;
+  .fit-head .fit-brand {
+    font-size: 19px;
   }
 }

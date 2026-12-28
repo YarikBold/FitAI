@@ -112,11 +112,11 @@
         height: auto;
         overflow: visible;
       }
-      #fit-launch .ember {
+      .fit-flame-art .ember {
         opacity: 0;
       }
-      #fit-launch .flame,
-      #fit-launch .heart {
+      .fit-flame-art .flame,
+      .fit-flame-art .heart {
         transform-origin: 64px 105px;
       }
       #fit-launch .retry {
@@ -167,19 +167,19 @@
         #fit-launch .signature {
           animation: fit-rise 0.54s cubic-bezier(0.16, 0.88, 0.28, 1.12);
         }
-        #fit-launch .flame {
+        .fit-flame-art .flame {
           animation: fit-breathe 2.4s ease-in-out infinite;
         }
-        #fit-launch .heart {
+        .fit-flame-art .heart {
           animation: fit-flicker 1.2s ease-in-out infinite alternate;
         }
-        #fit-launch .tongue {
+        .fit-flame-art .tongue {
           animation: fit-bend 2.4s ease-in-out infinite;
         }
-        #fit-launch .ember {
+        .fit-flame-art .ember {
           animation: fit-ember 2.4s ease-out infinite;
         }
-        #fit-launch .second {
+        .fit-flame-art .second {
           animation-delay: -1.35s;
         }
         #fit-launch .word {
@@ -264,7 +264,7 @@
     <div id="fit-launch">
       <span role="status" aria-label="Загружаем FitAI" style="position: absolute"></span>
       <div class="signature" aria-hidden="true">
-        <svg viewBox="0 0 128 170" xmlns="http://www.w3.org/2000/svg">
+        <svg class="fit-flame-art" viewBox="0 0 128 170" xmlns="http://www.w3.org/2000/svg">
           <defs>
             <linearGradient id="fire" x1="0.76" y1="0.08" x2="0.32" y2="1">
               <stop stop-color="#ffab51" />
@@ -276,7 +276,7 @@
               <stop offset="1" stop-color="#ff962d" />
             </linearGradient>
           </defs>
-          <g class="flame">
+          <g id="fitai-flame" class="flame">
             <path
               class="tongue"
               fill="url(#fire)"
