@@ -1,3 +1,4 @@
+import { Choice } from './Choice';
 import { NotificationBanner } from './NotificationBanner';
 import { ReminderSettings, type ScheduleHandle } from './ReminderSettings';
 import React, { useState, useEffect, useRef } from 'react';
@@ -414,7 +415,8 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               >
                 Пол
               </label>
-              <select
+              <Choice
+                aria-label="Пол"
                 id="fit-gender"
                 value={formData.gender}
                 onChange={(e) => {
@@ -435,7 +437,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                 >
                   Женский
                 </option>
-              </select>
+              </Choice>
             </div>
           </div>
 
@@ -562,7 +564,8 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               <label htmlFor="fit-goal" className="text-[11px] font-bold text-slate-700 dark:text-slate-300">
                 Цель
               </label>
-              <select
+              <Choice
+                aria-label="Цель"
                 id="fit-goal"
                 value={formData.goal}
                 onChange={(e) => {
@@ -589,7 +592,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                 >
                   Набор массы
                 </option>
-              </select>
+              </Choice>
             </div>
             <div>
               <label
@@ -598,7 +601,8 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               >
                 Активность
               </label>
-              <select
+              <Choice
+                aria-label="Активность"
                 id="fit-activity"
                 value={formData.activity_level}
                 onChange={(e) => {
@@ -631,7 +635,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                 >
                   Высокая (5+ трен.)
                 </option>
-              </select>
+              </Choice>
             </div>
           </div>
 

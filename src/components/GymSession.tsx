@@ -1,3 +1,4 @@
+import { Choice } from './Choice';
 import { Technique, NextSet } from './GymTools';
 import { Circle } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -159,12 +160,12 @@ export function GymSession({ draft: d, lib, data, change, close, save, busy, err
           value={query}
           onChange={(ev) => search(ev.target.value)}
         />
-        <select aria-label="Группа мышц" value={group} onChange={(ev) => filter(ev.target.value)}>
+        <Choice aria-label="Группа мышц" value={group} onChange={(ev) => filter(ev.target.value)}>
           <option value="">Все группы мышц</option>
           {[...new Set(data.exercises.map(muscle))].sort().map((m) => (
             <option key={m}>{m}</option>
           ))}
-        </select>
+        </Choice>
         <div className="gym-results">
           {data.exercises
             .filter(
@@ -391,7 +392,7 @@ export function GymSession({ draft: d, lib, data, change, close, save, busy, err
                         Подход
                       </button>
                     </div>
-                    <select
+                    <Choice
                       aria-label="Отдых"
                       value={b.rest}
                       onChange={(ev) => update(i, { ...b, rest: Number(ev.target.value) })}
@@ -401,7 +402,7 @@ export function GymSession({ draft: d, lib, data, change, close, save, busy, err
                           {n ? 'Отдых ' + clock(n) : 'Без паузы'}
                         </option>
                       ))}
-                    </select>
+                    </Choice>
                   </div>
                 </section>
               );

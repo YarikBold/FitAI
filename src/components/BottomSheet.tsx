@@ -1,3 +1,4 @@
+import { Choice } from './Choice';
 import { useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import {
   Camera,
@@ -81,12 +82,12 @@ function ManualEntry({ selectedDate, onMeal, onClose }: Pick<Props, 'selectedDat
       </label>
       <label>
         Приём пищи
-        <select name="type">
+        <Choice aria-label="Приём пищи" name="type">
           <option value="breakfast">Завтрак</option>
           <option value="lunch">Обед</option>
           <option value="dinner">Ужин</option>
           <option value="snack">Перекус</option>
-        </select>
+        </Choice>
       </label>
       <MealEstimate
         {...nutrition}

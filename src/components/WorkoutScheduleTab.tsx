@@ -1,3 +1,4 @@
+import { Choice } from './Choice';
 import { useTelegramBack } from '../lib/miniApp';
 import { apiFetch } from '../lib/supabase';
 import React, { useState, useRef, useEffect } from 'react';
@@ -758,7 +759,8 @@ export const WorkoutScheduleTab: React.FC<WorkoutScheduleTabProps> = ({
               <div className="grid grid-cols-2 gap-2">
                 <div>
                   <label className="font-bold text-slate-600 dark:text-slate-300 block mb-0.5">Тип</label>
-                  <select
+                  <Choice
+                    aria-label="Тип тренировки"
                     value={editWorkoutType}
                     onChange={(e) => setEditWorkoutType(e.target.value as any)}
                     className="w-full p-2 border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 font-semibold text-slate-900 dark:text-slate-100"
@@ -768,7 +770,7 @@ export const WorkoutScheduleTab: React.FC<WorkoutScheduleTabProps> = ({
                     <option value="flexibility">Растяжка / Зарядка</option>
                     <option value="hiit">HIIT</option>
                     <option value="rest">Выходной (Отдых)</option>
-                  </select>
+                  </Choice>
                 </div>
 
                 <div>

@@ -1,3 +1,4 @@
+import { Choice } from './Choice';
 import { FoodIcon, foodIcons, mealIcon } from './FoodIcon';
 import { preparePhoto } from '../lib/photo';
 import { useRecognition } from '../hooks/useRecognition';
@@ -299,7 +300,8 @@ export const FavoritesModal: React.FC<FavoritesModalProps> = ({
 
                 <div>
                   <label className="text-xs font-bold text-slate-700">Тип приема</label>
-                  <select
+                  <Choice
+                    aria-label="Приём пищи"
                     value={mealType}
                     onChange={(e) => setMealType(e.target.value as any)}
                     className="w-full p-2 border border-slate-200 rounded-xl text-xs font-semibold mt-1 focus:border-amber-500 focus:outline-none bg-white"
@@ -308,7 +310,7 @@ export const FavoritesModal: React.FC<FavoritesModalProps> = ({
                     <option value="lunch">Обед</option>
                     <option value="dinner">Ужин</option>
                     <option value="snack">Перекус</option>
-                  </select>
+                  </Choice>
                 </div>
               </div>
 

@@ -1,3 +1,5 @@
+import { ProgramEditor } from './ProgramEditor';
+import { Choice } from './Choice';
 import { Technique, QuickEntry } from './GymTools';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
@@ -10,6 +12,7 @@ import {
   Flame,
   History,
   Play,
+  Pencil,
   Plus,
   RefreshCw,
   Sparkles,
@@ -30,6 +33,7 @@ import {
   trainingRequest,
   volume,
   type Draft,
+  type Plan,
   type GymData,
   type Session,
 } from '../lib/training';
@@ -106,6 +110,8 @@ function LinkedGym({ uid, date, refresh, choose, source, children }: Props) {
   const [error, setError] = useState('');
   const [result, confirm] = useState('');
   const [revision, reload] = useState(0);
+  const [editor, edit] = useState<{ plan?: Plan; initial: number; ai: boolean }>();
+  const [message, notice] = useState('');
   const [selected, planId] = useState('');
   const [index, day] = useState(0);
   const [light, lighten] = useState(false);
@@ -181,7 +187,7 @@ function LinkedGym({ uid, date, refresh, choose, source, children }: Props) {
   const dow = new Date(date + 'T12:00:00').getDay() || 7;
   const last = data?.sessions.find((l) => l.plan === plan?.id && l.day);
   const next = days[(days.indexOf(last?.day || 0) + 1) % days.length];
-  const current = index || days[plan?.schedule?.indexOf(dow) ?? -1] || next;
+  const current = (days.includes(index) ? index : 0) || days[plan?.schedule?.indexOf(dow) ?? -1] || next;
   const entries =
     plan?.entries
       .filter((r) => r.day === current && lib.has(r.exercise))
@@ -303,6 +309,26 @@ function LinkedGym({ uid, date, refresh, choose, source, children }: Props) {
   return (
     <>
       <div className="gym gym-stack">
+        {editor && data && (
+          <ProgramEditor
+            {...editor}
+            library={lib}
+            close={() => {
+              edit(undefined);
+              reload((v) => v + 1);
+            }}
+            saved={(id, plans, n) => {
+              setData({ ...data, plans });
+              planId(id);
+              day(n);
+              lighten(false);
+              edit(undefined);
+              notice('Программа сохранена в FitAI и Antigravity');
+              navigate(0);
+              reload((v) => v + 1);
+            }}
+          />
+        )}
         {!open && (
           <div className="gym-switch gym-tabs">
             {tabs.map(([name, Icon], i) => (
@@ -341,6 +367,12 @@ function LinkedGym({ uid, date, refresh, choose, source, children }: Props) {
               <>
                 {page === 0 && (
                   <>
+                    {message && (
+                      <button className="gym-quiet" onClick={() => notice('')}>
+                        <Check />
+                        {message}
+                      </button>
+                    )}
                     {result && (
                       <button className="gym-quiet" onClick={() => navigate(2)}>
                         <Trophy />
@@ -419,6 +451,20 @@ function LinkedGym({ uid, date, refresh, choose, source, children }: Props) {
                             </button>
                           )}
                         </section>
+                        <div className="gym-pair">
+                          <button className="gym-quiet" onClick={() => edit({ initial: 1, ai: false })}>
+                            <Plus />
+                            Программа
+                          </button>
+                          <button
+                            className="gym-quiet"
+                            disabled={!plan}
+                            onClick={() => edit({ plan, initial: current, ai: false })}
+                          >
+                            <Pencil />
+                            Редактировать
+                          </button>
+                        </div>
                         {!draft && date <= today && (
                           <div className="gym-pair">
                             <button
@@ -547,7 +593,7 @@ function LinkedGym({ uid, date, refresh, choose, source, children }: Props) {
                               <RefreshCw className={loading ? 'animate-spin' : ''} />
                             </button>
                           </div>
-                          <select
+                          <Choice
                             aria-label="Программа"
                             value={plan.id}
                             onChange={(ev) => {
@@ -560,8 +606,16 @@ function LinkedGym({ uid, date, refresh, choose, source, children }: Props) {
                                 {p.name}
                               </option>
                             ))}
-                          </select>
-                          <div className="gym-switch">
+                          </Choice>
+                          <button
+                            className="pe-ai"
+                            onClick={() => edit({ plan, initial: current, ai: true })}
+                          >
+                            <Sparkles />
+                            Настроить день с ИИ
+                            <ChevronRight />
+                          </button>
+                          <div className="gym-switch pe-switch" data-no-swipe>
                             {days.map((n) => (
                               <button key={n} aria-pressed={n === current} onClick={() => day(n)}>
                                 День {n}
@@ -582,10 +636,10 @@ function LinkedGym({ uid, date, refresh, choose, source, children }: Props) {
                                         {r.optional ? ' · по желанию' : ''}
                                       </small>
                                     </span>
-                                    {e.last && !e.timed && (
+                                    {(r.weight != null || e.last) && !e.timed && (
                                       <strong>
                                         {e.assisted ? '−' : ''}
-                                        {fmt(e.last.weight)} кг
+                                        {fmt(r.weight ?? e.last?.weight ?? 0)} кг
                                       </strong>
                                     )}
                                   </summary>
@@ -619,7 +673,22 @@ function LinkedGym({ uid, date, refresh, choose, source, children }: Props) {
           </div>
         )}
       </div>
-      {page === 3 && <div className="fit-schedule">{children}</div>}
+      {page === 3 && (
+        <>
+          <div className="gym">
+            <button
+              className="pe-ai"
+              disabled={!plan}
+              onClick={() => edit({ plan, initial: current, ai: true })}
+            >
+              <Sparkles />
+              Изменить день Antigravity
+              <ChevronRight />
+            </button>
+          </div>
+          <div className="fit-schedule">{children}</div>
+        </>
+      )}
       {page === 0 && !open && source}
     </>
   );

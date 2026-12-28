@@ -1,3 +1,4 @@
+import { Choice } from './Choice';
 import { useState } from 'react';
 import { CalendarDays, ChevronDown, History, Repeat2, Trophy, TrendingUp, Target } from 'lucide-react';
 import {
@@ -78,13 +79,17 @@ export function GymProgress({ data, lib, initial }: { initial?: string } & GymPr
             <TrendingUp />
             Динамика
           </h3>
-          <select aria-label="Упражнение для графика" value={e.id} onChange={(ev) => choose(ev.target.value)}>
+          <Choice aria-label="Упражнение для графика" value={e.id} onChange={(ev) => choose(ev.target.value)}>
             {options.map((x) => (
-              <option key={x.id} value={x.id}>
+              <option
+                key={x.id}
+                value={x.id}
+                title={muscle(x) + (x.last && !x.timed ? ' · ' + describe(x, x.last) : '')}
+              >
                 {x.name}
               </option>
             ))}
-          </select>
+          </Choice>
           <div className="gym-switch">
             {metrics.map((m) => (
               <button
@@ -253,14 +258,14 @@ export function GymHistory({
           <History />
           Журнал
         </h3>
-        <select aria-label="Месяц" value={month} onChange={(e) => filter(e.target.value)}>
+        <Choice aria-label="Месяц" value={month} onChange={(e) => filter(e.target.value)}>
           <option value="">Все месяцы</option>
           {[...new Set(data.sessions.map((s) => s.date.slice(0, 7)))].map((m) => (
             <option key={m} value={m}>
               {new Date(m + '-01T12:00:00').toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' })}
             </option>
           ))}
-        </select>
+        </Choice>
       </div>
       {!sessions.length && <p className="gym-card">Здесь будет история тренировок.</p>}
       {sessions.map((s) => (

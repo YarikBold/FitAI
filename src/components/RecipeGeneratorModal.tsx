@@ -1,3 +1,4 @@
+import { Choice } from './Choice';
 import { mealIcon } from './FoodIcon';
 import { preparePhoto } from '../lib/photo';
 import { useRecognition } from '../hooks/useRecognition';
@@ -223,7 +224,8 @@ export const RecipeGeneratorModal: React.FC<RecipeGeneratorModalProps> = ({
 
               <div>
                 <label className="text-xs font-bold text-slate-700 block mb-1">Прием пищи</label>
-                <select
+                <Choice
+                  aria-label="Приём пищи"
                   value={mealType}
                   onChange={(e) => {
                     recipeRequest.reset();
@@ -235,7 +237,7 @@ export const RecipeGeneratorModal: React.FC<RecipeGeneratorModalProps> = ({
                   <option value="lunch">Обед</option>
                   <option value="dinner">Ужин</option>
                   <option value="snack">Перекус</option>
-                </select>
+                </Choice>
               </div>
             </div>
 

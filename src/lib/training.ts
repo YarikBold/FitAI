@@ -11,6 +11,7 @@ export type Exercise = {
   last?: Omit<Lift, 'exercise'>;
 };
 export type Entry = {
+  weight?: number | null;
   exercise: string;
   day: number;
   sets: number;
@@ -20,7 +21,14 @@ export type Entry = {
   hint?: string;
   optional?: boolean;
 };
-export type Plan = { id: string; name: string; active: boolean; schedule: number[]; entries: Entry[] };
+export type Plan = {
+  revision?: number;
+  id: string;
+  name: string;
+  active: boolean;
+  schedule: number[];
+  entries: Entry[];
+};
 export type Session = {
   id: string;
   date: string;
@@ -125,17 +133,24 @@ export function personal(e: Exercise, data: GymData) {
 }
 export function makeBlock(e: Exercise, entry?: Entry, repeat?: Lift[]): Block {
   const target = entry?.target || '';
+  const high = Number(target.match(/\d+/g)?.at(-1) || 0);
   const reps = Number(target.match(/\d+/)?.[0] || (e.timed ? 30 : 8)) * (target.includes('мин') ? 60 : 1);
   return {
     exercise: e.id,
-    rest: entry?.rest || 90,
+    rest: entry?.rest ?? 90,
     hint: entry?.hint,
     target,
     rows: Array.from({ length: repeat?.length || entry?.sets || 3 }, (_, i) => {
       const s = repeat?.[i] || e.last;
       return {
-        weight: String(e.timed ? 0 : (s?.weight ?? 0)),
-        reps: String((e.timed && !repeat ? reps : s?.reps) || reps),
+        weight: String(e.timed ? 0 : (entry?.weight ?? s?.weight ?? 0)),
+        reps: String(
+          (entry && !e.timed && s && s.reps >= reps && s.reps <= high
+            ? s.reps
+            : entry || (e.timed && !repeat)
+              ? reps
+              : s?.reps) || reps,
+        ),
         rir: String(s?.rir ?? ''),
         done: false,
       };

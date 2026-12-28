@@ -45,7 +45,39 @@ export function convertLogs(input: unknown, owner?: string): WorkoutLog[] {
 }
 
 export const antigravity = Router();
+const baseEntry = z.strictObject({
+  exercise: key,
+  sets: z.number().int().min(1).max(15),
+  target: z.string().min(1).max(24),
+});
 const trainingRequest = z.discriminatedUnion('action', [
+  z.strictObject({
+    action: z.literal('program'),
+    date: z.iso.date(),
+    program: z.strictObject({
+      id: key,
+      name: z.string().trim().min(1).max(80),
+      revision: z.number().int().nonnegative(),
+      activate: z.boolean(),
+      schedule: z.array(z.number().int().min(1).max(7)).min(1).max(7),
+      entries: z
+        .array(
+          baseEntry.extend({
+            day: z.number().int().min(1).max(7),
+            weight: z.number().min(0).max(2000).nullable(),
+            rest: z.number().int().min(0).max(900),
+          }),
+        )
+        .min(1)
+        .max(140),
+    }),
+  }),
+  z.strictObject({
+    action: z.literal('adapt'),
+    date: z.iso.date(),
+    preferences: z.string().trim().min(1).max(600),
+    entries: z.array(baseEntry).max(20),
+  }),
   z.strictObject({
     action: z.literal('illustration'),
     date: z.iso.date(),
@@ -106,8 +138,34 @@ antigravity.post('/training', async (req, res) => {
       body: JSON.stringify({ ticket: auth.ticket, input: input.data }),
     });
     if (!result.ok) return res.sendStatus([400, 409].includes(result.status) ? result.status : 503);
-    const { saved, plans, exercises, sessions, goals, records, bench, image, sets, weight, reps } =
-      await result.json();
+    const {
+      saved,
+      plans,
+      exercises,
+      sessions,
+      goals,
+      records,
+      bench,
+      image,
+      sets,
+      weight,
+      reps,
+      programId,
+      proposal,
+    } = await result.json();
+    if (input.data.action === 'program') {
+      if (
+        programId !== input.data.program.id ||
+        !Array.isArray(plans) ||
+        !plans.some((p) => p.id === programId)
+      )
+        throw Error();
+      return res.json({ programId, plans });
+    }
+    if (input.data.action === 'adapt') {
+      if (!Array.isArray(proposal) || !proposal.length) throw Error();
+      return res.json({ proposal });
+    }
     if (input.data.action === 'illustration') return res.json({ image });
     if (input.data.action === 'parse') return res.json({ sets });
     if (input.data.action === 'suggest') return res.json({ weight, reps });
