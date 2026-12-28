@@ -885,6 +885,9 @@
   opacity: 1;
   translate: 0;
 }
+.fit-menu-layer[data-entry='returning'] .fit-menu-toggle svg {
+  transition-duration: 0.24s, 0.32s;
+}
 .fit-menu-layer[data-closing] > * {
   pointer-events: none;
 }
@@ -940,16 +943,9 @@
   margin-top: 1px;
 }
 /* Keep the menu in the grid, including its scroll offset and tile geometry. */
-.fit-menu-layer[data-entry='open'] > .fit-sheet {
+.fit-menu-layer[data-entry] > .fit-sheet {
   opacity: 0;
-  visibility: hidden;
-  transition:
-    opacity 0.2s ease,
-    visibility 0s 0.21s;
-}
-.fit-menu-layer[data-entry='returning'] > .fit-sheet {
   pointer-events: none;
-  transition: opacity 0.22s ease 0.04s;
 }
 .fit-entry-card {
   display: flex;
