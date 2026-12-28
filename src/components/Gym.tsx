@@ -1,3 +1,4 @@
+import { GlassSwitch } from './GlassSwitch';
 import { ProgramEditor } from './ProgramEditor';
 import { Choice } from './Choice';
 import { Technique, QuickEntry } from './GymTools';
@@ -329,16 +330,7 @@ function LinkedGym({ uid, date, refresh, choose, source, children }: Props) {
             }}
           />
         )}
-        {!open && (
-          <div className="gym-switch gym-tabs">
-            {tabs.map(([name, Icon], i) => (
-              <button key={name} onClick={() => navigate(i)} aria-pressed={page === i}>
-                <Icon />
-                {name}
-              </button>
-            ))}
-          </div>
-        )}
+        {!open && <GlassSwitch label="Разделы спорта" items={tabs} active={page} onSelect={navigate} />}
         {failed && (
           <button className="gym-quiet" onClick={() => reload((v) => v + 1)}>
             <RefreshCw />

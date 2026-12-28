@@ -6,6 +6,7 @@ import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import './index.css';
 import './diary.css';
 import './details.css';
+import './glass.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

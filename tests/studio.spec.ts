@@ -293,6 +293,54 @@ test('Telegram, empty diary, selective import, two devices and offline conflict'
   expect(errors).toEqual([]);
 });
 
+async function slideSwitch(page: Page, label: string, from: number, to: number) {
+  const bar = page.getByRole('navigation', { name: label });
+  const active = page.locator('main.fit-main');
+  const tab = await active.getAttribute('data-tab');
+  const buttons = bar.getByRole('button');
+  await buttons.nth(from).hover();
+  const start = (await buttons.nth(from).boundingBox())!;
+  const end = (await buttons.nth(to).boundingBox())!;
+  await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(end.x + end.width / 2, end.y + end.height / 2, { steps: 10 });
+  await expect(bar.locator('.fit-lens-window')).toBeVisible();
+  await expect(buttons.nth(from)).toHaveAttribute('aria-pressed', 'true');
+  await expect(buttons.nth(to)).toHaveAttribute('data-hovered', 'true');
+  if (process.env.FITAI_SCREENSHOTS) {
+    await page.waitForTimeout(330);
+    await page.screenshot({ path: process.env.FITAI_SCREENSHOTS + '/switch-' + label + '.png' });
+  }
+  await page.mouse.up();
+  await expect(buttons.nth(to)).toHaveAttribute('aria-pressed', 'true');
+  await expect(active).toHaveAttribute('data-tab', tab!);
+}
+
+test('Glass switches keep coach notes and recipe fields independent of page swipes', async ({ page }) => {
+  const { errors } = await openDiary(page);
+  await page.getByTitle('Тёмная тема').click();
+  await page.getByTitle('ИИ-Тренер').click();
+  await slideSwitch(page, 'Разделы тренера', 0, 1);
+  await page.getByText('Новая', { exact: true }).click();
+  await page.getByPlaceholder('Заголовок заметки').fill('Черновик');
+  await slideSwitch(page, 'Разделы тренера', 1, 0);
+  await page
+    .getByRole('navigation', { name: 'Разделы тренера' })
+    .getByRole('button', { name: 'Заметки' })
+    .click();
+  await expect(page.getByPlaceholder('Заголовок заметки')).toHaveValue('Черновик');
+  await page.getByTitle('Добавить запись').click();
+  await page.locator('[data-entry-key="recipe"]').click();
+  await page.getByLabel('Калории на порцию').fill('530');
+  await slideSwitch(page, 'Подбор рецепта', 0, 1);
+  await page.getByLabel('Список продуктов').fill('Киви');
+  await slideSwitch(page, 'Подбор рецепта', 1, 0);
+  await expect(page.getByLabel('Калории на порцию')).toHaveValue('530');
+  await page.getByLabel('Закрыть рецепты').click();
+  await closeAddMenu(page);
+  expect(errors).toEqual([]);
+});
+
 test('Native gym keeps sets, charts and retry in the Mini App', async ({ page }, info) => {
   const { errors, getRow } = await openDiary(page);
   const exercise = {
@@ -358,7 +406,7 @@ test('Native gym keeps sets, charts and retry in the Mini App', async ({ page },
   await shot('dark');
   await expect.poll(() => getRow()?.payload?.profile?.is_dark_mode).toBe(true);
   const diaryBefore = structuredClone(getRow());
-  await button('Динамика').click();
+  await slideSwitch(page, 'Разделы спорта', 0, 1);
   await expect(page.getByText('Личные рекорды')).toBeVisible();
   await expect(page.getByLabel('Дата на графике')).toHaveValue('3');
   await button('Объём').click();
@@ -541,7 +589,7 @@ test('Mini App theme, safe area, text correction, native close and expired sessi
     await page.getByText('Текст или голос', { exact: true }).click();
   };
   await open();
-  const text = page.getByPlaceholder(/Съел 200г/);
+  const text = page.getByLabel('Что записать в дневник');
   await text.fill('Съел 100 г яблока');
   await page.getByText('Распознать через ИИ').click();
   await expect(page.getByLabel('Название блюда')).toHaveValue('Яблоко');
@@ -798,6 +846,59 @@ test('Glass menu grows out of add, reverses on dismissal and respects reduced mo
   await toggle.click();
   await expect(menu).toHaveCount(0);
   expect(getRow()).toBeNull();
+  expect(errors).toEqual([]);
+});
+
+test('Compact editors keep measurements editable without saving on dismissal', async ({
+  page,
+  browserName,
+}) => {
+  const { getRow, errors } = await openDiary(page);
+  if (browserName === 'webkit') {
+    await page.getByTitle('Тёмная тема').click();
+    await expect.poll(() => getRow()?.payload?.profile?.is_dark_mode).toBe(true);
+  }
+  const before = structuredClone(getRow());
+  await page.setViewportSize({ width: 320, height: 550 });
+  await page.getByTitle('Добавить запись').click();
+  const card = page.locator('.fit-entry-card');
+  for (const action of ['water', 'weight', 'voice', 'favorites', 'recipe', 'fridge']) {
+    await page.locator('[data-entry-key="' + action + '"]').click();
+    await card.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)).then(() => {}));
+    if (action === 'weight') {
+      const input = card.getByLabel('Вес за выбранный день (кг)');
+      await input.fill('86');
+      await card.getByLabel('Добавить 100 г').click();
+      await expect(input).toHaveValue('86.1');
+      const ruler = (await card.locator('.weight-ruler').boundingBox())!;
+      await page.mouse.move(ruler.x + 180, ruler.y + 16);
+      await page.mouse.down();
+      await page.mouse.move(ruler.x + 90, ruler.y + 16, { steps: 10 });
+      await page.mouse.up();
+      await expect(input).toHaveValue('87.1');
+    }
+    if (action === 'water') {
+      const input = card.getByLabel('Выпито за день, мл');
+      await card.getByText('500 мл', { exact: true }).click();
+      await expect(input).toHaveValue('500');
+      await card.getByText('Сбросить').click();
+      await expect(input).toHaveValue('');
+      await input.fill('1250');
+    }
+    await expect
+      .poll(() => card.locator('.fit-entry-content').evaluate((el) => el.scrollWidth - el.clientWidth))
+      .toBeLessThanOrEqual(1);
+    if (process.env.FITAI_SCREENSHOTS) {
+      await page.waitForTimeout(500);
+      await page.screenshot({
+        path: process.env.FITAI_SCREENSHOTS + '/small-' + browserName + '-' + action + '.png',
+      });
+    }
+    await page.getByLabel('К способам записи').click();
+    await expect(card).toHaveCount(0);
+  }
+  await closeAddMenu(page);
+  expect(getRow()).toEqual(before);
   expect(errors).toEqual([]);
 });
 
@@ -1058,7 +1159,7 @@ test('Add card, manual nutrition, navigation and reduced motion', async ({ page 
   await expect(week.getByRole('strong')).toContainText('320 ккал');
   await week.getByText(/Открыть дневник за/).click();
   await page.getByText('Текст и голос', { exact: true }).click();
-  await expect(page.getByPlaceholder(/Съел 200г/)).toBeVisible();
+  await expect(page.getByLabel('Что записать в дневник')).toBeVisible();
   await page.evaluate(() => window.dispatchEvent(new Event('tg-back')));
   await page.getByText('Фото еды', { exact: true }).click();
   await expect(page.getByLabel('Закрыть сканер')).toBeVisible();
@@ -1267,9 +1368,9 @@ test('Recipe portions, fridge input and coach reply use the selected tool', asyn
   await page.evaluate(() => window.dispatchEvent(new Event('tg-back')));
   await expect(page.getByRole('dialog', { name: 'Добавить в дневник' })).toBeVisible();
   await page.getByText('Что в холодильнике?', { exact: true }).first().click();
-  const fridge = page.getByText('Что приготовить из этого?');
+  const fridge = page.getByText('Подобрать рецепты');
   await expect(fridge.locator('..')).toBeDisabled();
-  await page.getByPlaceholder(/Или введите вручную/).fill('Яблоко');
+  await page.getByLabel('Список продуктов').fill('Яблоко');
   await fridge.click();
   await expect(page.getByText('Яблочная каша', { exact: true })).toBeVisible();
   await page.evaluate(() => window.dispatchEvent(new Event('tg-back')));
@@ -1403,7 +1504,7 @@ test('Favorite photos stay local until requested and analysis can be retried', a
   });
   await page.getByTitle('Добавить запись').click();
   await page.getByText('Избранное', { exact: true }).first().click();
-  await page.getByText('Создать новое шаблонное блюдо', { exact: true }).click();
+  await page.getByText('Создать шаблон блюда', { exact: true }).click();
   await page.getByLabel('Загрузить или сделать фото').setInputFiles('public/android-chrome-192x192.png');
   const analyze = page.getByText('Отправить фото в Gemini и заполнить поля');
   await expect(analyze).toBeVisible();

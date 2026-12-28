@@ -1,7 +1,8 @@
+import { DiaryEditor } from './DiaryEditor';
 import { MealEstimate } from './MealEstimate';
 import { useRecognition } from '../hooks/useRecognition';
 import React, { useState } from 'react';
-import { Flame, Mic, Send, Sparkles, X, Check, AlertCircle } from 'lucide-react';
+import { Flame, Mic, AudioLines, Square, Sparkles, Check, AlertCircle } from 'lucide-react';
 import { GeminiParseResult, MealLog, WorkoutLog, WeightLog } from '../types';
 
 interface VoiceTextModalProps {
@@ -151,168 +152,143 @@ export const VoiceTextModal: React.FC<VoiceTextModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
-      <div className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 w-full max-w-md rounded-t-[32px] sm:rounded-3xl p-5 shadow-2xl border border-slate-100 dark:border-slate-800 max-h-[90vh] overflow-y-auto">
-        {/* Header */}
-        <div className="flex items-center justify-between mb-4 pb-2 border-b border-slate-100 dark:border-slate-800">
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-xl bg-violet-50 dark:bg-violet-950/80 text-violet-600 dark:text-violet-400 flex items-center justify-center">
-              <Mic className="w-4 h-4" />
+    <DiaryEditor
+      title="Быстрая запись"
+      subtitle="Еда, тренировка или вес"
+      icon={AudioLines}
+      closeLabel="Закрыть ввод"
+      onClose={onClose}
+    >
+      <div className="dictation">
+        <textarea
+          value={inputText}
+          disabled={isSavedSuccess}
+          aria-label="Что записать в дневник"
+          onChange={(e) => {
+            reset();
+            setInputText(e.target.value);
+          }}
+          placeholder="Например, съел 200 г овсянки или пробежал 5 км за 30 минут"
+        />
+        <button
+          type="button"
+          className="voice-trigger"
+          aria-pressed={isRecording}
+          onClick={toggleRecording}
+          title={isRecording ? 'Остановить запись' : 'Нажать для голосового ввода'}
+          disabled={isSavedSuccess}
+        >
+          <span>{isRecording ? <Square size={15} fill="currentColor" /> : <Mic size={19} />}</span>
+          {isRecording ? 'Слушаю…' : 'Надиктовать'}
+          <svg viewBox="0 0 124 30" aria-hidden="true">
+            {[
+              3, 5, 9, 16, 10, 5, 12, 22, 28, 17, 9, 14, 7, 5, 8, 17, 23, 10, 8, 11, 16, 22, 17, 10, 4, 8, 12,
+              6, 3, 5, 3,
+            ].map((h, i) => (
+              <rect
+                key={i}
+                x={i * 4}
+                y={15 - h / 2}
+                width="2.3"
+                height={h}
+                rx="1.15"
+                style={{ animationDelay: -i * 0.18 + 's' }}
+              />
+            ))}
+          </svg>
+        </button>
+      </div>
+      <button
+        className="editor-action"
+        onClick={() => handleParsePrompt()}
+        disabled={!inputText.trim() || isLoading || isSavedSuccess || isRecording}
+      >
+        <Sparkles size={18} className={isLoading ? 'animate-pulse' : ''} />
+        <span>{isLoading ? 'ИИ обрабатывает запрос...' : 'Распознать через ИИ'}</span>
+      </button>
+      {/* Error */}
+      {errorMsg && (
+        <div className="mt-3 p-3 bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-300 text-xs rounded-2xl border border-red-200 dark:border-red-800 flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 text-red-500 flex-shrink-0" />
+          <span>{errorMsg}</span>
+        </div>
+      )}
+
+      {/* Parsed Result Preview */}
+      {parseResult && (
+        <div className="recognition-result space-y-3">
+          <div className="flex items-center justify-between">
+            <span className="result-type">
+              {parseResult.type === 'food' && 'Приём пищи'}
+              {parseResult.type === 'workout' && 'Тренировка'}
+              {parseResult.type === 'weight' && 'Замер веса'}
+            </span>
+            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+              {parseResult.explanation}
+            </span>
+          </div>
+
+          {/* Food details */}
+          {parseResult.type === 'food' && parseResult.meal && (
+            <div className="bg-white dark:bg-slate-900 p-3 rounded-xl border border-slate-200 dark:border-slate-700 space-y-2">
+              <input
+                aria-label="Название блюда"
+                className="w-full rounded-lg p-2 bg-transparent border"
+                value={parseResult.meal.title}
+                onChange={(e) =>
+                  setParseResult({ ...parseResult, meal: { ...parseResult.meal!, title: e.target.value } })
+                }
+              />
+              <MealEstimate
+                calories={parseResult.meal.calories}
+                macros={parseResult.meal}
+                onChange={(calories, macros) =>
+                  setParseResult({ ...parseResult, meal: { ...parseResult.meal!, ...macros, calories } })
+                }
+              />
             </div>
-            <div>
-              <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                Быстрая запись
-              </h2>
+          )}
+
+          {/* Workout details */}
+          {parseResult.type === 'workout' && parseResult.workout && (
+            <div className="bg-white dark:bg-slate-900 p-3 rounded-xl border border-slate-200 dark:border-slate-700 space-y-1.5">
+              <h4 className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                {parseResult.workout.title}
+              </h4>
+              <p className="text-sm font-extrabold text-emerald-600 dark:text-emerald-400">
+                <Flame className="inline-block align-text-bottom" size={15} aria-hidden="true" /> +
+                {parseResult.workout.calories_burned} ккал
+              </p>
               <p className="text-[10px] text-slate-500 dark:text-slate-400">
-                ИИ сам поймет еду, тренировку или вес
+                Длительность: {parseResult.workout.duration_minutes} мин
               </p>
             </div>
-          </div>
-          <button
-            aria-label="Закрыть ввод"
-            onClick={onClose}
-            className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-500 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
+          )}
 
-        {/* Input box */}
-        <div className="space-y-3">
-          <div className="relative">
-            <textarea
-              value={inputText}
-              disabled={isSavedSuccess}
-              onChange={(e) => {
-                reset();
-                setInputText(e.target.value);
-              }}
-              placeholder="Например: «Съел 200г овсяной каши с миндалем» или «Пробежал 5км за 30 минут»..."
-              className="w-full h-28 p-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl text-xs text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-violet-500 resize-none"
-            />
-
-            {/* Voice record trigger inside input */}
-            <button
-              disabled={isSavedSuccess}
-              onClick={toggleRecording}
-              className={`absolute bottom-3 right-3 p-2 rounded-xl transition-all ${
-                isRecording
-                  ? 'bg-red-500 text-white animate-pulse shadow-md shadow-red-500/30'
-                  : 'bg-violet-100 dark:bg-violet-900/80 text-violet-700 dark:text-violet-200 hover:bg-violet-200 dark:hover:bg-violet-800'
-              }`}
-              title={isRecording ? 'Идет запись...' : 'Нажать для голосового ввода'}
-            >
-              <Mic className="w-4 h-4" />
-            </button>
-          </div>
-
-          <button
-            onClick={() => handleParsePrompt()}
-            disabled={!inputText.trim() || isLoading || isSavedSuccess || isRecording}
-            className="w-full py-3 bg-gradient-to-r from-violet-600 to-indigo-600 disabled:opacity-50 text-white font-bold text-xs rounded-2xl shadow-md shadow-violet-600/20 flex items-center justify-center gap-2"
-          >
-            {isLoading ? (
-              <>
-                <Sparkles className="w-4 h-4 animate-spin text-yellow-300" />
-                <span>ИИ обрабатывает запрос...</span>
-              </>
-            ) : (
-              <>
-                <Send className="w-4 h-4" />
-                <span>Распознать через ИИ</span>
-              </>
-            )}
-          </button>
-        </div>
-
-        {/* Error */}
-        {errorMsg && (
-          <div className="mt-3 p-3 bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-300 text-xs rounded-2xl border border-red-200 dark:border-red-800 flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 text-red-500 flex-shrink-0" />
-            <span>{errorMsg}</span>
-          </div>
-        )}
-
-        {/* Parsed Result Preview */}
-        {parseResult && (
-          <div className="mt-4 p-4 bg-slate-50 dark:bg-slate-800/80 rounded-2xl border border-slate-200 dark:border-slate-700 space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-[10px] uppercase font-bold text-violet-600 dark:text-violet-300 bg-violet-100 dark:bg-violet-950/80 px-2 py-0.5 rounded-full">
-                {parseResult.type === 'food' && 'Прием пищи'}
-                {parseResult.type === 'workout' && 'Тренировка'}
-                {parseResult.type === 'weight' && 'Замер веса'}
-              </span>
-              <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                {parseResult.explanation}
-              </span>
+          {/* Weight details */}
+          {parseResult.type === 'weight' && parseResult.weight && (
+            <div className="bg-white dark:bg-slate-900 p-3 rounded-xl border border-slate-200 dark:border-slate-700 space-y-1.5">
+              <h4 className="text-xs font-bold text-slate-900 dark:text-slate-100">Новый замер веса</h4>
+              <p className="text-sm font-extrabold text-indigo-600 dark:text-indigo-400">
+                {parseResult.weight.weight_kg} кг
+              </p>
             </div>
+          )}
 
-            {/* Food details */}
-            {parseResult.type === 'food' && parseResult.meal && (
-              <div className="bg-white dark:bg-slate-900 p-3 rounded-xl border border-slate-200 dark:border-slate-700 space-y-2">
-                <input
-                  aria-label="Название блюда"
-                  className="w-full rounded-lg p-2 bg-transparent border"
-                  value={parseResult.meal.title}
-                  onChange={(e) =>
-                    setParseResult({ ...parseResult, meal: { ...parseResult.meal!, title: e.target.value } })
-                  }
-                />
-                <MealEstimate
-                  calories={parseResult.meal.calories}
-                  macros={parseResult.meal}
-                  onChange={(calories, macros) =>
-                    setParseResult({ ...parseResult, meal: { ...parseResult.meal!, ...macros, calories } })
-                  }
-                />
-              </div>
-            )}
-
-            {/* Workout details */}
-            {parseResult.type === 'workout' && parseResult.workout && (
-              <div className="bg-white dark:bg-slate-900 p-3 rounded-xl border border-slate-200 dark:border-slate-700 space-y-1.5">
-                <h4 className="text-xs font-bold text-slate-900 dark:text-slate-100">
-                  {parseResult.workout.title}
-                </h4>
-                <p className="text-sm font-extrabold text-emerald-600 dark:text-emerald-400">
-                  <Flame className="inline-block align-text-bottom" size={15} aria-hidden="true" /> +
-                  {parseResult.workout.calories_burned} ккал
-                </p>
-                <p className="text-[10px] text-slate-500 dark:text-slate-400">
-                  Длительность: {parseResult.workout.duration_minutes} мин
-                </p>
-              </div>
-            )}
-
-            {/* Weight details */}
-            {parseResult.type === 'weight' && parseResult.weight && (
-              <div className="bg-white dark:bg-slate-900 p-3 rounded-xl border border-slate-200 dark:border-slate-700 space-y-1.5">
-                <h4 className="text-xs font-bold text-slate-900 dark:text-slate-100">Новый замер веса</h4>
-                <p className="text-sm font-extrabold text-indigo-600 dark:text-indigo-400">
-                  {parseResult.weight.weight_kg} кг
-                </p>
-              </div>
-            )}
-
-            <button
-              onClick={handleConfirmSave}
-              disabled={
-                isSavedSuccess ||
-                (parseResult.type === 'food' &&
-                  (!parseResult.meal?.title.trim() || parseResult.meal.calories < 1))
-              }
-              className={`w-full py-2.5 text-white font-bold text-xs rounded-xl shadow-md transition-all flex items-center justify-center gap-1.5 ${
-                isSavedSuccess
-                  ? 'bg-emerald-500 shadow-emerald-500/30 scale-98'
-                  : 'bg-emerald-600 hover:bg-emerald-700 shadow-emerald-600/20'
-              }`}
-            >
-              <Check className={`w-4 h-4 ${isSavedSuccess ? 'animate-bounce' : ''}`} />
-              <span>{isSavedSuccess ? 'Добавлено! КБЖУ обновлено' : 'Подтвердить и добавить'}</span>
-            </button>
-          </div>
-        )}
-      </div>
-    </div>
+          <button
+            onClick={handleConfirmSave}
+            disabled={
+              isSavedSuccess ||
+              (parseResult.type === 'food' &&
+                (!parseResult.meal?.title.trim() || parseResult.meal.calories < 1))
+            }
+            className="editor-action"
+          >
+            <Check className={`w-4 h-4 ${isSavedSuccess ? 'animate-bounce' : ''}`} />
+            <span>{isSavedSuccess ? 'Добавлено! КБЖУ обновлено' : 'Подтвердить и добавить'}</span>
+          </button>
+        </div>
+      )}
+    </DiaryEditor>
   );
 };

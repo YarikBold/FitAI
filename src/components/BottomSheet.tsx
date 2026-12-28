@@ -1,3 +1,4 @@
+import { GlassLens } from './GlassSwitch';
 import { useGlassPull } from '../hooks/useGlassPull';
 import { useEntryMorph } from '../hooks/useEntryMorph';
 import { useTelegramBack } from '../lib/miniApp';
@@ -29,10 +30,9 @@ import {
   useDragControls,
   usePresence,
   useReducedMotion,
-  useTransform,
 } from 'motion/react';
 import type { MealLog } from '../types';
-import type { LiquidLens } from '../hooks/useTabSwipe';
+import type { LiquidLens } from '../hooks/useLiquidLens';
 import { MealEstimate } from './MealEstimate';
 
 const actions = [
@@ -490,7 +490,6 @@ interface NavProps {
 
 export function DiaryNav({ tab, onTab, onAdd, future, highlight, dock, lens }: NavProps) {
   const reduce = useReducedMotion();
-  const reflection = useTransform(lens.x, (x) => (40 - parseFloat(x)) * 0.65 + '%');
   const items = [
     { id: 'diary', label: 'Дневник', title: 'Дневник', Icon: BookOpen, action: () => onTab('diary') },
     {
@@ -522,26 +521,7 @@ export function DiaryNav({ tab, onTab, onAdd, future, highlight, dock, lens }: N
           <span className="fit-nav-glass" />
         </span>
       </motion.span>
-      <motion.span aria-hidden="true" className="fit-nav-track fit-lens" style={{ x: lens.x, y: lens.lift }}>
-        <motion.span
-          className="fit-lens-cell"
-          style={{ scaleX: lens.width, scaleY: lens.height, rotate: lens.tilt }}
-        >
-          <motion.span className="fit-lens-window" style={{ borderRadius: lens.curve }}>
-            <span className="fit-lens-zoom">
-              <motion.span className="fit-lens-strip" style={{ x: lens.refraction }}>
-                {items.map(({ id, Icon, label }) => (
-                  <span key={id} className={id === 'add' ? 'fit-lens-add' : 'fit-lens-item'}>
-                    <Icon aria-hidden="true" />
-                    {id !== 'add' && <span>{label}</span>}
-                  </span>
-                ))}
-              </motion.span>
-            </span>
-            <motion.span className="fit-lens-reflection" style={{ x: reflection }} />
-          </motion.span>
-        </motion.span>
-      </motion.span>
+      <GlassLens lens={lens} items={items} />
       {items.map((item) =>
         item.id === 'add' ? (
           <motion.button
@@ -561,6 +541,7 @@ export function DiaryNav({ tab, onTab, onAdd, future, highlight, dock, lens }: N
           <button
             key={item.id}
             className="fit-nav-item"
+            data-glass-item
             data-tab={item.id}
             aria-current={tab === item.id ? 'page' : undefined}
             aria-label={item.label}

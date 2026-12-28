@@ -46,8 +46,7 @@
 .gym-tools,
 .gym-tools button,
 .gym-drop,
-.gym-kicker,
-.gym-tabs button {
+.gym-kicker {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -241,21 +240,6 @@
   background: var(--ink);
   color: var(--paper);
 }
-.gym-tabs {
-  background: var(--surface);
-  border-radius: 19px;
-}
-.gym-tabs button {
-  flex-direction: column;
-  gap: 3px;
-  min-height: 50px;
-  border-radius: 15px;
-  font-size: 11px;
-}
-.gym-tabs button[aria-pressed='true'] {
-  background: var(--mint);
-  color: var(--pine);
-}
 .gym-week > div + div {
   display: grid;
   grid-template-columns: 1fr 1fr 1.25fr;
@@ -414,11 +398,6 @@
   .gym-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 18px;
-  }
-  .gym-tabs button {
-    flex-direction: row;
-    gap: 8px;
-    font-size: 14px;
   }
   .gym-card,
   .gym-hero {

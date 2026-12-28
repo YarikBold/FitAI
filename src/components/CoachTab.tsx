@@ -1,3 +1,4 @@
+import { GlassSwitch } from './GlassSwitch';
 import { apiFetch } from '../lib/supabase';
 import React, { useState, useRef, useEffect } from 'react';
 import {
@@ -249,16 +250,15 @@ export const CoachTab: React.FC<CoachTabProps> = ({
         <Sparkles size={22} />
         ИИ-тренер
       </h2>
-      <div className="fit-coach-switch">
-        <button aria-pressed={activeTab === 'chat'} onClick={() => setActiveTab('chat')}>
-          <Bot size={18} />
-          Чат с ИИ
-        </button>
-        <button aria-pressed={activeTab === 'notes'} onClick={() => setActiveTab('notes')}>
-          <FileText size={17} />
-          Заметки ({notesList.length})
-        </button>
-      </div>
+      <GlassSwitch
+        label="Разделы тренера"
+        items={[
+          ['Чат с ИИ', Bot],
+          [notesList.length ? `Заметки (${notesList.length})` : 'Заметки', FileText],
+        ]}
+        active={activeTab === 'chat' ? 0 : 1}
+        onSelect={(i) => setActiveTab(i === 0 ? 'chat' : 'notes')}
+      />
       {/* TAB 1: CHAT WITH AI */}
       {activeTab === 'chat' ? (
         <>
@@ -379,69 +379,50 @@ export const CoachTab: React.FC<CoachTabProps> = ({
         /* TAB 2: NOTES LIST & MANAGEMENT */
         <div className="fit-notes space-y-3">
           {/* Search and Add Note Bar */}
-          <div className="flex items-center gap-2 flex-shrink-0">
-            <div className="relative min-w-0 flex-1">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <div className="note-tools">
+            <label>
+              <Search size={18} />
               <input
-                type="text"
+                aria-label="Поиск по заметкам"
+                type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Поиск по заметкам..."
-                className="w-full bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 text-xs pl-8 pr-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 focus:outline-none focus:border-amber-500 font-medium"
+                placeholder="Поиск по заметкам"
               />
-            </div>
-
+            </label>
             <button
+              type="button"
               onClick={() => setIsCreatingNote(!isCreatingNote)}
-              className="px-3 py-2 bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs rounded-xl flex items-center gap-1 shadow-sm active:scale-95 transition-all shrink-0"
+              aria-expanded={isCreatingNote}
             >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Новая</span>
+              <Plus size={18} />
+              <span>{isCreatingNote ? 'Свернуть' : 'Новая'}</span>
             </button>
           </div>
-
-          {/* Create Manual Note Inline Form */}
           {isCreatingNote && (
-            <form
-              onSubmit={handleCreateManualNote}
-              className="bg-amber-50/70 dark:bg-slate-800/90 border border-amber-200/80 dark:border-amber-800/80 p-3 rounded-2xl space-y-2 flex-shrink-0"
-            >
-              <h4 className="text-xs font-bold text-amber-950 dark:text-amber-300 flex items-center gap-1">
-                <FileText className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-                <span>Создание заметки</span>
-              </h4>
-
+            <form onSubmit={handleCreateManualNote} className="note-draft">
               <input
                 type="text"
+                aria-label="Заголовок заметки"
                 placeholder="Заголовок заметки"
                 value={newNoteTitle}
                 onChange={(e) => setNewNoteTitle(e.target.value)}
-                className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold focus:outline-none focus:border-amber-500"
                 required
               />
-
               <textarea
                 placeholder="Текст заметки..."
+                aria-label="Текст заметки"
                 value={newNoteContent}
                 onChange={(e) => setNewNoteContent(e.target.value)}
-                rows={3}
-                className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-medium focus:outline-none focus:border-amber-500"
+                rows={4}
                 required
               />
-
-              <div className="flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setIsCreatingNote(false)}
-                  className="px-3 py-1.5 bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-200 text-xs font-bold rounded-lg"
-                >
+              <div>
+                <button type="button" onClick={() => setIsCreatingNote(false)}>
                   Отмена
                 </button>
-                <button
-                  type="submit"
-                  className="px-3 py-1.5 bg-amber-500 text-white text-xs font-bold rounded-lg shadow-sm"
-                >
-                  Сохранить
+                <button type="submit" disabled={!newNoteTitle.trim() || !newNoteContent.trim()}>
+                  <Check size={17} /> Сохранить
                 </button>
               </div>
             </form>
@@ -449,75 +430,75 @@ export const CoachTab: React.FC<CoachTabProps> = ({
 
           {/* Notes List */}
           <div className="space-y-2.5">
-            {filteredNotes.length === 0 ? (
-              <div className="p-8 text-center bg-slate-50 dark:bg-slate-800/50 rounded-2xl border border-slate-100 dark:border-slate-800 text-slate-400 dark:text-slate-400 text-xs space-y-2">
-                <FileText className="w-8 h-8 text-slate-300 dark:text-slate-600 mx-auto" />
-                <p>У вас нет сохраненных заметок.</p>
-                <p className="text-[10px] text-slate-400 dark:text-slate-500">
-                  Нажмите «Сохранить в заметки» под ответом ИИ или создайте свою через кнопку «Новая»!
-                </p>
-              </div>
-            ) : (
-              filteredNotes.map((note) => (
-                <div
-                  key={note.id}
-                  className="p-3.5 bg-slate-50/90 dark:bg-slate-800/80 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 hover:border-amber-300 transition-all space-y-2 group"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" />
-                      <h4 className="text-xs font-bold text-slate-900 dark:text-slate-100 leading-snug">
-                        {note.title}
-                      </h4>
+            {filteredNotes.length === 0
+              ? !isCreatingNote && (
+                  <div className="editor-empty note-empty">
+                    <div className="recipe-deck" aria-hidden="true">
+                      <i>
+                        <Bot />
+                      </i>
+                      <i>
+                        <FileText />
+                        <Bookmark size={15} fill="currentColor" />
+                      </i>
+                    </div>
+                    <strong>{searchQuery.trim() ? 'Ничего не найдено' : 'Здесь будут ваши заметки'}</strong>
+                    <p>
+                      {searchQuery.trim()
+                        ? 'Попробуйте другое слово.'
+                        : 'Создайте свою запись или сохраните ответ тренера из чата.'}
+                    </p>
+                  </div>
+                )
+              : filteredNotes.map((note) => (
+                  <div key={note.id} className="note-card">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="w-2 h-2 rounded-full bg-[var(--apricot)] shrink-0" />
+                        <h4 className="text-xs font-bold text-slate-900 dark:text-slate-100 leading-snug">
+                          {note.title}
+                        </h4>
+                      </div>
+
+                      <span className="text-[9px] text-slate-400 dark:text-slate-500 font-semibold shrink-0">
+                        {note.created_at}
+                      </span>
                     </div>
 
-                    <span className="text-[9px] text-slate-400 dark:text-slate-500 font-semibold shrink-0">
-                      {note.created_at}
-                    </span>
-                  </div>
+                    <p className="whitespace-pre-wrap">{note.content}</p>
 
-                  <p className="text-xs text-slate-700 dark:text-slate-200 font-normal leading-relaxed whitespace-pre-wrap bg-white dark:bg-slate-900/80 p-2.5 rounded-xl border border-slate-100 dark:border-slate-800">
-                    {note.content}
-                  </p>
+                    <div className="flex items-center justify-between pt-1">
+                      <div className="note-tags">
+                        {(note.tags || []).map((tag, idx) => (
+                          <span key={idx}>#{tag}</span>
+                        ))}
+                      </div>
 
-                  <div className="flex items-center justify-between pt-1">
-                    <div className="flex items-center gap-1">
-                      {(note.tags || []).map((tag, idx) => (
-                        <span
-                          key={idx}
-                          className="text-[9px] bg-amber-100/70 dark:bg-amber-950/80 text-amber-800 dark:text-amber-200 px-2 py-0.5 rounded-full font-bold"
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => handleCopyNote(note.id, note.content)}
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-amber-600 dark:hover:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/60 transition-colors"
+                          title="Скопировать текст"
                         >
-                          #{tag}
-                        </span>
-                      ))}
-                    </div>
-
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => handleCopyNote(note.id, note.content)}
-                        className="p-1.5 rounded-lg text-slate-400 hover:text-amber-600 dark:hover:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/60 transition-colors"
-                        title="Скопировать текст"
-                      >
-                        {copiedNoteId === note.id ? (
-                          <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                        ) : (
-                          <Copy className="w-3.5 h-3.5" />
-                        )}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteNote(note.id)}
-                        className="p-1.5 rounded-lg text-slate-300 dark:text-slate-500 hover:text-red-500 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/60 transition-colors"
-                        title="Удалить заметку"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                          {copiedNoteId === note.id ? (
+                            <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                          ) : (
+                            <Copy className="w-3.5 h-3.5" />
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteNote(note.id)}
+                          className="p-1.5 rounded-lg text-slate-300 dark:text-slate-500 hover:text-red-500 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/60 transition-colors"
+                          title="Удалить заметку"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </div>
                   </div>
-                </div>
-              ))
-            )}
+                ))}
           </div>
         </div>
       )}
