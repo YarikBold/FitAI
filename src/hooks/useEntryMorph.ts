@@ -51,14 +51,14 @@ export function useEntryMorph(
     if (pose) {
       // The glass dissolves over the original button for the last half of the
       // journey. Fully reveal the menu before unmounting the editor.
-      const back = { ...options, duration: dragged ? 345 : 450 };
+      const back = { ...options, duration: dragged ? 425 : 450 };
       const surface = card.animate(
         [
           {
             translate: pose.translate,
             scale: pose.scale,
             borderRadius: pose.borderRadius,
-            easing: dragged ? 'cubic-bezier(.15,.55,.24,1)' : 'cubic-bezier(.32,.08,.23,1)',
+            easing: 'cubic-bezier(.32,.08,.23,1)',
           },
           tile,
         ],

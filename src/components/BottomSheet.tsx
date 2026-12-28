@@ -1,3 +1,4 @@
+import { useGlassPull } from '../hooks/useGlassPull';
 import { useEntryMorph } from '../hooks/useEntryMorph';
 import { useTelegramBack } from '../lib/miniApp';
 import { Choice } from './Choice';
@@ -135,6 +136,13 @@ function useAddMorph(ref: RefObject<HTMLDialogElement | null>, menu: boolean, re
     const duration = morphDuration;
     const previous = timeline.current[0];
     const elapsed = previous?.currentTime;
+    const pulled = !present && previous?.id === 'glass-pull' && elapsed != null;
+    const drawn = getComputedStyle(sheet);
+    const release = pulled && {
+      translate: drawn.translate,
+      scale: drawn.scale,
+      borderRadius: drawn.borderRadius,
+    };
     const interrupted = previous?.playState === 'running' || previous?.playState === 'paused';
     timeline.current.forEach((effect) => effect.cancel());
     // Layout offsets ignore the drag transform, which springs back during dismissal.
@@ -145,38 +153,48 @@ function useAddMorph(ref: RefObject<HTMLDialogElement | null>, menu: boolean, re
     const travel = (amount: number) => `${dx * amount}px ${dy * amount}px`;
     const options = { duration, fill: 'both' } as const;
     const surface = sheet.animate(
-      [
-        {
-          offset: 0,
-          translate: travel(1),
-          scale: `${button.width / sheet.offsetWidth} ${button.height / sheet.offsetHeight}`,
-          borderRadius: '50%',
-          easing: 'cubic-bezier(.36,0,.62,1)',
-        },
-        {
-          offset: 0.18,
-          translate: travel(0.82),
-          scale: '0.32 0.23',
-          borderRadius: '42%',
-          easing: 'cubic-bezier(.17,.72,.28,1)',
-        },
-        {
-          offset: 0.66,
-          translate: travel(-0.02),
-          scale: '1.012 1.017',
-          borderRadius: '32px',
-          easing: 'cubic-bezier(.22,.85,.4,1)',
-        },
-        { offset: 1, translate: '0px 0px', scale: '1 1', borderRadius: '34px' },
-      ],
+      release
+        ? [
+            {
+              translate: travel(1),
+              scale: `${button.width / sheet.offsetWidth} ${button.height / sheet.offsetHeight}`,
+              borderRadius: '50%',
+              easing: 'cubic-bezier(.69,0,.72,.92)',
+            },
+            release,
+          ]
+        : [
+            {
+              offset: 0,
+              translate: travel(1),
+              scale: `${button.width / sheet.offsetWidth} ${button.height / sheet.offsetHeight}`,
+              borderRadius: '50%',
+              easing: 'cubic-bezier(.36,0,.62,1)',
+            },
+            {
+              offset: 0.18,
+              translate: travel(0.82),
+              scale: '0.32 0.23',
+              borderRadius: '42%',
+              easing: 'cubic-bezier(.17,.72,.28,1)',
+            },
+            {
+              offset: 0.66,
+              translate: travel(-0.02),
+              scale: '1.012 1.017',
+              borderRadius: '32px',
+              easing: 'cubic-bezier(.22,.85,.4,1)',
+            },
+            { offset: 1, translate: '0px 0px', scale: '1 1', borderRadius: '34px' },
+          ],
       options,
     );
     const contents = Array.from(sheet.children, (node) =>
       node.animate(
         [
           { opacity: 0, offset: 0 },
-          { opacity: 0, offset: 0.18 },
-          { opacity: 1, offset: 0.61 },
+          { opacity: 0, offset: release ? 0.46 : 0.18 },
+          { opacity: 1, offset: release ? 0.9 : 0.61 },
         ],
         options,
       ),
@@ -198,8 +216,9 @@ function useAddMorph(ref: RefObject<HTMLDialogElement | null>, menu: boolean, re
     for (const effect of timeline.current) {
       if (present && returning.current) effect.finish();
       else if (!present) {
-        effect.currentTime = interrupted && typeof elapsed === 'number' ? Math.max(1, elapsed) : duration;
-        effect.playbackRate = -1.45;
+        effect.currentTime =
+          !release && interrupted && typeof elapsed === 'number' ? Math.max(1, elapsed) : duration;
+        effect.playbackRate = release ? -1.14 : -1.45;
         effect.play();
       }
     }
@@ -211,57 +230,6 @@ function useAddMorph(ref: RefObject<HTMLDialogElement | null>, menu: boolean, re
   }, [menu, present, reduce, ref, remove]);
   useLayoutEffect(() => () => timeline.current.forEach((effect) => effect.cancel()), [menu]);
   return { present, timeline };
-}
-
-function MenuGrip({ timeline, onClose }: { timeline: RefObject<Animation[]>; onClose: () => void }) {
-  const pull = useRef<{ id: number; y: number; time: number; height: number } | null>(null);
-  function release(e: React.PointerEvent<HTMLDivElement>) {
-    const start = pull.current;
-    if (!start || start.id !== e.pointerId) return;
-    pull.current = null;
-    const distance = e.clientY - start.y;
-    const fast = distance > 30 && distance / Math.max(1, e.timeStamp - start.time) > 0.65;
-    if (e.type === 'pointerup' && (distance > Math.min(90, start.height * 0.25) || fast)) {
-      onClose();
-    } else {
-      for (const effect of timeline.current) {
-        if (effect.playState === 'paused') effect.play();
-      }
-    }
-  }
-  return (
-    <div
-      className="fit-grab"
-      onPointerDown={(e) => {
-        if (!e.isPrimary || e.button !== 0) return;
-        // Suppress WebKit's native drag/selection before it can steal pointerup.
-        e.preventDefault();
-        e.currentTarget.setPointerCapture(e.pointerId);
-        pull.current = {
-          id: e.pointerId,
-          y: e.clientY,
-          time: e.timeStamp,
-          height: e.currentTarget.parentElement!.offsetHeight,
-        };
-      }}
-      onPointerMove={(e) => {
-        const start = pull.current;
-        if (!start || start.id !== e.pointerId) return;
-        const distance = Math.max(0, e.clientY - start.y);
-        // Scrub the actual opening timeline, so releasing cannot jump to a different shape.
-        const progress = Math.max(0.1, 0.505 - 0.42 * Math.sqrt(distance / start.height));
-        for (const effect of timeline.current) {
-          effect.pause();
-          effect.currentTime = morphDuration * progress;
-        }
-      }}
-      onPointerUp={release}
-      onPointerCancel={release}
-      onLostPointerCapture={release}
-    >
-      <i />
-    </div>
-  );
 }
 
 function StepsEntry({ steps, onSteps, onClose }: Pick<Props, 'steps' | 'onSteps' | 'onClose'>) {
@@ -309,10 +277,13 @@ function EntryCard({
   complete: () => void;
 }) {
   const { panel, timeline } = useEntryMorph(selection.source, closing, complete, morphDuration);
+  const pull = useGlassPull(timeline, close);
   const action = selection.key;
   return (
-    <div ref={panel} tabIndex={-1} className="fit-entry-card" data-action={action} inert={closing}>
-      <MenuGrip timeline={timeline} onClose={close} />
+    <div {...pull} ref={panel} tabIndex={-1} className="fit-entry-card" data-action={action} inert={closing}>
+      <div className="fit-grab">
+        <i />
+      </div>
       <div className="fit-entry-content">
         {action === 'manual' || action === 'steps' ? (
           <div className="fit-entry-form">
@@ -368,6 +339,7 @@ function Sheet({ page, onClose, renderEditor, selectedDate, steps, onSteps, onMe
     };
   }, []);
   const { present, timeline } = useAddMorph(ref, menu, reduce);
+  const pull = useGlassPull(timeline, onClose);
   const heading = menu ? 'Добавить в дневник' : 'Записать шаги';
   return (
     <motion.dialog
@@ -406,6 +378,7 @@ function Sheet({ page, onClose, renderEditor, selectedDate, steps, onSteps, onMe
       )}
       <motion.div
         className="fit-sheet"
+        {...(menu && present && !selection ? pull : {})}
         inert={!!selection}
         drag={menu ? false : 'y'}
         dragListener={false}
@@ -422,7 +395,9 @@ function Sheet({ page, onClose, renderEditor, selectedDate, steps, onSteps, onMe
         transition={{ type: 'spring', stiffness: 380, damping: 32 }}
       >
         {menu ? (
-          <MenuGrip timeline={timeline} onClose={onClose} />
+          <div className="fit-grab">
+            <i />
+          </div>
         ) : (
           <div className="fit-grab" onPointerDown={(e) => controls.start(e)}>
             <i />

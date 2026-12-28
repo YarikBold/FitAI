@@ -920,6 +920,51 @@ test('The menu and editor crossfade continuously into the original tile', async 
   expect(errors).toEqual([]);
 });
 
+test('Glass follows a short pull, rebounds past rest and can be pulled again without losing input', async ({
+  page,
+}) => {
+  const { errors } = await openDiary(page);
+  await page.getByTitle('Добавить запись').click();
+  const tile = page.locator('[data-entry-key="voice"]');
+  await tile.click();
+  const card = page.locator('.fit-entry-card');
+  const text = card.locator('textarea');
+  await text.fill('яблоко');
+  await card.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)).then(() => {}));
+  const rest = (await card.boundingBox())!;
+  const x = rest.x + rest.width / 2;
+  await page.mouse.move(x, rest.y + 13);
+  await page.mouse.down();
+  await page.mouse.move(x, rest.y + 55, { steps: 6 });
+  const held = (await card.boundingBox())!;
+  expect(held.y - rest.y).toBeGreaterThan(35);
+  expect(held.y - rest.y).toBeLessThan(45);
+  expect(held.height).toBeLessThan(rest.height - 12);
+  expect(held.width).toBeLessThan(rest.width);
+  await page.mouse.up();
+  const bounce = await card.evaluate(async (el) => {
+    let min = Infinity;
+    for (let n = 0; n < 90; n++) {
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      min = Math.min(min, el.getBoundingClientRect().top);
+      if (!el.getAnimations().some((a) => a.id === 'glass-pull')) break;
+    }
+    return min;
+  });
+  expect(bounce).toBeLessThan(rest.y - 1);
+  await expect.poll(async () => (await card.boundingBox())!.y).toBeCloseTo(rest.y, 0);
+  await expect(text).toHaveValue('яблоко');
+  const title = (await card.locator('h2').boundingBox())!;
+  await page.mouse.move(title.x + 5, title.y + 5);
+  await page.mouse.down();
+  await page.mouse.move(title.x + 5, title.y + 132, { steps: 10 });
+  expect((await card.boundingBox())!.y).toBeGreaterThan(rest.y + 65);
+  await page.mouse.up();
+  await expect(tile).toBeFocused();
+  await closeAddMenu(page);
+  expect(errors).toEqual([]);
+});
+
 test('A quick back or downward drag returns just the editor to the menu', async ({ page }) => {
   const { errors } = await openDiary(page);
   await page.getByTitle('Добавить запись').click();
