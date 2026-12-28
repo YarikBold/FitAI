@@ -3,7 +3,7 @@ import { LinkedWorkouts, useLinkedWorkouts } from './components/LinkedWorkouts';
 import { useTabSwipe } from './hooks/useTabSwipe';
 import { apiFetch } from './lib/supabase';
 import React, { useState, useEffect, useRef } from 'react';
-import { motion, AnimatePresence, MotionConfig, useReducedMotion } from 'motion/react';
+import { motion, AnimatePresence, MotionConfig } from 'motion/react';
 import { Droplet, Trophy, Lock, X, Camera, Mic } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { Header } from './components/Header';
@@ -13,7 +13,7 @@ import { CalorieWidget } from './components/CalorieWidget';
 import { ActivityGrid } from './components/ActivityGrid';
 import { DailyFeed } from './components/DailyFeed';
 import { WorkoutScheduleTab } from './components/WorkoutScheduleTab';
-import { BottomSheet, DiaryNav, diaryTabs, type DiaryTab, type SheetPage } from './components/BottomSheet';
+import { BottomSheet, DiaryNav, type DiaryTab, type SheetPage } from './components/BottomSheet';
 
 import { LoginScreen } from './components/LoginScreen';
 import { FoodScannerModal } from './components/FoodScannerModal';
@@ -187,12 +187,9 @@ function Diary({
   const [selectedDate, setSelectedDate] = useState<string>(getTodayString());
 
   const [activeTab, setActiveTab] = useState<DiaryTab>('diary');
-  const [backward, setBackward] = useState(false);
   const [coachView, setCoachView] = useState<'chat' | 'notes'>('chat');
-  const dated = activeTab === 'diary' || activeTab === 'schedule';
   function selectTab(tab: DiaryTab) {
     if (tab !== activeTab) {
-      setBackward(diaryTabs.indexOf(tab) < diaryTabs.indexOf(activeTab));
       setActiveTab(tab);
       const sdk = window.Telegram?.WebApp;
       if (!reduce && sdk?.isVersionAtLeast('6.1')) sdk.HapticFeedback?.selectionChanged();
@@ -243,7 +240,13 @@ function Diary({
   // Modals Visibility States
   const [sheet, setSheet] = useState<SheetPage | null>(null);
   const [fromMenu, setFromMenu] = useState(false);
-  const reduce = useReducedMotion();
+  const [reduce, setReduce] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
+  useEffect(() => {
+    const preference = matchMedia('(prefers-reduced-motion: reduce)');
+    const update = () => setReduce(preference.matches);
+    preference.addEventListener('change', update);
+    return () => preference.removeEventListener('change', update);
+  }, []);
   const [dark, setDark] = useState(document.documentElement.classList.contains('dark'));
   function openSheet(page: SheetPage) {
     if (selectedDate > getTodayString()) return;
@@ -261,8 +264,10 @@ function Diary({
   const [isFavoritesModalOpen, setIsFavoritesModalOpen] = useState(false);
   const [Charts, setCharts] = useState<typeof import('./components/ProgressTab').ProgressTab>();
   const [chartFailed, setChartFailed] = useState(false);
+  const [preview, setPreview] = useState<DiaryTab>();
+  const showStats = activeTab === 'stats' || preview === 'stats';
   useEffect(() => {
-    if (activeTab !== 'stats' || Charts) return;
+    if (!showStats || Charts) return;
     let active = true;
     setChartFailed(false);
     import('./components/ProgressTab').then(
@@ -276,7 +281,7 @@ function Diary({
     return () => {
       active = false;
     };
-  }, [activeTab, Charts]);
+  }, [showStats, Charts]);
   const [recipeModal, setRecipeModal] = useState<{ isOpen: boolean; initialTab: 'recipe' | 'fridge' }>({
     isOpen: false,
     initialTab: 'recipe',
@@ -327,7 +332,7 @@ function Diary({
     else if (target === 'add') openSheet('menu');
     else if (target === 'stats' || target === 'schedule' || target === 'coach') setActiveTab(target);
   }, []);
-  const swipe = useTabSwipe(activeTab, selectTab, !!closeOverlay, !!reduce);
+  const swipe = useTabSwipe(activeTab, selectTab, setPreview, !!closeOverlay);
   useTelegramBack(!!closeOverlay, () => closeOverlay?.());
 
   // The explicit profile preference takes precedence over the host theme.
@@ -899,6 +904,18 @@ function Diary({
     }
   };
 
+  const calendar = (
+    <CalendarBar
+      selectedDate={selectedDate}
+      onSelectDate={setSelectedDate}
+      activeDatesWithData={activeDatesWithData}
+    />
+  );
+  const botLink = (
+    <a className="fit-bot" href="https://t.me/fitai_67Bot/fitai" target="_blank" rel="noopener noreferrer">
+      Открыть FitAI в Telegram
+    </a>
+  );
   return (
     <MotionConfig reducedMotion="user">
       <WorkoutProvider
@@ -1015,21 +1032,10 @@ function Diary({
               }
             />
 
-            {dated && (
-              <CalendarBar
-                selectedDate={selectedDate}
-                onSelectDate={setSelectedDate}
-                activeDatesWithData={activeDatesWithData}
-              />
-            )}
-            <main
-              ref={swipe.panel}
-              className="fit-main"
-              data-tab={activeTab}
-              data-direction={backward ? 'back' : 'forward'}
-            >
-              {activeTab === 'schedule' && (
-                <div className="fit-page">
+            <main ref={swipe.panel} className="fit-main" data-tab={activeTab}>
+              {(activeTab === 'schedule' || preview === 'schedule') && (
+                <div className="fit-page" inert={activeTab !== 'schedule'}>
+                  {calendar}
                   <Gym
                     uid={currentUserId}
                     date={selectedDate}
@@ -1076,10 +1082,12 @@ function Diary({
                       currentUserEmail={currentUserEmail || undefined}
                     />
                   </Gym>
+                  {botLink}
                 </div>
               )}
-              {activeTab === 'diary' && (
-                <div className="fit-page fit-diary space-y-1">
+              {(activeTab === 'diary' || preview === 'diary') && (
+                <div className="fit-page fit-diary space-y-1" inert={activeTab !== 'diary'}>
+                  {calendar}
                   <div className="fit-summary">
                     {/* Future Date Lock Banner */}
                     {isFutureDate && (
@@ -1159,16 +1167,22 @@ function Diary({
                     }}
                     isFutureDate={isFutureDate}
                   />
-                  <FastingBanner
-                    userEmail={currentUserEmail || undefined}
-                    profile={profile}
-                    onSaveProfileField={handleSaveProfileField}
-                  />
+                  {activeTab === 'diary' && (
+                    <>
+                      <FastingBanner
+                        userEmail={currentUserEmail || undefined}
+                        profile={profile}
+                        onSaveProfileField={handleSaveProfileField}
+                      />
+                      {botLink}
+                    </>
+                  )}
                 </div>
               )}
               {Charts ? (
                 <Charts
                   active={activeTab === 'stats'}
+                  preview={preview === 'stats'}
                   weights={weights}
                   meals={meals}
                   email={currentUserEmail || undefined}
@@ -1178,8 +1192,8 @@ function Diary({
                   }}
                 />
               ) : (
-                activeTab === 'stats' && (
-                  <section className="fit-page fit-block" role="status">
+                showStats && (
+                  <section className="fit-page fit-block" role="status" inert={activeTab !== 'stats'}>
                     <h2 className="fit-title">Прогресс</h2>
                     {chartFailed
                       ? 'Не удалось загрузить графики. Проверьте соединение и откройте их снова.'
@@ -1189,26 +1203,17 @@ function Diary({
               )}
               <CoachTab
                 active={activeTab === 'coach'}
+                preview={preview === 'coach'}
                 view={coachView}
                 onView={setCoachView}
                 profile={profile}
                 notes={notes}
                 onSaveNotes={handleSaveNotes}
               />
-              {dated && (
-                <>
-                  <a
-                    className="fit-bot"
-                    href="https://t.me/fitai_67Bot/fitai"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    Открыть FitAI в Telegram
-                  </a>
-                </>
-              )}
             </main>
             <DiaryNav
+              dock={swipe.dock}
+              stretch={swipe.stretch}
               highlight={swipe.highlight}
               tab={activeTab}
               onTab={selectTab}

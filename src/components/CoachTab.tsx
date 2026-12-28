@@ -24,6 +24,7 @@ interface Message {
 type CoachView = 'chat' | 'notes';
 interface CoachTabProps {
   active: boolean;
+  preview?: boolean;
   view: CoachView;
   onView: (view: CoachView) => void;
   profile: UserProfile;
@@ -33,6 +34,7 @@ interface CoachTabProps {
 
 export const CoachTab: React.FC<CoachTabProps> = ({
   active,
+  preview,
   view: activeTab,
   onView: setActiveTab,
   profile,
@@ -72,7 +74,7 @@ export const CoachTab: React.FC<CoachTabProps> = ({
     if (active && activeTab === 'chat' && chat && (messages.length > 1 || isLoading))
       chat.scrollTop = chat.scrollHeight;
   }, [active, activeTab, messages, isLoading]);
-  if (!active) return null;
+  if (!active && !preview) return null;
 
   const updateNotes = (updated: NoteItem[]) => {
     setNotesList(updated);
@@ -242,7 +244,7 @@ export const CoachTab: React.FC<CoachTabProps> = ({
   );
 
   return (
-    <section className="fit-page fit-coach" aria-labelledby="coach-heading">
+    <section className="fit-page fit-coach" inert={!active} aria-labelledby="coach-heading">
       <h2 className="fit-title" id="coach-heading">
         <Sparkles size={22} />
         ИИ-тренер

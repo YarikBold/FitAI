@@ -17,13 +17,14 @@ import { progressDays } from '../lib/progress';
 
 interface ProgressTabProps {
   active: boolean;
+  preview?: boolean;
   weights: WeightLog[];
   meals: MealLog[];
   email?: string;
   onDay: (date: string) => void;
 }
 
-export const ProgressTab: React.FC<ProgressTabProps> = ({ active, weights, meals, email, onDay }) => {
+export const ProgressTab: React.FC<ProgressTabProps> = ({ active, preview, weights, meals, email, onDay }) => {
   const [metric, setMetric] = React.useState(0);
   const [index, setIndex] = React.useState(6);
   const today = new Date();
@@ -33,7 +34,7 @@ export const ProgressTab: React.FC<ProgressTabProps> = ({ active, weights, meals
   const last = measurements.at(-1);
   const hasMeals = chartData.some((day) => day.calories !== undefined);
 
-  if (!active) return null;
+  if (!active && !preview) return null;
   const week = chartData.slice(-7).map((day, i) => {
     const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() + i - 6);
     const key = getLocalDateString(date);
@@ -46,7 +47,7 @@ export const ProgressTab: React.FC<ProgressTabProps> = ({ active, weights, meals
   const point = week[index];
 
   return (
-    <section className="fit-page fit-progress" aria-labelledby="progress-heading">
+    <section className="fit-page fit-progress" inert={!active} aria-labelledby="progress-heading">
       <h2 className="fit-title" id="progress-heading">
         <TrendingUp size={23} />
         Прогресс

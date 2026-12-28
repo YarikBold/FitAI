@@ -1,5 +1,5 @@
 import { Choice } from './Choice';
-import { useLayoutEffect, useRef, useState, type FormEvent } from 'react';
+import { useLayoutEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
 import {
   Camera,
   Image,
@@ -239,6 +239,8 @@ export function BottomSheet(props: Props) {
 export const diaryTabs = ['diary', 'schedule', 'stats', 'coach'] as const;
 export type DiaryTab = (typeof diaryTabs)[number];
 interface NavProps {
+  dock: RefObject<HTMLElement | null>;
+  stretch: MotionValue<number>;
   highlight: MotionValue<string>;
   tab: DiaryTab;
   onTab: (s: DiaryTab) => void;
@@ -246,7 +248,7 @@ interface NavProps {
   future: boolean;
 }
 
-export function DiaryNav({ tab, onTab, onAdd, future, highlight }: NavProps) {
+export function DiaryNav({ tab, onTab, onAdd, future, highlight, dock, stretch }: NavProps) {
   const reduce = useReducedMotion();
   const items = [
     { id: 'diary', label: 'Дневник', title: 'Дневник', Icon: BookOpen, action: () => onTab('diary') },
@@ -273,8 +275,12 @@ export function DiaryNav({ tab, onTab, onAdd, future, highlight }: NavProps) {
     { id: 'coach', label: 'Тренер', title: 'ИИ-Тренер', Icon: Sparkles, action: () => onTab('coach') },
   ] as const;
   return (
-    <nav aria-label="Разделы FitAI" className="fit-nav">
-      <motion.span aria-hidden="true" className="fit-nav-highlight" style={{ left: highlight }} />
+    <nav ref={dock} aria-label="Разделы FitAI" className="fit-nav">
+      <motion.span aria-hidden="true" className="fit-nav-track" style={{ x: highlight }}>
+        <span className="fit-nav-highlight">
+          <motion.span className="fit-nav-glass" style={{ scaleX: reduce ? 1 : stretch }} />
+        </span>
+      </motion.span>
       {items.map((item) =>
         item.id === 'add' ? (
           <motion.button

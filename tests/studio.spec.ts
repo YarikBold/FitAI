@@ -98,7 +98,9 @@ setHeaderColor(c){document.documentElement.dataset.header=c},setBottomBarColor(c
   };
   await page.context().route('**/*', service);
   await page.goto('/#tgWebAppVersion=8.0');
-  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+    .toBeLessThanOrEqual(page.viewportSize()!.width);
   if (process.env.FITAI_SCREENSHOTS)
     await page.screenshot({ path: process.env.FITAI_SCREENSHOTS + '/login.png' });
   await page.getByPlaceholder('Почта аккаунта CalZen').fill(user.email);
@@ -1267,7 +1269,7 @@ test('Floating menu follows the selected tab and keeps the raised action clear o
       .poll(() =>
         pill.evaluate((e) => {
           const rect = e.getBoundingClientRect();
-          const target = e.parentElement!.querySelector('[aria-current]')!.getBoundingClientRect();
+          const target = e.closest('nav')!.querySelector('[aria-current]')!.getBoundingClientRect();
           return Math.abs(rect.left - target.left) + Math.abs(rect.width - target.width);
         }),
       )
@@ -1413,9 +1415,80 @@ test('Progress and coach are pages with persistent navigation, selections, chat 
   expect(errors).toEqual([]);
 });
 
+const indicatorPosition = (page: Page) =>
+  page.locator('.fit-nav-highlight').evaluate((el) => {
+    const first = el.closest('nav')!.querySelector('.fit-nav-item')!.getBoundingClientRect();
+    return (el.getBoundingClientRect().left - first.left) / first.width;
+  });
+
+test('Dock lens follows the pointer across add, commits only on release and cancels safely', async ({
+  page,
+}) => {
+  const { errors } = await openDiary(page);
+  const nav = page.locator('.fit-nav');
+  const main = page.locator('main.fit-main');
+  const first = (await nav.locator('.fit-nav-item').first().boundingBox())!;
+  const x = (n: number) => first.x + (n + 0.5) * first.width;
+  const y = first.y + first.height / 2;
+  const move = async (n: number) => page.mouse.move(x(n), y, { steps: 5 });
+  await move(0);
+  await page.mouse.down();
+  await move(1.25);
+  await expect.poll(() => indicatorPosition(page)).toBeCloseTo(1.25, 1);
+  await expect(nav.locator('[data-hovered]')).toHaveAttribute('data-tab', 'schedule');
+  if (process.env.FITAI_SCREENSHOTS)
+    await page.screenshot({ path: process.env.FITAI_SCREENSHOTS + '/glass-light.png' });
+  await move(2);
+  await expect.poll(() => indicatorPosition(page)).toBeCloseTo(2, 1);
+  await move(3);
+  await expect(nav.locator('[data-hovered]')).toHaveAttribute('data-tab', 'stats');
+  await expect(main).toHaveAttribute('data-tab', 'diary');
+  await page.mouse.up();
+  await expect(main).toHaveAttribute('data-tab', 'stats');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.getByTitle('Тёмная тема').click();
+  await move(3);
+  await page.mouse.down();
+  await move(1);
+  await expect.poll(() => indicatorPosition(page)).toBeCloseTo(1, 1);
+  if (process.env.FITAI_SCREENSHOTS)
+    await page.screenshot({ path: process.env.FITAI_SCREENSHOTS + '/glass-dark.png' });
+  await page.mouse.move(x(1), y - 120);
+  await page.mouse.up();
+  await expect.poll(() => indicatorPosition(page)).toBeCloseTo(3, 1);
+  await expect(main).toHaveAttribute('data-tab', 'stats');
+  await nav.getByTitle('Добавить запись').click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test.describe('Mobile dock', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 }, deviceScaleFactor: 3 });
+  test('One-finger taps and cancelled drags preserve actions on a phone viewport', async ({ page }) => {
+    const { errors } = await openDiary(page);
+    const nav = page.locator('.fit-nav');
+    await nav.getByTitle('ИИ-Тренер').tap();
+    await expect(page.locator('.fit-compose')).toBeVisible();
+    await expect.poll(() => indicatorPosition(page)).toBeCloseTo(4, 1);
+    const button = (await nav.getByTitle('ИИ-Тренер').boundingBox())!;
+    const y = button.y + 20;
+    await page.mouse.move(button.x + 20, y);
+    await page.mouse.down();
+    await page.mouse.move(70, y, { steps: 6 });
+    await expect(nav).toHaveAttribute('data-dragging', 'true');
+    await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+    await page.mouse.up();
+    await expect.poll(() => indicatorPosition(page)).toBeCloseTo(4, 1);
+    await nav.getByTitle('Добавить запись').tap();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+});
+
 test('Horizontal swipes track the finger, skip add, cancel cleanly and respect vertical scroll and editors', async ({
   page,
 }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
   const { errors } = await openDiary(page);
   const nav = page.locator('.fit-nav');
   const main = page.locator('main.fit-main');
@@ -1441,17 +1514,18 @@ test('Horizontal swipes track the finger, skip add, cancel cleanly and respect v
     await touch('touchmove', to, 340, selector);
     await touch('touchend', to, 340, selector);
   };
+  await expect(page.locator('#fit-launch')).toBeHidden();
+  await expect(page.locator('.fit-brand')).toContainText('В облаке');
   await touch('touchstart', 300, 300);
   await touch('touchmove', 180, 300);
   await expect(main).toHaveAttribute('data-swiping', 'true');
-  const progress = await nav
-    .locator('.fit-nav-highlight')
-    .evaluate((e) => parseFloat((e as HTMLElement).style.left));
-  await expect
-    .poll(() => nav.locator('.fit-nav-highlight').evaluate((e) => parseFloat((e as HTMLElement).style.left)))
-    .toBeGreaterThan(0);
-  expect(progress).toBeLessThan(20);
+  await expect.poll(() => indicatorPosition(page)).toBeCloseTo(120 / 375, 1);
+  const neighbour = main.locator('.fit-page[inert]');
+  await expect(neighbour).toBeInViewport();
+  if (process.env.FITAI_SCREENSHOTS)
+    await page.screenshot({ path: process.env.FITAI_SCREENSHOTS + '/glass-swipe.png' });
   await touch('touchcancel', 180, 300);
+  await expect(neighbour).toHaveCount(0);
   await expect(main).toHaveAttribute('data-tab', 'diary');
   await touch('touchstart', 300, 240);
   await touch('touchmove', 180, 480);
@@ -1475,7 +1549,10 @@ test('Horizontal swipes track the finger, skip add, cancel cleanly and respect v
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await drag(45, 305);
+  await touch('touchstart', 45, 340);
+  await touch('touchmove', 305, 340);
+  await expect(neighbour).toHaveCount(0);
+  await touch('touchend', 305, 340);
   await expect(main).toHaveAttribute('data-tab', 'schedule');
   await drag(45, 305);
   await expect(main).toHaveAttribute('data-tab', 'diary');
@@ -1512,11 +1589,10 @@ test('Phone touch events drag the indicator continuously and allow native vertic
     });
   };
   const main = page.locator('main');
-  const left = () =>
-    page.locator('.fit-nav-highlight').evaluate((e) => parseFloat((e as HTMLElement).style.left));
+  const left = () => indicatorPosition(page);
   await touch('touchStart', 310, 300);
   for (const x of [295, 270, 240]) await touch('touchMove', x, 301);
-  await expect.poll(left).toBeGreaterThan(2);
+  await expect.poll(left).toBeGreaterThan(0.1);
   const halfway = await left();
   await touch('touchMove', 155, 301);
   await expect.poll(left).toBeGreaterThan(halfway);
@@ -1528,6 +1604,14 @@ test('Phone touch events drag the indicator continuously and allow native vertic
   await touch('touchEnd', 232, 150);
   await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(20);
   await expect(main).toHaveAttribute('data-tab', 'schedule');
+  const bar = (await page.locator('.fit-nav').boundingBox())!;
+  const y = bar.y + bar.height / 2;
+  await touch('touchStart', 120, y);
+  for (const x of [140, 180, 210, 265, 325]) await touch('touchMove', x, y);
+  await expect.poll(left).toBeGreaterThan(3.6);
+  await touch('touchEnd', 325, y);
+  await expect(main).toHaveAttribute('data-tab', 'coach');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
 test('Workout focus stays readable on hover and selection in both themes', async ({ page, browserName }) => {

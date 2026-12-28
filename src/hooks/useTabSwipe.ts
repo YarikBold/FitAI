@@ -1,37 +1,203 @@
 import { useLayoutEffect, useRef } from 'react';
-import { animate, useMotionValue, useTransform } from 'motion/react';
+import {
+  animate,
+  useMotionValue,
+  useTransform,
+  useSpring,
+  useVelocity,
+  type MotionValue,
+} from 'motion/react';
 import { diaryTabs, type DiaryTab } from '../components/BottomSheet';
 
-const stops = [0, 20, 60, 80]; // The centre slot belongs to the add action.
-const spring = { type: 'spring', stiffness: 460, damping: 34, mass: 0.85 } as const;
+// In units of one button. The central slot is an action, never a destination.
+const stops = [0, 1, 3, 4];
+const spring = { type: 'spring', stiffness: 395, damping: 32, mass: 0.82 } as const;
+const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-export function useTabSwipe(
-  tab: DiaryTab,
+function useDockDrag(
+  index: number,
+  position: MotionValue<number>,
   select: (next: DiaryTab) => void,
   disabled: boolean,
-  reduce: boolean,
 ) {
-  const panel = useRef<HTMLElement>(null);
-  const index = diaryTabs.indexOf(tab);
-  const position = useMotionValue(stops[index]);
-  const highlight = useTransform(position, (n) => n + '%');
+  const dock = useRef<HTMLElement>(null);
+  const swallow = useRef(false);
   const latest = useRef(select);
   useLayoutEffect(() => {
     latest.current = select;
   });
   useLayoutEffect(() => {
+    const nav = dock.current;
+    if (!nav || disabled) return;
+    const items = Array.from(nav.querySelectorAll<HTMLElement>('.fit-nav-item'));
+    let reduce = false;
+    let drag:
+      | {
+          id: number;
+          x: number;
+          y: number;
+          origin: number;
+          step: number;
+          moving: boolean;
+          target: number;
+        }
+      | undefined;
+
+    function start(e: PointerEvent) {
+      if (!e.isPrimary || e.button !== 0 || drag || nav!.hasAttribute('data-paging')) return;
+      swallow.current = false;
+      reduce = reducedMotion();
+      const first = items[0].getBoundingClientRect();
+      const last = items[items.length - 1].getBoundingClientRect();
+      const step = (last.left + last.width / 2 - first.left - first.width / 2) / 4;
+      if (step <= 0) return;
+      if (e.target instanceof Element) e.target.closest('button')?.setPointerCapture(e.pointerId);
+      drag = {
+        id: e.pointerId,
+        x: e.clientX,
+        y: e.clientY,
+        origin: first.left + first.width / 2,
+        step,
+        moving: false,
+        target: index,
+      };
+    }
+    function track(e: PointerEvent) {
+      const d = drag;
+      if (!d || e.pointerId !== d.id) return;
+      if (!d.moving) {
+        if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < 6) return;
+        swallow.current = true;
+        if (Math.abs(e.clientY - d.y) > Math.abs(e.clientX - d.x)) {
+          drag = undefined;
+          return;
+        }
+        d.moving = true;
+        position.stop();
+        nav!.setPointerCapture(e.pointerId);
+        nav!.dataset.dragging = 'true';
+      }
+      const slot = Math.min(4, Math.max(0, (e.clientX - d.origin) / d.step));
+      const target = slot < 0.5 ? 0 : slot < 2 ? 1 : slot < 3.5 ? 2 : 3;
+      // A little hysteresis keeps the label stable at a boundary.
+      if (Math.abs(slot - stops[target]) + 0.1 < Math.abs(slot - stops[d.target])) {
+        delete items[d.target].dataset.hovered;
+        d.target = target;
+      }
+      items[d.target].dataset.hovered = 'true';
+      position.set(reduce ? stops[d.target] : slot);
+    }
+    function finish(e?: PointerEvent) {
+      const d = drag;
+      if (!d || (e && d.id !== e.pointerId)) return;
+      if (d.moving && e?.type === 'pointerup') track(e);
+      drag = undefined;
+      if (!d.moving) return;
+      delete nav!.dataset.dragging;
+      delete items[d.target].dataset.hovered;
+      const commit = e?.type === 'pointerup' && Math.abs(e.clientY - d.y) < 86;
+      if (commit && d.target !== index) latest.current(diaryTabs[d.target]);
+      else if (reduce) position.jump(stops[index]);
+      else animate(position, stops[index], spring);
+    }
+    function lost(e: PointerEvent) {
+      // iOS implicitly captures the original button before capture moves to the dock.
+      if (e.target === nav) finish(e);
+    }
+    function click(e: MouseEvent) {
+      if (swallow.current && e.detail) {
+        e.preventDefault();
+        e.stopPropagation();
+        swallow.current = false;
+      }
+    }
+    const cancel = () => finish();
+    nav.addEventListener('pointerdown', start);
+    nav.addEventListener('pointermove', track);
+    nav.addEventListener('pointerup', finish);
+    nav.addEventListener('pointercancel', finish);
+    nav.addEventListener('lostpointercapture', lost);
+    nav.addEventListener('click', click, true);
+    window.addEventListener('blur', cancel);
+    window.addEventListener('resize', cancel);
+    return () => {
+      cancel();
+      nav.removeEventListener('pointerdown', start);
+      nav.removeEventListener('pointermove', track);
+      nav.removeEventListener('pointerup', finish);
+      nav.removeEventListener('pointercancel', finish);
+      nav.removeEventListener('lostpointercapture', lost);
+      nav.removeEventListener('click', click, true);
+      window.removeEventListener('blur', cancel);
+      window.removeEventListener('resize', cancel);
+    };
+  }, [index, position, disabled]);
+  return dock;
+}
+
+export function useTabSwipe(
+  tab: DiaryTab,
+  select: (next: DiaryTab) => void,
+  preview: (next?: DiaryTab) => void,
+  disabled: boolean,
+) {
+  const panel = useRef<HTMLElement>(null);
+  const index = diaryTabs.indexOf(tab);
+  const position = useMotionValue(stops[index]);
+  const highlight = useTransform(position, (n) => n * 20 + '%');
+  const speed = useVelocity(position);
+  const tension = useTransform(speed, (v) => 1 + Math.min(Math.abs(v) * 0.008, 0.16));
+  const stretch = useSpring(tension, { stiffness: 540, damping: 27, mass: 0.45 });
+  const dock = useDockDrag(index, position, select, disabled);
+  const latest = useRef(select);
+  const previous = useRef(index);
+  const landed = useRef<DiaryTab | undefined>(undefined);
+  useLayoutEffect(() => {
+    latest.current = select;
+  });
+  useLayoutEffect(() => {
+    const main = panel.current;
+    const nav = dock.current;
+    if (!main || !nav) return;
+    const direction = Math.sign(index - previous.current);
+    previous.current = index;
+    let reduce = reducedMotion();
     if (reduce) position.jump(stops[index]);
     else animate(position, stops[index], spring);
-    const main = panel.current;
-    if (!main || disabled) return;
+    // A committed swipe is already at its destination. Only taps need an entrance.
+    const arrival =
+      direction && !reduce && landed.current !== tab
+        ? main.querySelector<HTMLElement>('.fit-page:not([inert])')?.animate(
+            [
+              { transform: 'translate3d(' + direction * 38 + 'px,0,0)', opacity: 0.5 },
+              { transform: 'none', opacity: 1 },
+            ],
+            { duration: 320, easing: 'cubic-bezier(.16,.85,.23,1)' },
+          )
+        : undefined;
+    landed.current = undefined;
+    if (disabled) return;
     let gesture:
       { x: number; y: number; id: number; time: number; width: number; dragging: boolean } | undefined;
     let swallow = false;
     let resetTimer: number | undefined;
+    let frame = 0;
+    let shown = index;
+    let offset = 0;
+    let settling: ReturnType<typeof animate> | undefined;
+    let committing = false;
     function start(e: TouchEvent) {
       if (e.touches.length !== 1) {
         cancel();
         return;
+      }
+      if (committing || nav!.hasAttribute('data-dragging')) return;
+      if (settling) {
+        settling.stop();
+        settling = undefined;
+        clearStyles();
+        position.jump(stops[index]);
+        preview(undefined);
       }
       const t = e.touches[0];
       const selection = window.getSelection();
@@ -47,12 +213,14 @@ export function useTabSwipe(
       )
         return;
       swallow = false;
+      // Keep the gesture intact even if iOS dispatches a media change during a swipe.
+      reduce = reducedMotion();
       gesture = {
         x: t.clientX,
         y: t.clientY,
         id: t.identifier,
         time: e.timeStamp,
-        width: main!.clientWidth,
+        width: main!.parentElement!.clientWidth,
         dragging: false,
       };
     }
@@ -73,19 +241,31 @@ export function useTabSwipe(
           return;
         }
         g.dragging = true;
-        position.stop();
-        main!.dataset.swiping = 'true';
+        if (!reduce) {
+          arrival?.cancel();
+          position.stop();
+          main!.dataset.swiping = 'true';
+          nav!.dataset.paging = 'true';
+          main!.style.setProperty('--swipe-top', window.scrollY + 'px');
+        }
       }
       e.preventDefault();
       if (reduce) return;
       const next = index - Math.sign(dx);
-      const ratio = Math.min(1, Math.abs(dx) / (g.width * 0.65));
-      const delta = (stops[next] ?? stops[index]) - stops[index];
-      position.set(stops[index] + delta * ratio);
-      const shift = delta ? Math.sign(dx) * Math.min(Math.abs(dx) * 0.68, g.width * 0.42) : dx * 0.08;
-      main!.style.setProperty('--swipe-x', shift + 'px');
-      main!.dataset.peek = dx < 0 ? 'next' : 'prev';
-      main!.style.setProperty('--swipe-opacity', String(1 - (delta ? ratio * 0.4 : 0)));
+      const target = diaryTabs[next] ? next : index;
+      if (target !== shown) {
+        shown = target;
+        main!.dataset.peek = dx < 0 ? 'next' : 'prev';
+        preview(target === index ? undefined : diaryTabs[target]);
+      }
+      offset = target === index ? dx * 0.1 : Math.sign(dx) * Math.min(g.width, Math.abs(dx));
+      if (!frame) frame = requestAnimationFrame(() => paint(offset, g.width));
+    }
+    // Move one composited track. No layout reads or React updates per frame.
+    function paint(x: number, width: number) {
+      frame = 0;
+      main!.style.transform = 'translate3d(' + x + 'px,0,0)';
+      position.set(stops[index] + (stops[shown] - stops[index]) * (Math.abs(x) / width));
     }
     function finish(e?: TouchEvent) {
       const g = gesture;
@@ -97,7 +277,9 @@ export function useTabSwipe(
       const velocity = distance / Math.max(1, (e?.timeStamp ?? 0) - g.time);
       const next = diaryTabs[index - Math.sign(dx)];
       const commit =
-        next && (distance >= Math.min(g.width * 0.23, 104) || (distance >= 34 && velocity > 0.45));
+        next &&
+        (reduce || next === diaryTabs[shown]) &&
+        (distance >= Math.min(g.width * 0.24, 104) || (distance >= 32 && velocity > 0.42));
       if (e?.cancelable) e.preventDefault();
       if (e) {
         swallow = true;
@@ -106,9 +288,35 @@ export function useTabSwipe(
           swallow = false;
         }, 350);
       }
-      clearStyles();
-      if (commit) latest.current(next);
-      else if (!reduce) animate(position, stops[index], spring);
+      cancelAnimationFrame(frame);
+      frame = 0;
+      if (reduce) {
+        if (commit) latest.current(next);
+        return;
+      }
+      const end = commit ? Math.sign(dx) * g.width : 0;
+      committing = !!commit;
+      const remaining = Math.abs(end - offset) / g.width;
+      const done = () => {
+        settling = undefined;
+        if (commit) {
+          landed.current = next;
+          latest.current(next);
+          // The layout effect resets the track in the same paint as the new active tab.
+        } else clearStyles();
+        preview(undefined);
+      };
+      if (!e || remaining < 0.005) {
+        paint(end, g.width);
+        done();
+        return;
+      }
+      settling = animate(offset, end, {
+        duration: 0.13 + remaining * (velocity > 0.8 ? 0.1 : 0.19),
+        ease: [0.2, 0.78, 0.24, 1],
+        onUpdate: (x) => paint(x, g.width),
+        onComplete: done,
+      });
     }
     function cancel() {
       finish();
@@ -123,8 +331,10 @@ export function useTabSwipe(
     function clearStyles() {
       delete main!.dataset.swiping;
       delete main!.dataset.peek;
-      main!.style.removeProperty('--swipe-x');
-      main!.style.removeProperty('--swipe-opacity');
+      delete nav!.dataset.paging;
+      main!.style.removeProperty('transform');
+      main!.style.removeProperty('--swipe-top');
+      shown = index;
     }
     main.addEventListener('touchstart', start, { passive: true });
     main.addEventListener('touchmove', move, { passive: false });
@@ -133,6 +343,10 @@ export function useTabSwipe(
     main.addEventListener('click', click, true);
     window.addEventListener('blur', cancel);
     return () => {
+      arrival?.cancel();
+      settling?.stop();
+      cancelAnimationFrame(frame);
+      if (shown !== index) preview(undefined);
       clearTimeout(resetTimer);
       clearStyles();
       main.removeEventListener('touchstart', start);
@@ -142,6 +356,6 @@ export function useTabSwipe(
       main.removeEventListener('click', click, true);
       window.removeEventListener('blur', cancel);
     };
-  }, [index, disabled, reduce, position]);
-  return { panel, highlight };
+  }, [index, tab, disabled, position, dock, preview]);
+  return { panel, dock, highlight, stretch };
 }
