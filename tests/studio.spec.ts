@@ -277,6 +277,12 @@ test('Native gym keeps sets, charts and retry in the Mini App', async ({ page },
   await button('Объём').click();
   await expect(page.locator('.gym-num')).toHaveText('400 кг');
   await shot('chart');
+  await button('Упражнение для графика').click();
+  await expect(page.getByRole('option', { name: 'Жим штанги лёжа', exact: true })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await page.keyboard.press('Escape');
   await button('Зал').click();
   await page.setViewportSize({ width: 320, height: 740 });
   await button('Начать тренировку').click();
@@ -1599,5 +1605,116 @@ test('Linked sessions refresh without changing the user snapshot or duplicating 
   await expect(page.getByText(/420 кг/)).toBeVisible();
   await expect(page.getByText('Силовая А')).toHaveCount(1);
   expect(getRow()).toBeNull();
+  expect(errors).toEqual([]);
+});
+
+test('Program editor, searchable sheets and AI day preview preserve linked data', async ({ page }, info) => {
+  const { errors } = await openDiary(page);
+  const exerciseNames = [
+    'Жим штанги лёжа',
+    'Жим гантелей на наклонной',
+    'Тяга гантели',
+    'Приседания',
+    'Планка',
+    'Подтягивания',
+    'Скручивания',
+    'Тяга блока',
+    'Болгарские выпады',
+    'Разгибание рук на блоке',
+    'Сгибание ног лёжа',
+    'Гиперэкстензия',
+  ];
+  const exercises = exerciseNames.map((name, i) => ({
+    name,
+    id: 'ex' + i,
+    group: i === 4 ? 'core' : 'chest',
+    timed: i === 4,
+    equipment: 'barbell',
+  }));
+  const original = {
+    id: 'original',
+    name: 'Силовая программа',
+    schedule: [1],
+    active: true,
+    revision: 0,
+    entries: [{ day: 1, exercise: 'ex0', sets: 3, target: '6–8', rest: 90, weight: 55 }],
+  };
+  let plans: any[] = [original],
+    requests: any[] = [],
+    lost = false;
+  await page.route('**/api/antigravity/feed', (r) => r.fulfill({ json: { linked: true, workouts: [] } }));
+  await page.route('**/api/antigravity/training', (r) => {
+    const body = r.request().postDataJSON();
+    if (body.action === 'load')
+      return r.fulfill({ json: { plans, exercises, goals: [], sessions: [], records: [] } });
+    if (body.action === 'adapt') {
+      expect(body.entries.every((e: any) => !('weight' in e))).toBe(true);
+      return r.fulfill({ json: { proposal: [{ exercise: 'ex4', sets: 3, target: '45 сек', rest: 30 }] } });
+    }
+    expect(body.action).toBe('program');
+    const p = body.program;
+    requests.push(p);
+    if (lost) return r.fulfill({ status: 409, json: {} });
+    plans = [
+      { ...p, active: true, revision: p.revision + 1 },
+      ...plans.filter((x) => x.id !== p.id).map((x) => ({ ...x, active: false })),
+    ];
+    return r.fulfill({ json: { programId: p.id, plans } });
+  });
+  const shot = async (name: string) => {
+    if (process.env.FITAI_SCREENSHOTS && info.project.name === 'chromium') {
+      await page.waitForTimeout(370);
+      await page.screenshot({ path: process.env.FITAI_SCREENSHOTS + '/pe-' + name + '.png' });
+    }
+  };
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const option = (name: string) => page.getByRole('option', { name, exact: true });
+  await page.getByTitle('Тёмная тема').click();
+  await page.getByTitle('График тренировок').click();
+  await button('Редактировать').click();
+  await expect(page.getByLabel('Рабочий вес, кг')).toHaveValue('55');
+  await button('Создать копию').click();
+  await page.getByLabel('Название программы').fill('Дом и зал');
+  await page.getByLabel('Рабочий вес, кг').fill('57,5');
+  await page.getByLabel('Подходы', { exact: true }).fill('4');
+  await page.getByLabel('Повторы', { exact: true }).fill('9');
+  await page.locator('.pe-panel').evaluate((el) => el.scrollTo(0, 0));
+  await shot('editor');
+  await button('Добавить день').click();
+  await button('Добавить упражнение').click();
+  await shot('menu');
+  await page.getByLabel('Поиск по списку').fill('гант');
+  await option('Тяга гантели').click();
+  await page.locator('.pe-panel .pe-ai').click();
+  await page.locator('.pe-panel textarea').fill('На кор и без прыжков');
+  await button('Предложить тренировку').click();
+  await expect(page.locator('.pe-preview')).toContainText('45 сек');
+  expect(requests.length).toBe(0);
+  await button('Применить к дню').click();
+  await page.locator('button.pe-active').click();
+  await button('Сохранить программу').click();
+  await expect(page.getByText('Программа сохранена в FitAI и Antigravity')).toBeVisible();
+  expect(requests[0].entries[0]).toMatchObject({ weight: 57.5, sets: 4, target: '9' });
+  expect(requests[0].entries[1]).toMatchObject({ exercise: 'ex4', target: '45 сек' });
+  expect(requests[0].id).not.toBe('original');
+  await button('День 1').click();
+  await button('Начать тренировку').click();
+  await expect(page.getByLabel('Вес 4', { exact: true })).toHaveValue('57.5');
+  await expect(page.getByLabel('Повторы 1', { exact: true })).toHaveValue('9');
+  await button('Свернуть').click();
+  await page.setViewportSize({ width: 320, height: 710 });
+  await button('Редактировать').click();
+  await button('Упражнение 1').click();
+  await page.evaluate(() => window.dispatchEvent(new Event('tg-back')));
+  await expect(page.locator('.fit-picker')).toHaveCount(0);
+  await expect(page.locator('.pe-panel')).toBeVisible();
+  expect(await page.locator('.pe-panel').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await button('Упражнение 1').click();
+  await option('Тяга блока').click();
+  await expect(page.getByLabel('Рабочий вес, кг')).toHaveValue('');
+  lost = true;
+  await button('Сохранить программу').click();
+  await expect(page.getByText(/Программа изменилась на другом устройстве/)).toBeVisible();
+  expect(requests[1].revision).toBe(1);
   expect(errors).toEqual([]);
 });
