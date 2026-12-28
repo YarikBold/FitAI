@@ -192,54 +192,81 @@ export const DailyFeed: React.FC<DailyFeedProps> = ({
         <div className="fit-feed-list">
           <AnimatePresence initial={false} mode="popLayout">
             {/* Workouts First or Chronological */}
-            {workouts.map((workout) => (
-              <motion.div
-                key={workout.id}
-                layout
-                initial={{ opacity: 0, y: 15, scale: 0.96 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.9, x: -20, transition: { duration: 0.2 } }}
-                transition={{ duration: 0.25, ease: 'easeOut' }}
-                className="bg-white dark:bg-slate-900 rounded-2xl p-3.5 border border-slate-100 dark:border-slate-800 shadow-sm flex items-center justify-between hover:border-emerald-200 dark:hover:border-emerald-800 transition-all group"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-2xl bg-emerald-50 dark:bg-emerald-950/80 text-emerald-600 dark:text-emerald-400 flex items-center justify-center flex-shrink-0">
-                    <Dumbbell className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <h3 className="text-xs font-bold text-slate-800 dark:text-slate-100">
-                        {workout.title}
-                      </h3>
-                      <span className="text-[10px] bg-emerald-50 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300 px-2 py-0.5 rounded-full font-semibold border border-emerald-200 dark:border-emerald-800">
-                        Тренировка
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-2 text-[11px] text-slate-400 dark:text-slate-500 font-medium mt-0.5">
-                      <span className="flex items-center gap-1">
-                        <Clock className="w-3 h-3 text-slate-300 dark:text-slate-600" />
-                        {workout.logged_at ? formatLoggedAtTime(workout.logged_at) : 'Время неизвестно'}
-                      </span>
-                      <span>•</span>
-                      <span>{workout.duration_minutes} мин</span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-extrabold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/80 px-2.5 py-1 rounded-xl">
-                    {workout.calories_unknown ? 'Расход неизвестен' : '+' + workout.calories_burned + ' ккал'}
+            {workouts.map((workout) =>
+              workout.linked ? (
+                <div
+                  key={workout.id}
+                  className="flex items-center gap-3 rounded-2xl bg-[var(--surface)] p-3 border border-[var(--hair)]"
+                >
+                  <span className="fit-tag">
+                    <Dumbbell size={18} />
                   </span>
-                  <button
-                    onClick={() => onDeleteWorkout(workout.id)}
-                    className="p-1.5 rounded-lg text-slate-300 dark:text-slate-600 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/50 transition-colors"
-                    title="Удалить"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
+                  <div className="min-w-0">
+                    <span className="text-xs font-semibold text-[var(--pine)]">Antigravity.me</span>
+                    <h3 className="text-sm font-bold break-words">{workout.title}</h3>
+                    <p className="text-xs text-[var(--dim)]">
+                      {[
+                        workout.duration_minutes ? workout.duration_minutes + ' мин' : '',
+                        workout.set_count ? 'Подходов ' + workout.set_count : '',
+                        workout.tonnage ? workout.tonnage.toLocaleString('ru-RU') + ' кг' : '',
+                        workout.calories_unknown ? 'Расход неизвестен' : workout.calories_burned + ' ккал',
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </p>
+                  </div>
                 </div>
-              </motion.div>
-            ))}
+              ) : (
+                <motion.div
+                  key={workout.id}
+                  layout
+                  initial={{ opacity: 0, y: 15, scale: 0.96 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.9, x: -20, transition: { duration: 0.2 } }}
+                  transition={{ duration: 0.25, ease: 'easeOut' }}
+                  className="bg-white dark:bg-slate-900 rounded-2xl p-3.5 border border-slate-100 dark:border-slate-800 shadow-sm flex items-center justify-between hover:border-emerald-200 dark:hover:border-emerald-800 transition-all group"
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-2xl bg-emerald-50 dark:bg-emerald-950/80 text-emerald-600 dark:text-emerald-400 flex items-center justify-center flex-shrink-0">
+                      <Dumbbell className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <h3 className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                          {workout.title}
+                        </h3>
+                        <span className="text-[10px] bg-emerald-50 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300 px-2 py-0.5 rounded-full font-semibold border border-emerald-200 dark:border-emerald-800">
+                          Тренировка
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2 text-[11px] text-slate-400 dark:text-slate-500 font-medium mt-0.5">
+                        <span className="flex items-center gap-1">
+                          <Clock className="w-3 h-3 text-slate-300 dark:text-slate-600" />
+                          {workout.logged_at ? formatLoggedAtTime(workout.logged_at) : 'Время неизвестно'}
+                        </span>
+                        <span>•</span>
+                        <span>{workout.duration_minutes} мин</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-extrabold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/80 px-2.5 py-1 rounded-xl">
+                      {workout.calories_unknown
+                        ? 'Расход неизвестен'
+                        : '+' + workout.calories_burned + ' ккал'}
+                    </span>
+                    <button
+                      onClick={() => onDeleteWorkout(workout.id)}
+                      className="p-1.5 rounded-lg text-slate-300 dark:text-slate-600 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/50 transition-colors"
+                      title="Удалить"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                </motion.div>
+              ),
+            )}
 
             {/* Loading Skeleton Cards */}
             {isLoading && (

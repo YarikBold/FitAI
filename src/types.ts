@@ -101,6 +101,9 @@ export interface WorkoutLog {
   title: string;
   type?: string;
   calories_unknown?: boolean;
+  linked?: boolean;
+  set_count?: number;
+  tonnage?: number;
   calories_burned: number;
   duration_minutes: number;
   logged_at: string;

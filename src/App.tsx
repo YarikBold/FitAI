@@ -1,3 +1,4 @@
+import { LinkedWorkouts, useLinkedWorkouts } from './components/LinkedWorkouts';
 import { useTabSwipe } from './hooks/useTabSwipe';
 import { apiFetch } from './lib/supabase';
 import React, { useState, useEffect, useRef } from 'react';
@@ -199,9 +200,12 @@ function Diary({
   // Core Application State (strictly scoped per user)
   const [profile, setProfile] = useState<UserProfile>(() => loadProfile(currentUserEmail || undefined));
   const [meals, setMeals] = useState<MealLog[]>(() => loadMealLogs(currentUserEmail || undefined));
-  const [workouts, setWorkouts] = useState<WorkoutLog[]>(() =>
+  const [manualWorkouts, setWorkouts] = useState<WorkoutLog[]>(() =>
     loadWorkoutLogs(currentUserEmail || undefined),
   );
+  const linkedFeed = useLinkedWorkouts(!endDemo, activeTab === 'schedule');
+  const fromSource = new Set(linkedFeed.rows.map((w) => w.id));
+  const workouts = [...linkedFeed.rows, ...manualWorkouts.filter((w) => !fromSource.has(w.id))];
   const [weights, setWeights] = useState<WeightLog[]>(() => loadWeightLogs(currentUserEmail || undefined));
   const [waterMl, setWaterMl] = useState<number>(() =>
     loadWaterIntake(getTodayString(), currentUserEmail || undefined),
@@ -651,7 +655,7 @@ function Diary({
       duration_minutes: duration,
       logged_at: new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }),
     };
-    const updated = [newWorkout, ...workouts];
+    const updated = [newWorkout, ...manualWorkouts];
     setWorkouts(updated);
     saveWorkoutLogs(updated, currentUserEmail || undefined);
     alert(`Тренировка "${title}" записана в дневник на ${selectedDate}!`);
@@ -1022,12 +1026,21 @@ function Diary({
               {activeTab === 'schedule' && (
                 <div className="fit-page fit-schedule">
                   {!endDemo && (
+                    <LinkedWorkouts
+                      feed={linkedFeed}
+                      choose={(date) => {
+                        setSelectedDate(date);
+                        selectTab('diary');
+                      }}
+                    />
+                  )}
+                  {!endDemo && (
                     <ImportWorkouts
                       id={currentUserId}
                       workouts={workouts}
                       onImport={(rows) => {
                         const ids = new Set(workouts.map((w) => w.id));
-                        const merged = [...rows.filter((w) => !ids.has(w.id)), ...workouts];
+                        const merged = [...rows.filter((w) => !ids.has(w.id)), ...manualWorkouts];
                         setWorkouts(merged);
                         saveWorkoutLogs(merged, currentUserEmail);
                       }}

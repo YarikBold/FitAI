@@ -43,6 +43,8 @@ test('FitAI guards APIs with a Supabase session and binds the preview to the acc
     for (const path of [
       'gemini/chat',
       'antigravity/preview',
+      'antigravity/feed',
+      'antigravity/connect',
       'telegram/notify',
       'telegram/session',
       'telegram/schedule',

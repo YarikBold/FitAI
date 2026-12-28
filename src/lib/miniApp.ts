@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 
 interface WebApp {
   initData?: string;
+  openLink?(url: string): void;
   HapticFeedback?: { selectionChanged(): void };
   requestWriteAccess?(cb: (allowed: boolean) => void): void;
   initDataUnsafe?: { user?: { allows_write_to_pm?: boolean } };

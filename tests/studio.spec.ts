@@ -69,6 +69,7 @@ setHeaderColor(c){document.documentElement.dataset.header=c},setBottomBarColor(c
       });
     }
 
+    if (url.pathname === '/api/antigravity/feed') return r.fulfill({ json: { linked: false } });
     if (url.pathname === '/api/antigravity/preview') {
       expect(r.request().headers().authorization).toBe('Bearer test');
       return r.fulfill({
@@ -1449,5 +1450,46 @@ test('Server reminder plan saves per slot, restores after a fresh launch, no cli
   await expect(area.getByText('Напоминания отключены.')).toBeVisible();
   expect(plan).toBeNull();
   expect(sends).toBe(1);
+  expect(errors).toEqual([]);
+});
+test('Linked sessions refresh without changing the user snapshot or duplicating a workout', async ({
+  page,
+}) => {
+  const { getRow, errors } = await openDiary(page);
+  let duration = 44;
+  await page.route('**/api/antigravity/feed', (r) => {
+    expect(r.request().headers().authorization).toBe('Bearer test');
+    expect(r.request().postData()).toBeNull();
+    return r.fulfill({
+      json: {
+        linked: true,
+        workouts: [
+          {
+            linked: true,
+            id: 'ag:test:7',
+            title: 'Силовая А',
+            duration_minutes: duration,
+            date: '2026-01-04',
+            calories_unknown: true,
+            calories_burned: 0,
+            set_count: 4,
+            tonnage: 420,
+          },
+        ],
+      },
+    });
+  });
+  await page.getByTitle('График тренировок').click();
+  const panel = page.locator('.fit-linked');
+  await panel.getByText('История тренировок').click();
+  await expect(panel.getByText(/44 мин/)).toBeVisible();
+  duration = 51;
+  await panel.getByLabel('Обновить тренировки').click();
+  await expect(panel.getByText(/51 мин/)).toBeVisible();
+  await expect(panel.getByText('Силовая А')).toHaveCount(1);
+  await panel.getByText('Силовая А').click();
+  await expect(page.getByText(/420 кг/)).toBeVisible();
+  await expect(page.getByText('Силовая А')).toHaveCount(1);
+  expect(getRow()).toBeNull();
   expect(errors).toEqual([]);
 });

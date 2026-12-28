@@ -15,6 +15,8 @@ const logs = z
       notes: z.string().nullish(),
       plan_name: z.string().nullish(),
       total_duration_minutes: z.coerce.number().nonnegative().max(1440).nullish(),
+      tonnage: z.number().nonnegative().nullish(),
+      set_count: z.number().int().nonnegative().nullish(),
       calories_burned: z.number().nonnegative().nullish(),
     }),
   )
@@ -36,12 +38,48 @@ export function convertLogs(input: unknown, owner?: string): WorkoutLog[] {
       duration_minutes: row.total_duration_minutes ?? 0,
       calories_burned: row.calories_burned ?? 0,
       calories_unknown: row.calories_burned == null,
+      ...(row.set_count ? { set_count: row.set_count, tonnage: row.tonnage ?? 0 } : {}),
     });
   }
   return [...unique.values()];
 }
 
 export const antigravity = Router();
+
+async function linked(action: 'feed' | 'issue', uid: string) {
+  const key = process.env.FITAI_SPORT_KEY;
+  const url = process.env.VITE_SUPABASE_URL;
+  const apikey = process.env.VITE_SUPABASE_ANON_KEY;
+  if (!key) return { linked: false };
+  if (!url || !apikey) throw Error();
+  const r = await fetch(new URL('/rest/v1/rpc/fitai_sport', url), {
+    method: 'POST',
+    redirect: 'error',
+    headers: { apikey, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ p_key: key, p_action: action, p_data: { uid } }),
+    signal: AbortSignal.timeout(9000),
+  });
+  if (!r.ok) throw Error();
+  return r.json();
+}
+
+antigravity.post(['/feed', '/connect'], async (req, res) => {
+  try {
+    const open = req.path === '/connect';
+    const data = await linked(open ? 'issue' : 'feed', res.locals.id);
+    if (!data.linked) return res.json({ linked: false });
+    const base = process.env.ANTIGRAVITY_URL;
+    if (!base || !/^https:\/\/[a-z\d-]+\.vercel\.app\/?$/.test(base)) throw Error();
+    if (open) {
+      if (!/^[a-f0-9]{64}$/.test(data.ticket)) throw Error();
+      return res.json({ url: new URL('/auth/connect#' + data.ticket, base).href });
+    }
+    const workouts = convertLogs(data.logs, data.athlete).map((w) => ({ ...w, linked: true }));
+    return res.json({ linked: true, workouts });
+  } catch {
+    return res.status(503).json({ error: 'Не удалось обновить тренировки.' });
+  }
+});
 antigravity.post('/preview', async (req, res) => {
   const { id } = res.locals;
   if (req.body?.id !== id) return res.status(403).json({ error: 'Войдите заново.' });
@@ -64,6 +102,12 @@ antigravity.post('/preview', async (req, res) => {
     }
   }
   try {
+    if (process.env.FITAI_SPORT_KEY) {
+      const result = await linked('feed', id);
+      if (!result.linked)
+        return res.status(403).json({ error: 'Нет привязки. Для ручного импорта выберите JSON.' });
+      return res.json(convertLogs(result.logs, result.athlete));
+    }
     const base = process.env.ANTIGRAVITY_URL;
     if (!base || !owner) {
       return res.status(503).json({
