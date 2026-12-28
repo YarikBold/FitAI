@@ -123,6 +123,71 @@ setHeaderColor(c){document.documentElement.dataset.header=c},setBottomBarColor(c
   };
 }
 
+test('Launch logo paints before the app and honours Telegram colours and reduced motion', async ({
+  page,
+}) => {
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  await page.route('**/src/main.tsx*', async (route) => {
+    await gate;
+    await route.continue();
+  });
+  await page.route('https://telegram.org/**', (route) =>
+    route.fulfill({
+      contentType: 'text/javascript',
+      body: `window.Telegram = { WebApp: {
+        ready() { document.body.dataset.signals = String(Number(document.body.dataset.signals || 0) + 1) },
+        expand() {}, isVersionAtLeast() { return false }
+      }}`,
+    }),
+  );
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
+  const theme = encodeURIComponent(JSON.stringify({ bg_color: '#10151a' }));
+  const logo = page.locator('#fit-launch');
+  try {
+    await page.goto('/#tgWebAppVersion=8.0&tgWebAppThemeParams=' + theme, { waitUntil: 'commit' });
+    await expect(page.locator('body')).toHaveAttribute('data-signals', '1');
+    await expect(logo).toBeVisible();
+    await expect(logo).toHaveCSS('background-color', 'rgb(14, 25, 23)');
+    await expect(logo.locator('.flame')).toHaveCSS('animation-name', 'none');
+    await expect(logo.locator('.retry')).toBeHidden();
+    await logo.locator('.retry').evaluate((el) => el.getAnimations().forEach((a) => a.finish()));
+    await expect(logo.getByRole('button')).toBeVisible();
+  } finally {
+    release();
+  }
+  await expect(page.getByPlaceholder('Почта аккаунта CalZen')).toBeVisible();
+  await expect(logo).toBeHidden();
+  await expect(page.locator('body')).toHaveAttribute('data-signals', '1');
+});
+
+test('Launch logo stays animated during verification and yields to the diary', async ({ page }) => {
+  const { errors } = await openDiary(page);
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  await page.route('https://demo.invalid/auth/v1/user*', async (route) => {
+    await gate;
+    await route.fallback();
+  });
+  const logo = page.locator('#fit-launch');
+  const checking = page.waitForRequest('https://demo.invalid/auth/v1/user*');
+  try {
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await checking;
+    await expect(logo).toBeVisible();
+    await expect(logo.locator('.flame')).toHaveCSS('animation-name', 'fit-breathe');
+    await expect(page.locator('.fitai-frame')).toHaveCount(0);
+    await expect(page.getByText('Проверяем вход…')).toHaveCount(0);
+    if (process.env.FITAI_SCREENSHOTS)
+      await page.screenshot({ path: process.env.FITAI_SCREENSHOTS + '/splash.png' });
+  } finally {
+    release();
+  }
+  await expect(page.getByTitle('Добавить 250 мл')).toBeVisible();
+  await expect(logo).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
 test('Telegram, empty diary, selective import, two devices and offline conflict', async ({ page }) => {
   const { service, errors, user, getRow, write } = await openDiary(page);
   await page.getByTitle('Добавить 250 мл').click();

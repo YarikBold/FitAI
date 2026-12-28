@@ -69,6 +69,7 @@ import {
   loadNotes,
   saveNotes,
   getDailyTargetForDate,
+  safeLocalStorage,
   safeSessionStorage,
   type DiaryConflict,
   fetchAndApplyCloudData,
@@ -159,7 +160,8 @@ export default function App() {
       window.removeEventListener('fitai-activated', resume);
     };
   }, [account]);
-  if (account === undefined) return <div role="status">Проверяем вход…</div>;
+  // Keep the first-paint logo in index.html running until the verified screen mounts.
+  if (account === undefined) return null;
   if (!account && demo)
     return <Diary currentUserEmail="demo" currentUserId="demo" endDemo={() => setDemo(false)} />;
   if (!account) return <LoginScreen onDemo={() => setDemo(true)} />;
@@ -334,6 +336,8 @@ function Diary({
     function applyTheme() {
       const dark = profile.is_dark_mode ?? window.Telegram?.WebApp?.colorScheme === 'dark';
       document.documentElement.classList.toggle('dark', dark);
+      if (profile.is_dark_mode == null) safeLocalStorage.removeItem('fitai_launch_theme');
+      else safeLocalStorage.setItem('fitai_launch_theme', dark ? 'dark' : 'light');
       setDark(dark);
     }
     applyTheme();

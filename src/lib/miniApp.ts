@@ -88,7 +88,10 @@ export function useTelegram() {
       observer.observe(root, { attributes: true, attributeFilter: ['class'] });
       syncColors();
       syncBackButton();
-      sdk.ready();
+      if (script && !script.dataset.ready) {
+        sdk.ready();
+        script.dataset.ready = 'true';
+      }
       sdk.expand();
     }
     script.addEventListener('load', connect);
