@@ -45,6 +45,82 @@ export function convertLogs(input: unknown, owner?: string): WorkoutLog[] {
 }
 
 export const antigravity = Router();
+const trainingRequest = z.discriminatedUnion('action', [
+  z.strictObject({
+    action: z.literal('illustration'),
+    date: z.iso.date(),
+    exercise: key,
+    static: z.boolean(),
+  }),
+  z.strictObject({ action: z.literal('parse'), date: z.iso.date(), text: z.string().min(1).max(1500) }),
+  z.strictObject({
+    action: z.literal('suggest'),
+    date: z.iso.date(),
+    exercise: key,
+    target: z.string().max(99),
+    rir: z.number().min(0).max(10),
+    weight: z.number().positive().max(2000),
+    reps: z.number().int().positive().max(999),
+  }),
+  z.strictObject({ action: z.literal('load'), date: z.iso.date() }),
+  z.strictObject({
+    action: z.literal('finish'),
+    date: z.iso.date(),
+    id: z.string().regex(/^fitai-[a-f0-9-]{36}$/),
+    plan: key.optional(),
+    day: z.number().int().positive().optional(),
+    bench: z.boolean().optional(),
+    title: z.string().trim().min(1).max(120),
+    notes: z.string().max(2000),
+    minutes: z.number().int().min(1).max(1440),
+    cardio: z.boolean(),
+    distance: z.number().min(0).max(2000),
+    sets: z
+      .array(
+        z.strictObject({
+          exercise: key,
+          weight: z.number().min(0).max(2000),
+          reps: z.number().int().min(1).max(86400),
+          rir: z.number().min(0).max(10).nullable(),
+        }),
+      )
+      .max(300),
+  }),
+]);
+
+antigravity.post('/training', async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  const input = trainingRequest.safeParse(req.body);
+  if (!input.success) return res.sendStatus(400);
+  try {
+    const base = process.env.ANTIGRAVITY_URL;
+    if (!base || !/^https:\/\/[a-z\d-]+\.vercel\.app\/?$/.test(base)) throw Error();
+    const auth = await linked('issue', res.locals.id);
+    if (!auth.linked) return res.sendStatus(403);
+    if (!/^[a-f0-9]{64}$/.test(auth.ticket)) throw Error();
+    const result = await fetch(new URL('/internal/training', base), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      redirect: 'error',
+      signal: AbortSignal.timeout(22000),
+      body: JSON.stringify({ ticket: auth.ticket, input: input.data }),
+    });
+    if (!result.ok) return res.sendStatus([400, 409].includes(result.status) ? result.status : 503);
+    const { saved, plans, exercises, sessions, goals, records, bench, image, sets, weight, reps } =
+      await result.json();
+    if (input.data.action === 'illustration') return res.json({ image });
+    if (input.data.action === 'parse') return res.json({ sets });
+    if (input.data.action === 'suggest') return res.json({ weight, reps });
+    if (input.data.action === 'finish') {
+      if (saved !== input.data.id) throw Error();
+      return res.json({ saved });
+    }
+    if (![plans, exercises, sessions, goals, records].every(Array.isArray)) throw Error();
+    return res.json({ plans, exercises, sessions, goals, records, bench });
+  } catch {
+    return res.sendStatus(503);
+  }
+});
 
 async function linked(action: 'feed' | 'issue', uid: string) {
   const key = process.env.FITAI_SPORT_KEY;

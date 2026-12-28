@@ -206,6 +206,114 @@ test('Telegram, empty diary, selective import, two devices and offline conflict'
   expect(errors).toEqual([]);
 });
 
+test('Native gym keeps sets, charts and retry in the Mini App', async ({ page }, info) => {
+  const { errors, getRow } = await openDiary(page);
+  const exercise = {
+    id: 'a',
+    name: 'Жим штанги лёжа',
+    group: 'chest',
+    equipment: 'barbell',
+    last: { weight: 50, reps: 8, rir: 2 },
+  };
+  const sessions: any[] = [40, 45, 42.5, 50].reverse().map((weight, i) => ({
+    id: String(i),
+    date: '2025-01-0' + (5 - i),
+    title: 'Грудь и руки',
+    minutes: 37,
+    distance: 0,
+    sets: [{ exercise: 'a', weight, reps: 8, rir: 2 }],
+  }));
+  const data = {
+    plans: [
+      {
+        id: 'p',
+        name: 'Силовая программа',
+        schedule: [1, 3],
+        active: true,
+        entries: [
+          { day: 1, exercise: 'a', sets: 3, target: '6–8', rest: 90 },
+          { day: 1, exercise: 'b', sets: 2, target: '30 сек', rest: 60 },
+        ],
+      },
+    ],
+    exercises: [exercise, { id: 'b', name: 'Планка', timed: true, group: 'core' }],
+    sessions,
+    records: [],
+    goals: [],
+  };
+  let saved: any;
+  await page.route('**/api/antigravity/feed', (r) => r.fulfill({ json: { linked: true, workouts: [] } }));
+  await page.route('**/api/antigravity/training', (r) => {
+    const body = r.request().postDataJSON();
+    expect(r.request().headers().authorization).toBe('Bearer test');
+    if (body.action === 'load') return r.fulfill({ json: data });
+    if (body.action === 'suggest') return r.fulfill({ json: { weight: 55, reps: 8 } });
+    if (!saved) {
+      saved = body;
+      return r.fulfill({ status: 503, json: {} });
+    }
+    expect(body).toEqual(saved);
+    sessions.unshift(body);
+    return r.fulfill({ json: { saved: body.id } });
+  });
+  const shot = async (name: string) => {
+    if (process.env.FITAI_SCREENSHOTS && info.project.name === 'chromium') {
+      await page.waitForTimeout(500);
+      await page.screenshot({ path: process.env.FITAI_SCREENSHOTS + '/gym-' + name + '.png' });
+    }
+  };
+  const sport = () => page.getByTitle('График тренировок').click();
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  await sport();
+  await expect(button('Начать тренировку')).toBeVisible();
+  await shot('home');
+  await page.getByTitle('Тёмная тема').click();
+  await shot('dark');
+  await expect.poll(() => getRow()?.payload?.profile?.is_dark_mode).toBe(true);
+  const diaryBefore = structuredClone(getRow());
+  await button('Динамика').click();
+  await expect(page.getByText('Личные рекорды')).toBeVisible();
+  await expect(page.getByLabel('Дата на графике')).toHaveValue('3');
+  await button('Объём').click();
+  await expect(page.locator('.gym-num')).toHaveText('400 кг');
+  await shot('chart');
+  await button('Зал').click();
+  await page.setViewportSize({ width: 320, height: 740 });
+  await button('Начать тренировку').click();
+  const weight = page.getByLabel('Вес 1', { exact: true });
+  await expect(weight).toHaveValue('50');
+  await weight.fill('52,5');
+  await button('Подход 1').first().click();
+  await expect(page.locator('.gym-rest')).toBeVisible();
+  await shot('sets');
+  await button('Рассчитать следующий подход').click();
+  await page.getByText('Подставить 55 кг × 8 в подход 2').click();
+  await expect(page.getByLabel('Вес 2', { exact: true })).toHaveValue('55');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  await page.reload();
+  await sport();
+  await button('Продолжить тренировку').click();
+  await expect(weight).toHaveValue('52,5');
+  await expect(button('Подход 1').first()).toHaveAttribute('aria-pressed', 'true');
+  await button('Завершить тренировку').click();
+  await button('Сохранить в дневник').click();
+  await expect(page.getByText(/Нет подтверждения от сервера/)).toBeVisible();
+  await button('Проверить и повторить').click();
+  await expect(page.getByText(/Новый рекорд/)).toBeVisible();
+  expect(saved.sets).toEqual([{ exercise: 'a', weight: 52.5, reps: 8, rir: 2 }]);
+  await button('Журнал').click();
+  await page.locator('.gym details summary').first().click();
+  await expect(page.locator('.gym details').first()).toContainText('52,5 кг × 8');
+  await button('Повторить').click();
+  await expect(weight).toHaveValue('52.5');
+  await button('Добавить упражнение').click();
+  await page.getByPlaceholder('Поиск по названию').fill('план');
+  await page.getByText('Планка', { exact: true }).click();
+  await expect(page.getByLabel('Секунды 1')).toBeVisible();
+  expect(getRow()).toEqual(diaryBefore);
+  expect(errors).toEqual([]);
+});
+
 test('Weekly workout selector stays within a narrow viewport', async ({ page }) => {
   await openDiary(page);
   await page.setViewportSize({ width: 320, height: 680 });

@@ -1,3 +1,4 @@
+import { Gym } from './components/Gym';
 import { LinkedWorkouts, useLinkedWorkouts } from './components/LinkedWorkouts';
 import { useTabSwipe } from './hooks/useTabSwipe';
 import { apiFetch } from './lib/supabase';
@@ -1024,40 +1025,53 @@ function Diary({
               data-direction={backward ? 'back' : 'forward'}
             >
               {activeTab === 'schedule' && (
-                <div className="fit-page fit-schedule">
-                  {!endDemo && (
-                    <LinkedWorkouts
-                      feed={linkedFeed}
-                      choose={(date) => {
-                        setSelectedDate(date);
-                        selectTab('diary');
-                      }}
+                <div className="fit-page">
+                  <Gym
+                    uid={currentUserId}
+                    date={selectedDate}
+                    linked={linkedFeed.linked}
+                    refresh={linkedFeed.refresh}
+                    choose={(date) => {
+                      setSelectedDate(date);
+                      selectTab('diary');
+                    }}
+                    source={
+                      !endDemo && (
+                        <LinkedWorkouts
+                          feed={linkedFeed}
+                          choose={(date) => {
+                            setSelectedDate(date);
+                            selectTab('diary');
+                          }}
+                        />
+                      )
+                    }
+                  >
+                    {!endDemo && (
+                      <ImportWorkouts
+                        id={currentUserId}
+                        workouts={workouts}
+                        onImport={(rows) => {
+                          const ids = new Set(workouts.map((w) => w.id));
+                          const merged = [...rows.filter((w) => !ids.has(w.id)), ...manualWorkouts];
+                          setWorkouts(merged);
+                          saveWorkoutLogs(merged, currentUserEmail);
+                        }}
+                      />
+                    )}
+                    <WorkoutScheduleTab
+                      profile={profile}
+                      selectedDate={selectedDate}
+                      onSelectDate={setSelectedDate}
+                      onSaveProfile={handleSaveProfile}
+                      onLogWorkout={handleLogWorkoutFromSchedule}
+                      onGenerateAiPlan={handleGenerateAiPlan}
+                      isGeneratingAi={isGeneratingAiPlan}
+                      notes={notes}
+                      onSaveNotes={handleSaveNotes}
+                      currentUserEmail={currentUserEmail || undefined}
                     />
-                  )}
-                  {!endDemo && (
-                    <ImportWorkouts
-                      id={currentUserId}
-                      workouts={workouts}
-                      onImport={(rows) => {
-                        const ids = new Set(workouts.map((w) => w.id));
-                        const merged = [...rows.filter((w) => !ids.has(w.id)), ...manualWorkouts];
-                        setWorkouts(merged);
-                        saveWorkoutLogs(merged, currentUserEmail);
-                      }}
-                    />
-                  )}
-                  <WorkoutScheduleTab
-                    profile={profile}
-                    selectedDate={selectedDate}
-                    onSelectDate={setSelectedDate}
-                    onSaveProfile={handleSaveProfile}
-                    onLogWorkout={handleLogWorkoutFromSchedule}
-                    onGenerateAiPlan={handleGenerateAiPlan}
-                    isGeneratingAi={isGeneratingAiPlan}
-                    notes={notes}
-                    onSaveNotes={handleSaveNotes}
-                    currentUserEmail={currentUserEmail || undefined}
-                  />
+                  </Gym>
                 </div>
               )}
               {activeTab === 'diary' && (
