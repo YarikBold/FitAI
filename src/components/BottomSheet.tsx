@@ -19,7 +19,14 @@ import {
   ChartNoAxesColumn,
   ChevronLeft,
 } from 'lucide-react';
-import { type MotionValue, motion, AnimatePresence, useDragControls, useReducedMotion } from 'motion/react';
+import {
+  type MotionValue,
+  motion,
+  AnimatePresence,
+  useDragControls,
+  useReducedMotion,
+  useTransform,
+} from 'motion/react';
 import type { MealLog } from '../types';
 import { MealEstimate } from './MealEstimate';
 
@@ -242,14 +249,27 @@ interface NavProps {
   dock: RefObject<HTMLElement | null>;
   stretch: MotionValue<number>;
   highlight: MotionValue<string>;
+  refraction: MotionValue<string>;
+  lift: MotionValue<number>;
   tab: DiaryTab;
   onTab: (s: DiaryTab) => void;
   onAdd: () => void;
   future: boolean;
 }
 
-export function DiaryNav({ tab, onTab, onAdd, future, highlight, dock, stretch }: NavProps) {
+export function DiaryNav({
+  tab,
+  onTab,
+  onAdd,
+  future,
+  highlight,
+  dock,
+  stretch,
+  refraction,
+  lift,
+}: NavProps) {
   const reduce = useReducedMotion();
+  const reflection = useTransform(highlight, (x) => (40 - parseFloat(x)) * 0.65 + '%');
   const items = [
     { id: 'diary', label: 'Дневник', title: 'Дневник', Icon: BookOpen, action: () => onTab('diary') },
     {
@@ -280,6 +300,23 @@ export function DiaryNav({ tab, onTab, onAdd, future, highlight, dock, stretch }
         <span className="fit-nav-highlight">
           <motion.span className="fit-nav-glass" style={{ scaleX: reduce ? 1 : stretch }} />
         </span>
+      </motion.span>
+      <motion.span aria-hidden="true" className="fit-nav-track fit-lens" style={{ x: highlight, y: lift }}>
+        <motion.span className="fit-lens-cell" style={{ scaleX: stretch }}>
+          <span className="fit-lens-window">
+            <span className="fit-lens-zoom">
+              <motion.span className="fit-lens-strip" style={{ x: refraction }}>
+                {items.map(({ id, Icon, label }) => (
+                  <span key={id} className={id === 'add' ? 'fit-lens-add' : 'fit-lens-item'}>
+                    <Icon aria-hidden="true" />
+                    {id !== 'add' && <span>{label}</span>}
+                  </span>
+                ))}
+              </motion.span>
+            </span>
+            <motion.span className="fit-lens-reflection" style={{ x: reflection }} />
+          </span>
+        </motion.span>
       </motion.span>
       {items.map((item) =>
         item.id === 'add' ? (

@@ -17,11 +17,14 @@ const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)'
 function useDockDrag(
   index: number,
   position: MotionValue<number>,
+  lift: MotionValue<number>,
   select: (next: DiaryTab) => void,
   disabled: boolean,
 ) {
   const dock = useRef<HTMLElement>(null);
   const swallow = useRef(false);
+  const release = useRef<number | undefined>(undefined);
+  useLayoutEffect(() => () => clearTimeout(release.current), []);
   const latest = useRef(select);
   useLayoutEffect(() => {
     latest.current = select;
@@ -38,6 +41,7 @@ function useDockDrag(
           y: number;
           origin: number;
           step: number;
+          started: number;
           moving: boolean;
           target: number;
         }
@@ -51,13 +55,22 @@ function useDockDrag(
       const last = items[items.length - 1].getBoundingClientRect();
       const step = (last.left + last.width / 2 - first.left - first.width / 2) / 4;
       if (step <= 0) return;
-      if (e.target instanceof Element) e.target.closest('button')?.setPointerCapture(e.pointerId);
+      const button = e.target instanceof Element ? e.target.closest('button') : null;
+      button?.setPointerCapture(e.pointerId);
+      clearTimeout(release.current);
+      delete nav!.dataset.lifted;
+      if (!reduce && button?.matches('.fit-nav-item')) {
+        nav!.dataset.lifted = 'true';
+        const pressed = items.indexOf(button);
+        if (pressed !== index) animate(position, stops[pressed], spring);
+      }
       drag = {
         id: e.pointerId,
         x: e.clientX,
         y: e.clientY,
         origin: first.left + first.width / 2,
         step,
+        started: performance.now(),
         moving: false,
         target: index,
       };
@@ -69,13 +82,14 @@ function useDockDrag(
         if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < 6) return;
         swallow.current = true;
         if (Math.abs(e.clientY - d.y) > Math.abs(e.clientX - d.x)) {
-          drag = undefined;
+          finish();
           return;
         }
         d.moving = true;
         position.stop();
         nav!.setPointerCapture(e.pointerId);
         nav!.dataset.dragging = 'true';
+        if (!reduce) nav!.dataset.lifted = 'true';
       }
       const slot = Math.min(4, Math.max(0, (e.clientX - d.origin) / d.step));
       const target = slot < 0.5 ? 0 : slot < 2 ? 1 : slot < 3.5 ? 2 : 3;
@@ -85,6 +99,7 @@ function useDockDrag(
         d.target = target;
       }
       items[d.target].dataset.hovered = 'true';
+      if (!reduce) lift.set(4 * Math.tanh((e.clientY - d.y) / 32));
       position.set(reduce ? stops[d.target] : slot);
     }
     function finish(e?: PointerEvent) {
@@ -92,7 +107,19 @@ function useDockDrag(
       if (!d || (e && d.id !== e.pointerId)) return;
       if (d.moving && e?.type === 'pointerup') track(e);
       drag = undefined;
-      if (!d.moving) return;
+      lift.set(0);
+      // Let even a quick tap finish the lift. The next press takes over immediately.
+      const hold = 145 - (performance.now() - d.started);
+      if (!d.moving && e?.type === 'pointerup' && hold > 0 && nav!.dataset.lifted) {
+        release.current = window.setTimeout(() => delete nav!.dataset.lifted, hold);
+      } else {
+        delete nav!.dataset.lifted;
+      }
+      if (!d.moving) {
+        // A click selecting another tab will retarget this spring during the same frame.
+        if (!reduce && position.get() !== stops[index]) animate(position, stops[index], spring);
+        return;
+      }
       delete nav!.dataset.dragging;
       delete items[d.target].dataset.hovered;
       const commit = e?.type === 'pointerup' && Math.abs(e.clientY - d.y) < 86;
@@ -102,7 +129,7 @@ function useDockDrag(
     }
     function lost(e: PointerEvent) {
       // iOS implicitly captures the original button before capture moves to the dock.
-      if (e.target === nav) finish(e);
+      if (e.target === nav || !drag?.moving) finish(e);
     }
     function click(e: MouseEvent) {
       if (swallow.current && e.detail) {
@@ -131,7 +158,7 @@ function useDockDrag(
       window.removeEventListener('blur', cancel);
       window.removeEventListener('resize', cancel);
     };
-  }, [index, position, disabled]);
+  }, [index, position, lift, disabled]);
   return dock;
 }
 
@@ -145,10 +172,13 @@ export function useTabSwipe(
   const index = diaryTabs.indexOf(tab);
   const position = useMotionValue(stops[index]);
   const highlight = useTransform(position, (n) => n * 20 + '%');
+  // Counter-translate the artwork so the lens moves over a stationary row of icons.
+  const refraction = useTransform(position, (n) => -(n + 0.5) * 20 + '%');
+  const lift = useSpring(0, { stiffness: 440, damping: 24, mass: 0.52 });
   const speed = useVelocity(position);
-  const tension = useTransform(speed, (v) => 1 + Math.min(Math.abs(v) * 0.008, 0.16));
-  const stretch = useSpring(tension, { stiffness: 540, damping: 27, mass: 0.45 });
-  const dock = useDockDrag(index, position, select, disabled);
+  const tension = useTransform(speed, (v) => 1 + Math.min(Math.abs(v) * 0.012, 0.17));
+  const stretch = useSpring(tension, { stiffness: 490, damping: 22, mass: 0.52 });
+  const dock = useDockDrag(index, position, lift, select, disabled);
   const latest = useRef(select);
   const previous = useRef(index);
   const landed = useRef<DiaryTab | undefined>(undefined);
@@ -357,5 +387,5 @@ export function useTabSwipe(
       window.removeEventListener('blur', cancel);
     };
   }, [index, tab, disabled, position, dock, preview]);
-  return { panel, dock, highlight, stretch };
+  return { panel, dock, highlight, stretch, refraction, lift };
 }

@@ -1215,6 +1215,8 @@ function Diary({
               dock={swipe.dock}
               stretch={swipe.stretch}
               highlight={swipe.highlight}
+              refraction={swipe.refraction}
+              lift={swipe.lift}
               tab={activeTab}
               onTab={selectTab}
               onAdd={() => openSheet('menu')}

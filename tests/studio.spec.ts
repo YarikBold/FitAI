@@ -1433,6 +1433,10 @@ test('Dock lens follows the pointer across add, commits only on release and canc
   const move = async (n: number) => page.mouse.move(x(n), y, { steps: 5 });
   await move(0);
   await page.mouse.down();
+  const lens = nav.locator('.fit-lens-window');
+  await expect(nav).toHaveAttribute('data-lifted', 'true');
+  await expect.poll(async () => (await lens.boundingBox())!.height).toBeGreaterThan(70);
+  await expect(nav.getByRole('button')).toHaveCount(5);
   await move(1.25);
   await expect.poll(() => indicatorPosition(page)).toBeCloseTo(1.25, 1);
   await expect(nav.locator('[data-hovered]')).toHaveAttribute('data-tab', 'schedule');
@@ -1442,9 +1446,17 @@ test('Dock lens follows the pointer across add, commits only on release and canc
   await expect.poll(() => indicatorPosition(page)).toBeCloseTo(2, 1);
   await move(3);
   await expect(nav.locator('[data-hovered]')).toHaveAttribute('data-tab', 'stats');
+  await expect
+    .poll(async () => {
+      const glass = (await lens.boundingBox())!;
+      const icon = (await lens.locator('.fit-lens-item svg').nth(2).boundingBox())!;
+      return Math.abs(glass.x + glass.width / 2 - icon.x - icon.width / 2);
+    })
+    .toBeLessThan(2);
   await expect(main).toHaveAttribute('data-tab', 'diary');
   await page.mouse.up();
   await expect(main).toHaveAttribute('data-tab', 'stats');
+  await expect(lens).toBeHidden();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.getByTitle('Тёмная тема').click();
   await move(3);
