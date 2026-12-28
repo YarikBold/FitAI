@@ -13,7 +13,7 @@ import { CalorieWidget } from './components/CalorieWidget';
 import { ActivityGrid } from './components/ActivityGrid';
 import { DailyFeed } from './components/DailyFeed';
 import { WorkoutScheduleTab } from './components/WorkoutScheduleTab';
-import { BottomSheet, DiaryNav, type DiaryTab, type SheetPage } from './components/BottomSheet';
+import { BottomSheet, DiaryNav, type DiaryTab, type SheetPage, type EntryEditor } from './components/BottomSheet';
 
 import { LoginScreen } from './components/LoginScreen';
 import { FoodScannerModal } from './components/FoodScannerModal';
@@ -239,7 +239,7 @@ function Diary({
 
   // Modals Visibility States
   const [sheet, setSheet] = useState<SheetPage | null>(null);
-  const [fromMenu, setFromMenu] = useState(false);
+  const [directEntry, setDirectEntry] = useState<'camera' | 'voice' | 'water' | null>(null);
   const [reduce, setReduce] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
   useEffect(() => {
     const preference = matchMedia('(prefers-reduced-motion: reduce)');
@@ -250,18 +250,8 @@ function Diary({
   const [dark, setDark] = useState(document.documentElement.classList.contains('dark'));
   function openSheet(page: SheetPage) {
     if (selectedDate > getTodayString()) return;
-    setFromMenu(false);
     setSheet(page);
   }
-  const [foodScannerModal, setFoodScannerModal] = useState<{ isOpen: boolean; mode: 'camera' | 'gallery' }>({
-    isOpen: false,
-    mode: 'camera',
-  });
-  const [isVoiceTextOpen, setIsVoiceTextOpen] = useState(false);
-  const [isWorkoutModalOpen, setIsWorkoutModalOpen] = useState(false);
-  const [isWeightModalOpen, setIsWeightModalOpen] = useState(false);
-  const [isWaterModalOpen, setIsWaterModalOpen] = useState(false);
-  const [isFavoritesModalOpen, setIsFavoritesModalOpen] = useState(false);
   const [Charts, setCharts] = useState<typeof import('./components/ProgressTab').ProgressTab>();
   const [chartFailed, setChartFailed] = useState(false);
   const [preview, setPreview] = useState<DiaryTab>();
@@ -282,10 +272,6 @@ function Diary({
       active = false;
     };
   }, [showStats, Charts]);
-  const [recipeModal, setRecipeModal] = useState<{ isOpen: boolean; initialTab: 'recipe' | 'fridge' }>({
-    isOpen: false,
-    initialTab: 'recipe',
-  });
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
   const [isSupabaseModalOpen, setIsSupabaseModalOpen] = useState(false);
 
@@ -303,22 +289,10 @@ function Diary({
 
   useTelegramBack(activeTab !== 'diary', () => selectTab('diary'));
   const closeOverlay = [
-    sheet &&
-      (() => {
-        if (fromMenu) {
-          setFromMenu(false);
-          setSheet('menu');
-        } else setSheet(null);
-      }),
-    isVoiceTextOpen && (() => setIsVoiceTextOpen(false)),
-    isWorkoutModalOpen && (() => setIsWorkoutModalOpen(false)),
-    isWaterModalOpen && (() => setIsWaterModalOpen(false)),
-    isWeightModalOpen && (() => setIsWeightModalOpen(false)),
-    isFavoritesModalOpen && (() => setIsFavoritesModalOpen(false)),
+    sheet && (() => setSheet(null)),
+    directEntry && (() => setDirectEntry(null)),
     isSupabaseModalOpen && (() => setIsSupabaseModalOpen(false)),
     isProfileModalOpen && (() => setIsProfileModalOpen(false)),
-    foodScannerModal.isOpen && (() => setFoodScannerModal({ ...foodScannerModal, isOpen: false })),
-    recipeModal.isOpen && (() => setRecipeModal({ ...recipeModal, isOpen: false })),
   ].find((close): close is () => void => typeof close === 'function');
   // Notification buttons navigate only. Logging always requires a second, explicit action.
   useEffect(() => {
@@ -327,7 +301,7 @@ function Diary({
     if (!target) return;
     url.searchParams.delete('fitai');
     history.replaceState(history.state, '', url);
-    if (target === 'water') setIsWaterModalOpen(true);
+    if (target === 'water') setDirectEntry('water');
     else if (target === 'steps') openSheet('steps');
     else if (target === 'add') openSheet('menu');
     else if (target === 'stats' || target === 'schedule' || target === 'coach') setActiveTab(target);
@@ -862,47 +836,92 @@ function Diary({
     }
   };
 
-  // Bottom Sheet Action Dispatcher
-  const handleSelectBottomSheetAction = (key: string) => {
-    if (selectedDate > getTodayString()) return;
-    if (key === 'manual' || key === 'steps' || key === 'menu') {
-      setFromMenu(key !== 'menu');
-      setSheet(key);
-      return;
-    }
-    setSheet(null);
-    switch (key) {
-      case 'water':
-        setIsWaterModalOpen(true);
-        break;
+  // Direct diary shortcuts bypass the add menu. Menu entries share the same editors.
+  function renderEditor(action: EntryEditor, onClose: () => void) {
+    switch (action) {
       case 'camera':
-        setFoodScannerModal({ isOpen: true, mode: 'camera' });
-        break;
       case 'gallery':
-        setFoodScannerModal({ isOpen: true, mode: 'gallery' });
-        break;
-      case 'recipe':
-        setRecipeModal({ isOpen: true, initialTab: 'recipe' });
-        break;
+        return (
+          <FoodScannerModal
+            isOpen
+            initialMode={action}
+            onClose={onClose}
+            onSaveMeal={handleSaveMeal}
+            selectedDate={selectedDate}
+          />
+        );
       case 'fridge':
-        setRecipeModal({ isOpen: true, initialTab: 'fridge' });
-        break;
+      case 'recipe':
+        return (
+          <RecipeGeneratorModal
+            isOpen
+            initialTab={action}
+            onClose={onClose}
+            onSaveMeal={handleSaveMeal}
+            onSaveFavorite={handleSaveNewFavorite}
+            userGoal={profile.goal}
+            selectedDate={selectedDate}
+          />
+        );
       case 'voice':
-        setIsVoiceTextOpen(true);
-        break;
-      case 'favorites':
-        setIsFavoritesModalOpen(true);
-        break;
+        return (
+          <VoiceTextModal
+            isOpen
+            onClose={onClose}
+            onSaveMeal={handleSaveMeal}
+            onSaveWorkout={handleSaveWorkout}
+            onSaveWeight={handleSaveWeight}
+            selectedDate={selectedDate}
+          />
+        );
       case 'workout':
-        setIsWorkoutModalOpen(true);
-        break;
+        return (
+          <WorkoutModal
+            isOpen
+            onClose={onClose}
+            workoutPlan={profile.workout_plan}
+            onRegeneratePlan={handleGenerateAiPlan}
+            onLogWorkout={handleSaveWorkout}
+            selectedDate={selectedDate}
+            isRegenerating={isGeneratingAiPlan}
+            profile={profile}
+          />
+        );
+      case 'favorites':
+        return (
+          <FavoritesModal
+            isOpen
+            onClose={onClose}
+            favorites={favorites}
+            onAddFavoriteToLog={handleAddFavoriteToLog}
+            onSaveNewFavorite={handleSaveNewFavorite}
+            onDeleteFavorite={handleDeleteFavorite}
+          />
+        );
       case 'weight':
-        setIsWeightModalOpen(true);
-        break;
-      default:
-        break;
+        return (
+          <WeightModal
+            selectedDate={selectedDate}
+            isOpen
+            onClose={onClose}
+            currentWeight={profile.weight_kg}
+            weightHistory={weights}
+            onSaveWeight={handleSaveWeight}
+            onDeleteWeight={handleDeleteWeight}
+          />
+        );
+      case 'water':
+        return (
+          <WaterModal
+            isOpen
+            onClose={onClose}
+            currentWaterMl={waterMl}
+            waterTargetMl={profile.water_ml || 2500}
+            onUpdateWater={handleUpdateWater}
+          />
+        );
     }
-  };
+  }
 
   const calendar = (
     <CalendarBar
@@ -1122,12 +1141,12 @@ function Diary({
                       <button
                         className="fit-primary"
                         disabled={isFutureDate}
-                        onClick={() => handleSelectBottomSheetAction('camera')}
+                        onClick={() => setDirectEntry('camera')}
                       >
                         <Camera size={19} />
                         Фото еды
                       </button>
-                      <button disabled={isFutureDate} onClick={() => handleSelectBottomSheetAction('voice')}>
+                      <button disabled={isFutureDate} onClick={() => setDirectEntry('voice')}>
                         <Mic size={19} />
                         Текст и голос
                       </button>
@@ -1139,7 +1158,7 @@ function Diary({
                       waterMl={waterMl}
                       waterTargetMl={profile.water_ml || 2500}
                       onAddWater={handleAddWater}
-                      onOpenWaterModal={() => setIsWaterModalOpen(true)}
+                      onOpenWaterModal={() => setDirectEntry('water')}
                       isFutureDate={isFutureDate}
                     />
                   </div>
@@ -1220,89 +1239,16 @@ function Diary({
               onAdd={() => openSheet('menu')}
               future={isFutureDate}
             />
-            {/* Release native dialog focus before the next editor mounts. */}
-            {(!closeOverlay || sheet) && (
-              <BottomSheet
-                page={sheet}
-                back={fromMenu}
-                onClose={() => setSheet(null)}
-                onSelectAction={handleSelectBottomSheetAction}
-                selectedDate={selectedDate}
-                steps={stepsCount}
-                onSteps={handleUpdateSteps}
-                onMeal={handleSaveMeal}
-              />
-            )}
-            {/* All Interactive Modals */}
-            <FoodScannerModal
-              key={'scanner-' + String(foodScannerModal.isOpen)}
-              isOpen={foodScannerModal.isOpen}
-              initialMode={foodScannerModal.mode}
-              onClose={() => setFoodScannerModal({ isOpen: false, mode: 'camera' })}
-              onSaveMeal={handleSaveMeal}
+            <BottomSheet
+              page={sheet}
+              onClose={() => setSheet(null)}
+              renderEditor={renderEditor}
               selectedDate={selectedDate}
+              steps={stepsCount}
+              onSteps={handleUpdateSteps}
+              onMeal={handleSaveMeal}
             />
-
-            <RecipeGeneratorModal
-              key={'recipe-' + String(recipeModal.isOpen)}
-              isOpen={recipeModal.isOpen}
-              initialTab={recipeModal.initialTab}
-              onClose={() => setRecipeModal({ ...recipeModal, isOpen: false })}
-              onSaveMeal={handleSaveMeal}
-              onSaveFavorite={handleSaveNewFavorite}
-              userGoal={profile.goal}
-              selectedDate={selectedDate}
-            />
-
-            <VoiceTextModal
-              key={String(isVoiceTextOpen)}
-              isOpen={isVoiceTextOpen}
-              onClose={() => setIsVoiceTextOpen(false)}
-              onSaveMeal={handleSaveMeal}
-              onSaveWorkout={handleSaveWorkout}
-              onSaveWeight={handleSaveWeight}
-              selectedDate={selectedDate}
-            />
-
-            <WorkoutModal
-              isOpen={isWorkoutModalOpen}
-              onClose={() => setIsWorkoutModalOpen(false)}
-              workoutPlan={profile.workout_plan}
-              onRegeneratePlan={handleGenerateAiPlan}
-              onLogWorkout={handleSaveWorkout}
-              selectedDate={selectedDate}
-              isRegenerating={isGeneratingAiPlan}
-              profile={profile}
-            />
-
-            <FavoritesModal
-              key={'favorites-' + String(isFavoritesModalOpen)}
-              isOpen={isFavoritesModalOpen}
-              onClose={() => setIsFavoritesModalOpen(false)}
-              favorites={favorites}
-              onAddFavoriteToLog={handleAddFavoriteToLog}
-              onSaveNewFavorite={handleSaveNewFavorite}
-              onDeleteFavorite={handleDeleteFavorite}
-            />
-
-            <WeightModal
-              key={String(isWeightModalOpen) + selectedDate}
-              selectedDate={selectedDate}
-              isOpen={isWeightModalOpen}
-              onClose={() => setIsWeightModalOpen(false)}
-              currentWeight={profile.weight_kg}
-              weightHistory={weights}
-              onSaveWeight={handleSaveWeight}
-              onDeleteWeight={handleDeleteWeight}
-            />
-
-            <WaterModal
-              isOpen={isWaterModalOpen}
-              onClose={() => setIsWaterModalOpen(false)}
-              currentWaterMl={waterMl}
-              waterTargetMl={profile.water_ml || 2500}
-              onUpdateWater={handleUpdateWater}
-            />
+            {directEntry && renderEditor(directEntry, () => setDirectEntry(null))}
 
             <ProfileModal
               isOpen={isProfileModalOpen}

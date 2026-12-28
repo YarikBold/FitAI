@@ -202,6 +202,13 @@ test('Launch logo stays animated during verification and yields to the diary', a
   expect(errors).toEqual([]);
 });
 
+async function closeAddMenu(page: Page) {
+  const menu = page.getByRole('dialog', { name: 'Добавить в дневник' });
+  await expect(menu).toBeVisible();
+  await menu.getByLabel('Закрыть карточку').click();
+  await expect(menu).toHaveCount(0);
+}
+
 test('Telegram, empty diary, selective import, two devices and offline conflict', async ({ page }) => {
   const { service, errors, user, getRow, write } = await openDiary(page);
   await page.getByTitle('Добавить 250 мл').click();
@@ -250,6 +257,7 @@ test('Telegram, empty diary, selective import, two devices and offline conflict'
   await page.getByText('Сохранить в дневник', { exact: true }).click();
   await expect.poll(() => getRow().payload.meals[0]?.calories).toBe(240);
   await expect(page.getByText(/Проанализировать еду/)).toHaveCount(0);
+  await closeAddMenu(page);
 
   const device = await page.context().browser()!.newContext({ serviceWorkers: 'block' });
   try {
@@ -545,6 +553,7 @@ test('Mini App theme, safe area, text correction, native close and expired sessi
   await page.getByText('Подтвердить и добавить').click();
   await expect.poll(() => getRow()?.payload?.meals?.[0]?.calories).toBe(78);
   await expect(text).toHaveCount(0);
+  await closeAddMenu(page);
   await page.route('**/api/gemini/analyze-day', (r) => {
     const { date, meals } = r.request().postDataJSON();
     expect(date).toBe(expectedDate);
@@ -792,6 +801,105 @@ test('Glass menu grows out of add, reverses on dismissal and respects reduced mo
   expect(errors).toEqual([]);
 });
 
+test('All eleven add tiles open in place and return to the same button without recording', async ({
+  page,
+  browserName,
+}) => {
+  const { getRow, errors } = await openDiary(page);
+  if (browserName === 'webkit') {
+    await page.getByTitle('Тёмная тема').click();
+    await expect.poll(() => getRow()?.payload?.profile?.is_dark_mode).toBe(true);
+  }
+  const before = structuredClone(getRow());
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.getByTitle('Добавить запись').click();
+  const menu = page.locator('.fit-menu-layer');
+  const card = menu.locator('.fit-entry-card');
+  const actions = [
+    'camera',
+    'gallery',
+    'voice',
+    'manual',
+    'favorites',
+    'recipe',
+    'fridge',
+    'workout',
+    'weight',
+    'water',
+    'steps',
+  ];
+  for (const [i, action] of actions.entries()) {
+    if (action === 'water') await page.setViewportSize({ width: 320, height: 505 });
+    const tile = menu.locator('[data-entry-key="' + action + '"]');
+    await tile.scrollIntoViewIfNeeded();
+    const scroll = await menu.locator('.fit-sheet-scroll').evaluate((e) => e.scrollTop);
+    await tile.click();
+    await expect(card).toHaveAttribute('data-action', action);
+    await expect(page.getByRole('dialog')).toHaveCount(1);
+    await expect(menu.locator('.fit-sheet')).toHaveAttribute('inert', '');
+    const start = await card.evaluate((el) => {
+      const effect = el
+        .getAnimations()
+        .find((a) => (a.effect as KeyframeEffect).getKeyframes().some((k) => k.translate !== undefined));
+      return effect && (effect.effect as KeyframeEffect).getKeyframes()[0].scale;
+    });
+    expect(start).toBeTruthy();
+    await card.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)).then(() => {}));
+    const rect = (await card.boundingBox())!;
+    expect(rect.y).toBeGreaterThanOrEqual(0);
+    expect(rect.y + rect.height).toBeLessThan(page.viewportSize()!.height);
+    expect(
+      await card.locator('.fit-entry-content').evaluate((el) => el.scrollWidth - el.clientWidth),
+    ).toBeLessThanOrEqual(1);
+    if (process.env.FITAI_SCREENSHOTS)
+      await page.screenshot({
+        path: process.env.FITAI_SCREENSHOTS + '/entry-' + browserName + '-' + action + '.png',
+      });
+    if (i % 5 === 0) await menu.getByLabel('К способам записи').click();
+    else if (i % 5 === 1) await page.keyboard.press('Escape');
+    else if (i % 5 === 2) await page.evaluate(() => window.dispatchEvent(new Event('tg-back')));
+    else if (i % 5 === 3) await page.mouse.click(4, 5);
+    else
+      await card
+        .getByRole('button', { name: /^Закрыть/ })
+        .first()
+        .click();
+    await expect(card).toHaveCount(0);
+    await expect(tile).toBeFocused();
+    expect(await menu.locator('.fit-sheet-scroll').evaluate((e) => e.scrollTop)).toBe(scroll);
+  }
+  await closeAddMenu(page);
+  expect(getRow()).toEqual(before);
+  expect(errors).toEqual([]);
+});
+
+test('A quick back or downward drag returns just the editor to the menu', async ({ page }) => {
+  const { errors } = await openDiary(page);
+  await page.getByTitle('Добавить запись').click();
+  const tile = page.locator('[data-entry-key="voice"]');
+  const card = page.locator('.fit-entry-card');
+  await tile.click();
+  await expect(card).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(tile).toBeFocused();
+  await tile.click();
+  const grip = card.locator('.fit-grab');
+  await grip.hover();
+  const rect = (await grip.boundingBox())!;
+  await page.mouse.down();
+  await page.mouse.move(rect.x + rect.width / 2, rect.y + 130, { steps: 7 });
+  await page.mouse.up();
+  await expect(tile).toBeFocused();
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await tile.click();
+  await expect(card).toBeVisible();
+  expect(await card.evaluate((el) => el.getAnimations().length)).toBe(0);
+  await page.getByLabel('К способам записи').click();
+  await expect(tile).toBeFocused();
+  await closeAddMenu(page);
+  expect(errors).toEqual([]);
+});
+
 test('Add card, manual nutrition, navigation and reduced motion', async ({ page }) => {
   const { getRow, errors } = await openDiary(page);
   await page.setViewportSize({ width: 390, height: 844 });
@@ -816,6 +924,7 @@ test('Add card, manual nutrition, navigation and reduced motion', async ({ page 
   await page.getByLabel('Шагов за день').fill('1400');
   await page.getByRole('button', { name: 'Сохранить', exact: true }).click();
   await expect.poll(() => Object.values(getRow()?.payload.steps || {})).toEqual([1400]);
+  await closeAddMenu(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await add.click();
@@ -825,6 +934,7 @@ test('Add card, manual nutrition, navigation and reduced motion', async ({ page 
   await page.getByLabel('Белки, г', { exact: true }).fill('12');
   await page.getByText('Сохранить в дневник', { exact: true }).click();
   await expect.poll(() => getRow()?.payload.meals?.length).toBe(1);
+  await closeAddMenu(page);
   await expect
     .poll(() =>
       page
@@ -969,6 +1079,7 @@ test('Backdated weight does not replace the current measurement and charts load 
     await input.fill(value);
     await page.getByText('Сохранить замер', { exact: true }).click();
     await expect.poll(() => getRow()?.payload.weights[0]?.weight_kg).toBe(Number(value));
+    await closeAddMenu(page);
   };
   await save('73.5');
   await save('73.2');
@@ -985,6 +1096,7 @@ test('Backdated weight does not replace the current measurement and charts load 
   if (process.env.FITAI_SCREENSHOTS)
     await page.screenshot({ path: process.env.FITAI_SCREENSHOTS + '/measurements.png' });
   await page.getByLabel('Закрыть замеры').click();
+  await closeAddMenu(page);
   await page.getByTitle('Графики прогресса').click();
   await expect(page.getByText('Статистика (30 дней)')).toBeVisible();
   await expect(page.getByText(/Последний замер/)).toContainText('73.5 кг');
@@ -1061,7 +1173,7 @@ test('Recipe portions, fridge input and coach reply use the selected tool', asyn
   await calories.fill('400');
   await expect(page.getByText('Яблочная каша')).toHaveCount(0);
   await page.evaluate(() => window.dispatchEvent(new Event('tg-back')));
-  await page.getByTitle('Добавить запись').click();
+  await expect(page.getByRole('dialog', { name: 'Добавить в дневник' })).toBeVisible();
   await page.getByText('Что в холодильнике?', { exact: true }).first().click();
   const fridge = page.getByText('Что приготовить из этого?');
   await expect(fridge.locator('..')).toBeDisabled();
@@ -1069,6 +1181,7 @@ test('Recipe portions, fridge input and coach reply use the selected tool', asyn
   await fridge.click();
   await expect(page.getByText('Яблочная каша', { exact: true })).toBeVisible();
   await page.evaluate(() => window.dispatchEvent(new Event('tg-back')));
+  await closeAddMenu(page);
   await page.getByTitle('ИИ-Тренер').click();
   const chat = page.getByLabel('Вопрос тренеру');
   await chat.fill('Завтрак');

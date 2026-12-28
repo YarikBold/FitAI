@@ -173,7 +173,7 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
               <Camera className="w-4 h-4" />
             </div>
             <div>
-              <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">ИИ-Сканер Еды</h2>
+              <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">Сканер еды</h2>
               <p className="text-[10px] text-slate-500 dark:text-slate-400">
                 До 10 фото. Для анализа снимки получит Gemini.
               </p>

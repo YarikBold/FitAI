@@ -161,7 +161,7 @@ export const VoiceTextModal: React.FC<VoiceTextModalProps> = ({
             </div>
             <div>
               <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                Быстрый ввод (Голос / Текст)
+                Быстрая запись
               </h2>
               <p className="text-[10px] text-slate-500 dark:text-slate-400">
                 ИИ сам поймет еду, тренировку или вес
@@ -169,6 +169,7 @@ export const VoiceTextModal: React.FC<VoiceTextModalProps> = ({
             </div>
           </div>
           <button
+            aria-label="Закрыть ввод"
             onClick={onClose}
             className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-500 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700"
           >

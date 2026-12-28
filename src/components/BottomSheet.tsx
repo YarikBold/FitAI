@@ -1,5 +1,7 @@
+import { useEntryMorph } from '../hooks/useEntryMorph';
+import { useTelegramBack } from '../lib/miniApp';
 import { Choice } from './Choice';
-import { useLayoutEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
 import {
   Camera,
   Image,
@@ -45,12 +47,13 @@ const actions = [
   ['water', 'Вода', Droplet],
   ['steps', 'Шаги', Footprints],
 ] as const;
-export type SheetPage = 'menu' | 'manual' | 'steps';
+type Entry = (typeof actions)[number][0];
+export type EntryEditor = Exclude<Entry, 'manual' | 'steps'>;
+export type SheetPage = 'menu' | 'steps';
 type Props = {
   page: SheetPage | null;
-  back: boolean;
   onClose: () => void;
-  onSelectAction: (action: string) => void;
+  renderEditor: (action: EntryEditor, close: () => void) => React.ReactNode;
   selectedDate: string;
   steps: number;
   onSteps: (value: number) => void;
@@ -261,11 +264,98 @@ function MenuGrip({ timeline, onClose }: { timeline: RefObject<Animation[]>; onC
   );
 }
 
-function Sheet({ page, back, onClose, onSelectAction, selectedDate, steps, onSteps, onMeal }: Props) {
+function StepsEntry({ steps, onSteps, onClose }: Pick<Props, 'steps' | 'onSteps' | 'onClose'>) {
+  return (
+    <form
+      className="fit-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        onSteps(Number(new FormData(e.currentTarget).get('steps')));
+        onClose();
+      }}
+    >
+      <label>
+        Шагов за день
+        <input
+          type="number"
+          inputMode="numeric"
+          name="steps"
+          min={0}
+          required
+          placeholder="0"
+          defaultValue={steps || ''}
+        />
+      </label>
+      <button className="fit-primary">Сохранить</button>
+    </form>
+  );
+}
+
+type Selection = { key: Entry; source: HTMLButtonElement };
+function EntryCard({
+  selection,
+  closing,
+  close,
+  complete,
+  steps,
+  onSteps,
+  selectedDate,
+  onMeal,
+  renderEditor,
+}: Pick<Props, 'steps' | 'onSteps' | 'selectedDate' | 'onMeal' | 'renderEditor'> & {
+  selection: Selection;
+  closing: boolean;
+  close: () => void;
+  complete: () => void;
+}) {
+  const { panel, timeline } = useEntryMorph(selection.source, closing, complete, morphDuration);
+  const action = selection.key;
+  return (
+    <div ref={panel} tabIndex={-1} className="fit-entry-card" data-action={action} inert={closing}>
+      <MenuGrip timeline={timeline} onClose={close} />
+      <div className="fit-entry-content">
+        {action === 'manual' || action === 'steps' ? (
+          <div className="fit-entry-form">
+            <div className="fit-between">
+              <h2>{action === 'manual' ? 'Добавить вручную' : 'Записать шаги'}</h2>
+              <button type="button" className="fit-square" aria-label="Закрыть форму" onClick={close}>
+                <X size={20} />
+              </button>
+            </div>
+            {action === 'steps' ? (
+              <StepsEntry steps={steps} onSteps={onSteps} onClose={close} />
+            ) : (
+              <ManualEntry selectedDate={selectedDate} onMeal={onMeal} onClose={close} />
+            )}
+          </div>
+        ) : (
+          renderEditor(action, close)
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Sheet({ page, onClose, renderEditor, selectedDate, steps, onSteps, onMeal }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const controls = useDragControls();
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const menu = page === 'menu';
+  const [selection, select] = useState<Selection | null>(null);
+  const [returning, setReturning] = useState(false);
+  const restore = useRef<HTMLButtonElement | null>(null);
+  const dismiss = selection ? () => setReturning(true) : onClose;
+  useTelegramBack(!!selection, dismiss);
+  const finishReturn = useCallback(() => {
+    select(null);
+    setReturning(false);
+  }, []);
+  useLayoutEffect(() => {
+    if (!selection && restore.current) {
+      restore.current.focus({ preventScroll: true });
+      restore.current = null;
+    }
+  }, [selection]);
   useLayoutEffect(() => {
     const el = ref.current!;
     const saved = document.body.style.overflow;
@@ -278,20 +368,22 @@ function Sheet({ page, back, onClose, onSelectAction, selectedDate, steps, onSte
     };
   }, []);
   const { present, timeline } = useAddMorph(ref, menu, reduce);
-  const heading =
-    page === 'manual' ? 'Добавить вручную' : page === 'steps' ? 'Записать шаги' : 'Добавить в дневник';
+  const heading = menu ? 'Добавить в дневник' : 'Записать шаги';
   return (
     <motion.dialog
       ref={ref}
-      aria-labelledby="fit-sheet-name"
+      aria-labelledby={selection ? undefined : 'fit-sheet-name'}
+      aria-label={selection ? selection.source.textContent || undefined : undefined}
+      data-entry={selection ? (returning ? 'returning' : 'open') : undefined}
       className={menu ? 'fit-layer fit-menu-layer' : 'fit-layer'}
       data-closing={present ? undefined : 'true'}
       onCancel={(e) => {
+        if (e.target !== e.currentTarget) return;
         e.preventDefault();
-        onClose();
+        dismiss();
       }}
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget) dismiss();
       }}
       initial={menu || reduce ? false : { opacity: 0 }}
       animate={{ opacity: 1 }}
@@ -301,13 +393,20 @@ function Sheet({ page, back, onClose, onSelectAction, selectedDate, steps, onSte
       {menu && (
         <>
           <div className="fit-menu-shade" aria-hidden="true" />
-          <button type="button" className="fit-menu-toggle" aria-label="Закрыть карточку" onClick={onClose}>
-            <Plus aria-hidden="true" size={32} strokeWidth={2.5} />
+          <button
+            type="button"
+            className="fit-menu-toggle"
+            aria-label={selection ? 'К способам записи' : 'Закрыть карточку'}
+            onClick={dismiss}
+          >
+            <Plus className="fit-toggle-plus" aria-hidden="true" size={32} strokeWidth={2.5} />
+            <ChevronLeft className="fit-toggle-back" aria-hidden="true" size={30} strokeWidth={2.5} />
           </button>
         </>
       )}
       <motion.div
         className="fit-sheet"
+        inert={!!selection}
         drag={menu ? false : 'y'}
         dragListener={false}
         dragControls={controls}
@@ -330,15 +429,6 @@ function Sheet({ page, back, onClose, onSelectAction, selectedDate, steps, onSte
           </div>
         )}
         <div className="fit-between">
-          {back && (
-            <button
-              className="fit-square"
-              aria-label="К способам записи"
-              onClick={() => onSelectAction('menu')}
-            >
-              <ChevronLeft />
-            </button>
-          )}
           <div className="grow">
             <h2 id="fit-sheet-name">{heading}</h2>
             <small>
@@ -367,7 +457,11 @@ function Sheet({ page, back, onClose, onSelectAction, selectedDate, steps, onSte
               {actions.map(([key, label, Icon], index) => (
                 <motion.button
                   key={key}
-                  onClick={() => onSelectAction(key)}
+                  data-entry-key={key}
+                  onClick={(event) => {
+                    restore.current = event.currentTarget;
+                    select({ key, source: event.currentTarget });
+                  }}
                   initial={reduce ? false : { opacity: 0, y: 12, scale: 0.95 }}
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   transition={{
@@ -382,34 +476,24 @@ function Sheet({ page, back, onClose, onSelectAction, selectedDate, steps, onSte
                 </motion.button>
               ))}
             </div>
-          ) : page === 'manual' ? (
-            <ManualEntry selectedDate={selectedDate} onMeal={onMeal} onClose={onClose} />
           ) : (
-            <form
-              className="fit-form"
-              onSubmit={(e) => {
-                e.preventDefault();
-                onSteps(Number(new FormData(e.currentTarget).get('steps')));
-                onClose();
-              }}
-            >
-              <label>
-                Шагов за день
-                <input
-                  type="number"
-                  inputMode="numeric"
-                  name="steps"
-                  min={0}
-                  required
-                  placeholder="0"
-                  defaultValue={steps || ''}
-                />
-              </label>
-              <button className="fit-primary">Сохранить</button>
-            </form>
+            <StepsEntry steps={steps} onSteps={onSteps} onClose={onClose} />
           )}
         </motion.div>
       </motion.div>
+      {selection && (
+        <EntryCard
+          selection={selection}
+          closing={returning}
+          close={dismiss}
+          complete={finishReturn}
+          selectedDate={selectedDate}
+          steps={steps}
+          onSteps={onSteps}
+          onMeal={onMeal}
+          renderEditor={renderEditor}
+        />
+      )}
     </motion.dialog>
   );
 }

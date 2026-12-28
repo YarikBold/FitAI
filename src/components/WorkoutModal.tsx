@@ -158,6 +158,7 @@ export const WorkoutModal: React.FC<WorkoutModalProps> = ({
             </div>
           </div>
           <button
+            aria-label="Закрыть тренировку"
             onClick={onClose}
             className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-500 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
           >

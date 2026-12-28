@@ -114,6 +114,7 @@ export const FavoritesModal: React.FC<FavoritesModalProps> = ({
             </div>
           </div>
           <button
+            aria-label="Закрыть избранное"
             onClick={onClose}
             className="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-slate-500 hover:bg-slate-200"
           >
