@@ -79,9 +79,10 @@ function useDockDrag(
       const d = drag;
       if (!d || e.pointerId !== d.id) return;
       if (!d.moving) {
-        if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < 6) return;
+        // A thumb naturally arcs up a little before travelling across the bar.
+        if (Math.abs(e.clientX - d.x) < 5 && Math.abs(e.clientY - d.y) < 20) return;
         swallow.current = true;
-        if (Math.abs(e.clientY - d.y) > Math.abs(e.clientX - d.x)) {
+        if (Math.abs(e.clientY - d.y) > Math.max(19, Math.abs(e.clientX - d.x) * 1.6)) {
           finish();
           return;
         }
@@ -108,9 +109,9 @@ function useDockDrag(
       if (d.moving && e?.type === 'pointerup') track(e);
       drag = undefined;
       lift.set(0);
-      // Let even a quick tap finish the lift. The next press takes over immediately.
-      const hold = 145 - (performance.now() - d.started);
-      if (!d.moving && e?.type === 'pointerup' && hold > 0 && nav!.dataset.lifted) {
+      // Keep the first rebound visible after release. A new press takes over immediately.
+      const hold = d.moving ? 165 : 145 - (performance.now() - d.started);
+      if (e?.type === 'pointerup' && hold > 0 && nav!.dataset.lifted) {
         release.current = window.setTimeout(() => delete nav!.dataset.lifted, hold);
       } else {
         delete nav!.dataset.lifted;
@@ -162,6 +163,33 @@ function useDockDrag(
   return dock;
 }
 
+// Keep hit testing on the finger. Only the glass has inertia: its trailing edge
+// lags, catches up and carries past the finger when the direction reverses.
+function useLiquidLens(position: MotionValue<number>) {
+  const tail = useSpring(position, { stiffness: 255, damping: 12, mass: 0.72 });
+  const bend = useTransform(() => Math.tanh((position.get() - tail.get()) * 1.45));
+  const centre = useTransform(() => position.get() - bend.get() * 0.19);
+  const speed = useVelocity(position);
+  const impulse = useTransform(speed, (v) => Math.min(Math.abs(v) / 10, 1));
+  const ripple = useSpring(impulse, { stiffness: 340, damping: 10, mass: 0.59 });
+  const lift = useSpring(0, { stiffness: 325, damping: 14, mass: 0.58 });
+  return {
+    x: useTransform(centre, (n) => n * 20 + '%'),
+    lift,
+    refraction: useTransform(centre, (n) => -(n + 0.5) * 20 + '%'),
+    width: useTransform(() => 1 + 0.22 * ripple.get() + Math.abs(bend.get()) * 0.09),
+    height: useTransform(ripple, (n) => 1 - n * 0.19),
+    tilt: useTransform(bend, (n) => -5 * n),
+    curve: useTransform(bend, (n) => {
+      const a = 48 + n * 11;
+      const b = 48 - n * 11;
+      return `${a}% ${b}% ${a}% ${b}% / ${b}% ${a}% ${b}% ${a}%`;
+    }),
+  };
+}
+
+export type LiquidLens = ReturnType<typeof useLiquidLens>;
+
 export function useTabSwipe(
   tab: DiaryTab,
   select: (next: DiaryTab) => void,
@@ -172,13 +200,8 @@ export function useTabSwipe(
   const index = diaryTabs.indexOf(tab);
   const position = useMotionValue(stops[index]);
   const highlight = useTransform(position, (n) => n * 20 + '%');
-  // Counter-translate the artwork so the lens moves over a stationary row of icons.
-  const refraction = useTransform(position, (n) => -(n + 0.5) * 20 + '%');
-  const lift = useSpring(0, { stiffness: 440, damping: 24, mass: 0.52 });
-  const speed = useVelocity(position);
-  const tension = useTransform(speed, (v) => 1 + Math.min(Math.abs(v) * 0.012, 0.17));
-  const stretch = useSpring(tension, { stiffness: 490, damping: 22, mass: 0.52 });
-  const dock = useDockDrag(index, position, lift, select, disabled);
+  const lens = useLiquidLens(position);
+  const dock = useDockDrag(index, position, lens.lift, select, disabled);
   const latest = useRef(select);
   const previous = useRef(index);
   const landed = useRef<DiaryTab | undefined>(undefined);
@@ -387,5 +410,5 @@ export function useTabSwipe(
       window.removeEventListener('blur', cancel);
     };
   }, [index, tab, disabled, position, dock, preview]);
-  return { panel, dock, highlight, stretch, refraction, lift };
+  return { panel, dock, highlight, lens };
 }

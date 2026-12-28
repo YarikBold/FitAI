@@ -1213,10 +1213,8 @@ function Diary({
             </main>
             <DiaryNav
               dock={swipe.dock}
-              stretch={swipe.stretch}
+              lens={swipe.lens}
               highlight={swipe.highlight}
-              refraction={swipe.refraction}
-              lift={swipe.lift}
               tab={activeTab}
               onTab={selectTab}
               onAdd={() => openSheet('menu')}

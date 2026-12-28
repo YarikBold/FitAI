@@ -726,6 +726,72 @@ test('Telegram header keeps cloud status clear of controls on small screens', as
   expect(errors).toEqual([]);
 });
 
+test('Glass menu grows out of add, reverses on dismissal and respects reduced motion', async ({ page }) => {
+  const { getRow, errors } = await openDiary(page);
+  const add = page.getByTitle('Добавить запись');
+  const menu = page.locator('.fit-menu-layer');
+  const toggle = menu.getByRole('button', { name: 'Закрыть карточку' });
+  const panel = menu.locator('.fit-sheet');
+  const original = (await add.boundingBox())!;
+  await add.click();
+  await expect(toggle).toBeVisible();
+  await expect(menu.locator('.fit-choices button')).toHaveCount(11);
+  const geometry = await panel.evaluate((el) => {
+    const surface = el
+      .getAnimations()
+      .find((a) => (a.effect as KeyframeEffect).getKeyframes().some((k) => k.translate !== undefined))!;
+    const rects = [0, 0.32, 1].map((progress) => {
+      surface.currentTime = progress * Number(surface.effect!.getTiming().duration);
+      const { x, y, width, height } = el.getBoundingClientRect();
+      return { x, y, width, height };
+    });
+    surface.finish();
+    return rects;
+  });
+  for (const rect of [geometry[0], (await toggle.boundingBox())!]) {
+    expect(Math.abs(rect.x - original.x)).toBeLessThan(2);
+    expect(Math.abs(rect.y - original.y)).toBeLessThan(2);
+    expect(Math.abs(rect.width - original.width)).toBeLessThan(2);
+    expect(Math.abs(rect.height - original.height)).toBeLessThan(2);
+  }
+  expect(geometry[1].height).toBeGreaterThan(geometry[0].height);
+  expect(geometry[1].height).toBeLessThan(geometry[2].height);
+  await toggle.click();
+  await expect(menu).toHaveCount(0);
+  await expect(add).toBeFocused();
+  await add.click();
+  await page.mouse.click(15, 80);
+  await expect(menu).toHaveCount(0);
+  await add.click();
+  await panel.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)).then(() => {}));
+  const grab = (await menu.locator('.fit-grab').boundingBox())!;
+  await page.mouse.move(180, grab.y + 12);
+  await page.mouse.down();
+  await page.mouse.move(180, grab.y + 34, { steps: 4 });
+  await expect.poll(async () => (await panel.boundingBox())!.height).toBeLessThan(geometry[2].height);
+  await page.mouse.up();
+  await expect.poll(async () => (await panel.boundingBox())!.height).toBeCloseTo(geometry[2].height, 0);
+  await page.mouse.move(180, grab.y + 12);
+  await page.mouse.down();
+  await page.mouse.move(180, grab.y + 150, { steps: 10 });
+  await page.mouse.up();
+  await expect(menu).toHaveCount(0);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await add.click();
+  await expect(toggle).toBeVisible();
+  expect(
+    await panel.evaluate((el) =>
+      el
+        .getAnimations()
+        .some((a) => (a.effect as KeyframeEffect).getKeyframes().some((k) => k.translate !== undefined)),
+    ),
+  ).toBe(false);
+  await toggle.click();
+  await expect(menu).toHaveCount(0);
+  expect(getRow()).toBeNull();
+  expect(errors).toEqual([]);
+});
+
 test('Add card, manual nutrition, navigation and reduced motion', async ({ page }) => {
   const { getRow, errors } = await openDiary(page);
   await page.setViewportSize({ width: 390, height: 844 });
@@ -1437,6 +1503,8 @@ test('Dock lens follows the pointer across add, commits only on release and canc
   await expect(nav).toHaveAttribute('data-lifted', 'true');
   await expect.poll(async () => (await lens.boundingBox())!.height).toBeGreaterThan(70);
   await expect(nav.getByRole('button')).toHaveCount(5);
+  await page.mouse.move(x(0), y - 10);
+  await expect(nav).toHaveAttribute('data-lifted', 'true');
   await move(1.25);
   await expect.poll(() => indicatorPosition(page)).toBeCloseTo(1.25, 1);
   await expect(nav.locator('[data-hovered]')).toHaveAttribute('data-tab', 'schedule');
