@@ -24,11 +24,11 @@ export function MealEstimate({
       <legend className="pb-2 font-semibold">
         {manual
           ? 'На всю порцию'
-          : 'Оценка приблизительная. Проверьте порцию и исправьте значения перед сохранением.'}
+          : 'Оценка приблизительная. Проверьте КБЖУ перед сохранением.'}
       </legend>
       {(Object.keys(fields) as (keyof typeof fields)[]).map((key) => (
         <label key={key} data-nutrient={key} className={key === 'calories' ? 'col-span-2' : ''}>
-          {fields[key]}
+          <span>{fields[key]}</span>
           <input
             type="number"
             inputMode="decimal"

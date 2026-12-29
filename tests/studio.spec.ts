@@ -934,9 +934,8 @@ test('Photo scanner rejects broken files, recovers after quota errors and discar
   await expect(page.getByText(/Слишком много запросов/)).toBeVisible();
   await page.getByText(/Проанализировать еду/).click();
   await expect(page.getByText('Сохранить в дневник', { exact: true })).toBeVisible();
-  await page.getByLabel('Общий вес, г').fill('180');
-  await page.getByRole('button', { name: 'Пересчитать', exact: true }).click();
-  await expect(page.getByLabel('Омлет, г')).toHaveValue('180');
+  await expect(page.locator('.portion-scale')).toHaveCount(0);
+  await expect(page.locator('.portion-name')).toHaveText('Омлет200 ккал');
   await page.getByLabel('Омлет, г').fill('150');
   await expect(page.getByLabel('ккал', { exact: true })).toHaveValue('150');
   await expect(page.getByLabel('Белки, г', { exact: true })).toHaveValue('7.5');
@@ -2755,4 +2754,78 @@ test('Profile activity changes the visible daily budget', async ({ page }) => {
   await expect(profile.locator('#fit-calories')).toHaveValue('2759');
   await profile.getByRole('button', { name: 'Сохранить', exact: true }).click();
   await expect(page.locator('.fit-energy summary small').first()).toHaveText(/из 2\s759/);
+});
+
+test('Scanner result keeps ingredients, calories, macros and the save action readable', async ({
+  page,
+  browserName,
+}) => {
+  await openDiary(page);
+  const per100 = { calories: 100, proteins_g: 5, fats_g: 4, carbs_g: 11, fiber_g: 1 };
+  await page.route('**/api/gemini/analyze-food', (r) =>
+    r.fulfill({
+      json: {
+        title: 'Миндаль и натуральный йогурт с кусочками фруктов',
+        meal_type: 'snack',
+        confidence: 0.6,
+        health_tip: 'Вес порции определён по фотографии. Проверьте вес миндаля и уточните состав йогурта.',
+        components: [
+          { name: 'Миндаль', grams: 30, per100 },
+          { name: 'Натуральный йогурт с кусочками фруктов и ягодами', grams: 120, per100 },
+        ],
+        calories: 150,
+        macros: { proteins_g: 7.5, fats_g: 6, carbs_g: 16.5, fiber_g: 1.5 },
+      },
+    }),
+  );
+  await page.getByTitle('Тёмная тема').click();
+  await page.getByText('Фото еды', { exact: true }).click();
+  await page
+    .locator('input[accept="image/*"][multiple]')
+    .first()
+    .setInputFiles('public/android-chrome-192x192.png');
+  await page.getByText(/Проанализировать еду/).click();
+  const panel = page.locator('.scan-editor');
+  await expect(panel.locator('.scan-comment')).toBeVisible();
+  for (const width of [320, 375, 448]) {
+    await page.setViewportSize({ width, height: 812 });
+    const sizes = await panel.evaluate((el) =>
+      Array.from(
+        el.querySelectorAll<HTMLElement>(
+          '.portion-name, .portion-name small, .nutrition-fields label, .nutrition-fields input, .scan-comment, .editor-action, .food-portions, .portion-scale',
+        ),
+      ).map((n) => ({ width: n.clientWidth, overflow: n.scrollWidth - n.clientWidth })),
+    );
+    expect(
+      sizes.every((n) => n.width >= 68 && n.overflow <= 1),
+      JSON.stringify(sizes),
+    ).toBeTruthy();
+    expect(
+      await panel
+        .locator('.portion-name')
+        .first()
+        .evaluate((n) => n.clientHeight),
+    ).toBeLessThan(56);
+    await expect(panel.locator('.nutrition-fields input')).toHaveCount(5);
+    if (process.env.FITAI_SCREENSHOTS && browserName === 'chromium') {
+      await panel.locator('.food-portions').evaluate((n) => n.scrollIntoView());
+      await page.screenshot({
+        path: process.env.FITAI_SCREENSHOTS + '/portion-' + width + '.png',
+        animations: 'disabled',
+      });
+      await panel
+        .locator('.editor-action')
+        .last()
+        .evaluate((n) => n.scrollIntoView({ block: 'end' }));
+      await page.screenshot({
+        path: process.env.FITAI_SCREENSHOTS + '/macros-' + width + '.png',
+        animations: 'disabled',
+      });
+    }
+  }
+  await page.getByLabel('Общий вес без посуды, г').fill('300');
+  await page.getByRole('button', { name: 'Пересчитать', exact: true }).click();
+  await expect(page.getByLabel('Миндаль, г')).toHaveValue('60');
+  await expect(page.getByLabel('ккал', { exact: true })).toHaveValue('300');
+  await expect(page.getByLabel('Белки, г', { exact: true })).toHaveValue('15');
 });

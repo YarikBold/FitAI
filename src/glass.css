@@ -1081,75 +1081,164 @@
   min-height: 76px;
   line-height: 1.45;
 }
-.entry-fields .nutrition-fields {
+.food-portions {
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
-  margin: 0;
+  container-type: inline-size;
 }
-.entry-fields .nutrition-fields legend {
+.food-portions p,
+.scan-comment {
   font-size: 13px;
-  font-weight: 620;
+  line-height: 1.5;
+  color: var(--dim);
+  overflow-wrap: anywhere;
 }
-.entry-fields .nutrition-fields label {
-  display: flex;
+.portion-scale {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 8px;
+}
+.portion-scale label {
+  grid-column: 1/-1;
+  min-width: 0;
+  font-weight: 600;
+}
+.portion-scale button {
+  min-height: 44px;
+  grid-column: 1/-1;
+  background: var(--mint);
+  color: var(--pine);
+  font-weight: 650;
+  border-radius: 14px;
+  padding: 0 12px;
+}
+.portion-scale p {
+  grid-column: 1/-1;
+}
+@container (min-width: 290px) {
+  .portion-scale label,
+  .portion-scale button {
+    grid-column: auto;
+  }
+  .portion-scale button {
+    min-height: 46px;
+  }
+}
+.portion-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 86px auto;
   align-items: center;
   gap: 7px;
-  padding: 8px 11px 8px 13px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.portion-name {
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.portion-row .portion-name small {
+  display: block;
+  float: none;
+  white-space: nowrap;
+  margin-top: 3px;
+}
+.diary-editor .entry-fields .portion-row input {
+  margin: 0;
+  text-align: right;
+  padding-inline: 8px;
+}
+@container (max-width: 205px) {
+  .portion-name {
+    grid-column: 1/-1;
+  }
+  .portion-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+}
+.diary-editor .nutrition-fields {
+  min-width: 0;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.diary-editor .nutrition-fields legend {
+  width: 100%;
+  white-space: normal;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--dim);
+}
+.diary-editor .nutrition-fields label {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  gap: 4px;
+  padding: 10px;
   background: var(--field);
   border-radius: 15px;
   border: 1px solid var(--line);
-  font-size: 12px;
   color: var(--dim);
+  font-size: 12px;
   font-weight: 570;
-  flex-wrap: wrap;
 }
-.entry-fields .nutrition-fields label:focus-within {
+.diary-editor .nutrition-fields label:focus-within {
   box-shadow: 0 0 0 1.5px var(--pine);
 }
-.entry-fields [data-nutrient]::before {
-  content: '';
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--nutrient, #65b894);
-}
-.entry-fields [data-nutrient='calories']::before {
-  display: none;
-}
-.entry-fields [data-nutrient='proteins_g'] {
+.nutrition-fields [data-nutrient='proteins_g'] {
   --nutrient: #5eb3d6;
 }
-.entry-fields [data-nutrient='fats_g'] {
+.nutrition-fields [data-nutrient='fats_g'] {
   --nutrient: #e6b345;
 }
-.entry-fields [data-nutrient='carbs_g'] {
+.nutrition-fields [data-nutrient='carbs_g'] {
   --nutrient: #fc9159;
 }
-.diary-editor .entry-fields .nutrition-fields label input {
-  outline: 0;
-  box-shadow: none;
-  border: none;
-  background: none;
-  padding: 0;
-  font-size: 19px;
-  font-weight: 650;
-  letter-spacing: -0.6px;
-  margin: 0;
-  min-height: 24px;
-  font-variant-numeric: tabular-nums;
-  border-radius: 0;
+.nutrition-fields label:not([data-nutrient='calories']) span::before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  margin-right: 5px;
+  background: var(--nutrient, #65b894);
 }
-.diary-editor .entry-fields .nutrition-fields label[data-nutrient='calories'] {
-  flex-direction: row-reverse;
-  flex-wrap: nowrap;
-  padding: 7px 15px;
+.diary-editor .nutrition-fields label input[type='number'] {
+  width: 100%;
+  min-width: 0;
+  min-height: 28px;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--ink);
+  outline: none;
+  box-shadow: none;
+  border: 0;
+  font-size: 20px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.diary-editor .nutrition-fields label[data-nutrient='calories'] {
+  grid-column: 1/-1;
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding: 8px 14px;
   font-size: 15px;
   color: var(--pine);
   background: linear-gradient(112deg, var(--tint), transparent), var(--field);
 }
-.diary-editor .entry-fields .nutrition-fields [data-nutrient='calories'] input {
-  flex: 1;
+.nutrition-fields [data-nutrient='calories'] span {
+  grid-column: 2;
+  grid-row: 1;
+}
+.diary-editor .nutrition-fields [data-nutrient='calories'] input[type='number'] {
+  grid-row: 1;
+  grid-column: 1;
   font-size: 26px;
-  letter-spacing: -0.95px;
   min-height: 36px;
 }
 .step-dial {

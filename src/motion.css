@@ -14,26 +14,6 @@
   letter-spacing: -0.03em;
   font-variant-numeric: tabular-nums;
 }
-.food-portions label {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  border-top: 1px solid #80808030;
-  padding-top: 8px;
-}
-.food-portions label span {
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.food-portions small {
-  display: block;
-  opacity: 0.8;
-}
-.food-portions label input[type='number'] {
-  width: 82px;
-  text-align: right;
-}
 .fit-product img[src^='/food/'],
 img[src^='/food/'] {
   object-fit: contain;
@@ -163,22 +143,4 @@ img.object-cover[src^='/food/'] {
   .fit-page[inert] *::after {
     animation-play-state: paused;
   }
-}
-
-.portion-scale {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-}
-.portion-scale input {
-  flex: 1;
-  min-width: 0;
-}
-.portion-scale button {
-  font-weight: 650;
-  min-height: 44px;
-  background: var(--mint);
-  color: var(--pine);
-  padding: 0 10px;
-  border-radius: 12px;
 }

@@ -352,8 +352,8 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
           <>
             <label>
               Название блюда
-              <input
-                type="text"
+              <textarea
+                rows={2}
                 value={analysisResult.title}
                 onChange={(e) => setAnalysisResult({ ...analysisResult, title: e.target.value })}
               />
@@ -364,48 +364,43 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
                   Состав порции ·{' '}
                   {Math.round(analysisResult.components.reduce((n, item) => n + item.grams, 0))} г
                 </strong>
-                <p>
-                  {analysisResult.confidence < 0.7 ? 'Низкая уверенность. Проверьте состав и вес. ' : ''}
-                  Изменение веса пересчитает все значения ниже.
-                </p>
-                <div className="portion-scale" key={analysisResult.components.map((c) => c.grams).join(',')}>
-                  <input
-                    aria-label="Общий вес, г"
-                    placeholder="Общий вес, г"
-                    type="number"
-                    min={1}
-                    max={5000}
-                    inputMode="decimal"
-                    step="0.1"
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        e.currentTarget.parentElement.querySelector('button').click();
-                      }
-                    }}
-                  />
-                  <button
-                    type="button"
-                    disabled={!analysisResult.components.some((c) => c.grams > 0)}
-                    onClick={(e) => {
-                      const input = e.currentTarget.parentElement.querySelector('input');
-                      if (!input.value) {
-                        input.focus();
-                        return;
-                      }
-                      if (!input.reportValidity()) return;
-                      const components = scalePortion(analysisResult.components, input.valueAsNumber);
+                {analysisResult.confidence < 0.7 && <p>Низкая уверенность. Проверьте состав и вес.</p>}
+                {analysisResult.components.length > 1 ? (
+                  <form
+                    className="portion-scale"
+                    key={analysisResult.components.map((c) => c.grams).join(',')}
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      const grams = Number(new FormData(event.currentTarget).get('total'));
+                      const components = scalePortion(analysisResult.components, grams);
                       setAnalysisResult({ ...analysisResult, components, ...mealTotals(components) });
-                      input.value = '';
+                      event.currentTarget.reset();
                     }}
                   >
-                    Пересчитать
-                  </button>
-                </div>
-                <small>Укажите вес без посуды. Пропорции ингредиентов сохранятся.</small>
+                    <label>
+                      Общий вес без посуды, г
+                      <input
+                        name="total"
+                        type="number"
+                        min={1}
+                        max={5000}
+                        step="0.1"
+                        inputMode="decimal"
+                        placeholder="Вес в граммах"
+                        required
+                      />
+                    </label>
+                    <button disabled={!analysisResult.components.some((c) => c.grams > 0)}>
+                      Пересчитать
+                    </button>
+                    <p>Пересчёт сохранит пропорции ингредиентов.</p>
+                  </form>
+                ) : (
+                  <p>Уточните вес без посуды. КБЖУ обновятся сразу.</p>
+                )}
                 {analysisResult.components.map((item, index) => (
-                  <label key={index}>
-                    <span>
+                  <label className="portion-row" key={index}>
+                    <span className="portion-name">
                       {item.name}
                       <small>{Math.round((item.grams * item.per100.calories) / 100)} ккал</small>
                     </span>
@@ -425,8 +420,8 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
                         );
                         setAnalysisResult({ ...analysisResult, components, ...mealTotals(components) });
                       }}
-                    />{' '}
-                    г
+                    />
+                    <span>г</span>
                   </label>
                 ))}
               </section>
@@ -437,7 +432,7 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
               onChange={(calories, macros) => setAnalysisResult({ ...analysisResult, calories, macros })}
             />
             {analysisResult.health_tip && (
-              <p>
+              <p className="scan-comment">
                 <Lightbulb size={15} className="inline" aria-hidden="true" /> {analysisResult.health_tip}
               </p>
             )}
