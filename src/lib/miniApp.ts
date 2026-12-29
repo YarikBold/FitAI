@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 
 interface WebApp {
   initData?: string;
@@ -14,6 +14,9 @@ interface WebApp {
   setBottomBarColor?(color: string): void;
   ready(): void;
   expand(): void;
+  isVerticalSwipesEnabled?: boolean;
+  disableVerticalSwipes?(): void;
+  enableVerticalSwipes?(): void;
   isVersionAtLeast(version: string): boolean;
   BackButton: {
     show(): void;
@@ -55,6 +58,29 @@ export function useTelegramBack(active: boolean, close: () => void) {
       syncBackButton();
     };
   }, [active]);
+}
+
+// Telegram's native pan recognizer can consume the first movement before the
+// WebView gets a pointer event. Hold it for the entire sheet, including exit.
+export function useTelegramSheetGestures() {
+  useLayoutEffect(() => {
+    let held: WebApp | undefined;
+    function hold() {
+      const sdk = app;
+      if (!sdk?.isVersionAtLeast('7.7') || !sdk.disableVerticalSwipes || !sdk.enableVerticalSwipes) return;
+      if (!held && sdk.isVerticalSwipesEnabled === false) return;
+      sdk.disableVerticalSwipes();
+      held = sdk;
+    }
+    hold();
+    window.addEventListener('fitai-sdk-ready', hold);
+    window.addEventListener('fitai-activated', hold);
+    return () => {
+      window.removeEventListener('fitai-sdk-ready', hold);
+      window.removeEventListener('fitai-activated', hold);
+      held?.enableVerticalSwipes?.();
+    };
+  }, []);
 }
 
 export function useTelegram() {

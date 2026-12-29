@@ -1167,6 +1167,71 @@ test('The menu and editor crossfade continuously into the original tile', async 
   expect(errors).toEqual([]);
 });
 
+test('Telegram yields vertical swipes through nested sheets and the entire closing gesture', async ({
+  page,
+}) => {
+  const { errors, getRow } = await openDiary(page);
+  const add = page.getByTitle('Добавить запись');
+  const menu = page.locator('.fit-menu-layer');
+  const enabled = () => page.evaluate(() => window.Telegram!.WebApp!.isVerticalSwipesEnabled);
+  await page.evaluate(() => {
+    const sdk = window.Telegram!.WebApp!;
+    sdk.isVerticalSwipesEnabled = true;
+    sdk.disableVerticalSwipes = () => {
+      sdk.isVerticalSwipesEnabled = false;
+    };
+    sdk.enableVerticalSwipes = () => {
+      if (document.querySelector('dialog.fit-layer[open]:not([data-closing])'))
+        throw Error('Swipes restored inside sheet');
+      sdk.isVerticalSwipesEnabled = true;
+    };
+  });
+  await add.click();
+  await expect(menu).toBeVisible();
+  expect(await enabled()).toBe(false);
+  await page.locator('[data-entry-key="voice"]').click();
+  await page.evaluate(() => {
+    window.Telegram!.WebApp!.isVerticalSwipesEnabled = true;
+    window.dispatchEvent(new Event('tg-activated'));
+  });
+  expect(await enabled()).toBe(false);
+  const pull = async (selector: string) => {
+    const grip = page.locator(selector);
+    await grip.hover();
+    const rect = (await grip.boundingBox())!;
+    await page.mouse.down();
+    await page.mouse.move(rect.x + rect.width / 2, rect.y + 132, { steps: 8 });
+    expect(await enabled()).toBe(false);
+    await page.mouse.up();
+  };
+  await pull('.fit-entry-card .fit-grab');
+  await expect(menu.locator('.fit-entry-card')).toHaveCount(0);
+  expect(await enabled()).toBe(false);
+  await pull('.fit-sheet .fit-grab');
+  await expect(menu).toHaveAttribute('data-closing', 'true');
+  expect(await enabled()).toBe(false);
+  await expect(menu).toHaveCount(0);
+  expect(await enabled()).toBe(true);
+
+  await page.evaluate(() => {
+    window.Telegram!.WebApp!.isVerticalSwipesEnabled = false;
+  });
+  await add.click();
+  await closeAddMenu(page);
+  expect(await enabled()).toBe(false);
+  await page.evaluate(() => {
+    const sdk = window.Telegram!.WebApp!;
+    sdk.isVerticalSwipesEnabled = true;
+    sdk.isVersionAtLeast = (version) => Number(version) < 7.7;
+  });
+  await add.click();
+  await expect(menu).toBeVisible();
+  expect(await enabled()).toBe(true);
+  await closeAddMenu(page);
+  expect(getRow()).toBeNull();
+  expect(errors).toEqual([]);
+});
+
 test('Glass follows a short pull, rebounds past rest and can be pulled again without losing input', async ({
   page,
 }) => {

@@ -800,6 +800,7 @@
   }
 }
 .fit-layer {
+  overscroll-behavior-y: none;
   background: #061a155e;
   color: var(--ink);
   border: 0;
