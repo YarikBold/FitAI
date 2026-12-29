@@ -305,6 +305,8 @@ async function slideSwitch(page: Page, label: string, from: number, to: number) 
   await page.mouse.down();
   await page.mouse.move(end.x + end.width / 2, end.y + end.height / 2, { steps: 10 });
   await expect(bar.locator('.fit-lens-window')).toBeVisible();
+  const width = (selector: string) => bar.locator(selector).evaluate((el) => el.clientWidth);
+  await expect.poll(() => width('.fit-lens-window')).toBeLessThan(Math.min(96, start.width * 0.96));
   await expect(buttons.nth(from)).toHaveAttribute('aria-pressed', 'true');
   await expect(buttons.nth(to)).toHaveAttribute('data-hovered', 'true');
   if (process.env.FITAI_SCREENSHOTS) {
@@ -313,6 +315,8 @@ async function slideSwitch(page: Page, label: string, from: number, to: number) 
   }
   await page.mouse.up();
   await expect(buttons.nth(to)).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(() => width('.glass-selection')).toBeGreaterThan(end.width - 2);
+  await expect(bar.locator('.fit-lens-window')).toBeHidden();
   await expect(active).toHaveAttribute('data-tab', tab!);
 }
 
@@ -452,6 +456,148 @@ test('Native gym keeps sets, charts and retry in the Mini App', async ({ page },
   await page.getByText('Планка', { exact: true }).click();
   await expect(page.getByLabel('Секунды 1')).toBeVisible();
   expect(getRow()).toEqual(diaryBefore);
+  expect(errors).toEqual([]);
+});
+
+test('Add workout previews a linked plan, starts and resumes a single session', async ({
+  page,
+  browserName,
+}) => {
+  const { errors, user, getRow } = await openDiary(page);
+  const key = 'fitai_training_v1_' + user.id;
+  const draft = () => page.evaluate((k) => JSON.parse(localStorage.getItem(k) || 'null'), key);
+  const writes: any[] = [];
+  const exercises = ['Жим штанги лёжа', 'Разведение гантелей в стороны', 'Тяга блока', 'Сгибание рук'].map(
+    (name, i) => ({
+      name,
+      id: 'e' + i,
+      group: i === 0 ? 'chest' : 'arms',
+      last: { weight: 20, reps: 8, rir: null },
+    }),
+  );
+  const entries = exercises.map((e, i) => ({
+    day: 2,
+    exercise: e.id,
+    sets: 3,
+    target: '6–8',
+    rest: 60,
+    weight: i === 0 ? 42.5 : 15,
+  }));
+  const data = {
+    plans: [
+      {
+        id: 'p',
+        name: 'Силовая программа',
+        schedule: [],
+        active: true,
+        entries: [{ ...entries[0], day: 1, weight: 25 }, ...entries],
+      },
+    ],
+    exercises,
+    sessions: [],
+    goals: [],
+    records: [],
+  };
+  await page.route('**/api/antigravity/feed', (r) => r.fulfill({ json: { linked: true, workouts: [] } }));
+  await page.route('**/api/antigravity/training', (r) => {
+    const body = r.request().postDataJSON();
+    if (body.action === 'load') return r.fulfill({ json: data });
+    writes.push(body);
+    return r.fulfill({ json: { saved: body.id } });
+  });
+  const card = page.locator('.fit-entry-card');
+  const launch = async () => {
+    await page.getByTitle('Добавить запись').click();
+    await page.locator('[data-entry-key=workout]').click();
+    await expect(card.locator('.gym-launch')).toBeVisible();
+  };
+  await page.setViewportSize({ width: 320, height: 680 });
+  await page.reload();
+  await page.getByTitle('Тёмная тема').click();
+  await launch();
+  await card.getByText('День 2', { exact: true }).click();
+  await expect(card.getByText('42,5 кг')).toBeVisible();
+  if (process.env.FITAI_SCREENSHOTS) {
+    await page.waitForTimeout(600);
+    await page.screenshot({ path: process.env.FITAI_SCREENSHOTS + '/linked-' + browserName + '.png' });
+  }
+  await card.getByText('Ещё 1', { exact: true }).click();
+  await expect(card.getByText('Сгибание рук')).toBeVisible();
+  await expect(
+    card.locator('.fit-entry-content').evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).resolves.toBeLessThanOrEqual(1);
+  await page.getByLabel('К способам записи').click();
+  await expect(card).toHaveCount(0);
+  expect(await draft()).toBeNull();
+  await page.locator('[data-entry-key=workout]').click();
+  await card.getByText('День 2', { exact: true }).click();
+  await card.getByText('Начать тренировку').click();
+  await expect(card).toHaveCount(0);
+  const weight = page.getByLabel('Вес 1', { exact: true }).first();
+  await expect(weight).toHaveValue('42.5');
+  await weight.fill('45');
+  const btn = (name: string) => page.getByRole('button', { name, exact: true }).first();
+  await btn('Подход 1').click();
+  const stored = await draft();
+  expect(stored).toMatchObject({ plan: 'p', day: 2 });
+  await page.reload();
+  await launch();
+  await card.getByText('Продолжить тренировку').click();
+  await expect(weight).toHaveValue('45');
+  await expect(btn('Подход 1')).toHaveAttribute('aria-pressed', 'true');
+  expect((await draft()).id).toBe(stored.id);
+  expect(writes).toEqual([]);
+  await btn('Завершить тренировку').click();
+  await btn('Сохранить в дневник').click();
+  await expect.poll(draft).toBeNull();
+  expect(writes).toHaveLength(1);
+  expect(writes[0]).toMatchObject({
+    action: 'finish',
+    id: stored.id,
+    day: 2,
+    plan: 'p',
+    sets: [{ weight: 45 }],
+  });
+  expect(getRow()?.payload.workouts || []).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test('Unlinked workout preserves manual edits and never requests Antigravity training', async ({
+  page,
+  browserName,
+}) => {
+  const { errors, getRow } = await openDiary(page);
+  let requests = 0;
+  await page.route('**/api/antigravity/training', (r) => {
+    requests++;
+    return r.abort();
+  });
+  await page.setViewportSize({ width: 320, height: 680 });
+  await page.getByTitle('Добавить запись').click();
+  await page.locator('[data-entry-key=workout]').click();
+  const card = page.locator('.fit-entry-card');
+  await expect(card.getByText('Antigravity')).toHaveCount(0);
+  await card.getByText('Таймер отдыха').click();
+  expect(
+    await card.locator('.fit-entry-content').evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBeLessThanOrEqual(1);
+  await card.getByText('Вручную', { exact: true }).click();
+  await card.getByLabel('Название активности').fill('Бассейн');
+  await card.getByLabel('Время, мин').fill('40');
+  await card.getByLabel('Расход, ккал').fill('215');
+  await card.getByText('ИИ-план', { exact: true }).click();
+  await card.getByText('Вручную', { exact: true }).click();
+  if (process.env.FITAI_SCREENSHOTS) {
+    await page.waitForTimeout(500);
+    await page.screenshot({
+      path: process.env.FITAI_SCREENSHOTS + '/manual-workout-' + browserName + '.png',
+    });
+  }
+  await card.getByRole('button', { name: 'Записать тренировку' }).click();
+  await expect
+    .poll(() => getRow()?.payload.workouts)
+    .toMatchObject([{ title: 'Бассейн', duration_minutes: 40, calories_burned: 215 }]);
+  expect(requests).toBe(0);
   expect(errors).toEqual([]);
 });
 
@@ -1114,6 +1260,11 @@ test('Add card, manual nutrition, navigation and reduced motion', async ({ page 
   await page.setViewportSize({ width: 320, height: 560 });
   await add.click();
   await card.getByText('Шаги', { exact: true }).click();
+  await page.getByRole('button', { name: 'Добавить 500 шагов' }).click();
+  await page.getByRole('button', { name: 'Добавить 1000 шагов' }).click();
+  await expect(page.getByLabel('Шагов за день')).toHaveValue('1500');
+  await page.getByRole('button', { name: 'Убрать 500 шагов' }).click();
+  await expect(page.getByLabel('Шагов за день')).toHaveValue('1000');
   await page.getByLabel('Шагов за день').fill('1400');
   await page.getByRole('button', { name: 'Сохранить', exact: true }).click();
   await expect.poll(() => Object.values(getRow()?.payload.steps || {})).toEqual([1400]);
@@ -1951,7 +2102,7 @@ test('Mini App message buttons only navigate and never save without confirmation
     ['stats', '.fit-week'],
     ['coach', '.fit-compose'],
     ['add', '.fit-choices'],
-    ['steps', '.fit-form'],
+    ['steps', '.step-editor'],
     ['schedule', '.fit-schedule-days'],
     ['water', '.fixed.inset-0'],
   ]) {

@@ -1,3 +1,4 @@
+import { gymDay, draftKey, readGymDraft, loadGym, type GymLaunch } from '../lib/gymDay';
 import { GlassSwitch } from './GlassSwitch';
 import { ProgramEditor } from './ProgramEditor';
 import { Choice } from './Choice';
@@ -27,7 +28,6 @@ import {
   describe,
   fmt,
   makeBlock,
-  muscle,
   personal,
   rank,
   shortDate,
@@ -42,7 +42,7 @@ import { GymHistory, GymProgress } from './GymProgress';
 import { GymSession } from './GymSession';
 import '../gym.css';
 
-function Barbell() {
+export function Barbell() {
   return (
     <svg className="gym-art" viewBox="0 0 170 150" fill="none" aria-hidden="true">
       <g stroke="#c3ffdc" opacity=".19">
@@ -81,6 +81,8 @@ type Props = {
   choose: (d: string) => void;
   children: ReactNode;
   source: ReactNode;
+  launch: GymLaunch | null;
+  onLaunched: () => void;
 };
 export function Gym(props: Props) {
   if (!props.linked)
@@ -92,18 +94,11 @@ export function Gym(props: Props) {
     );
   return <LinkedGym {...props} />;
 }
-function LinkedGym({ uid, date, refresh, choose, source, children }: Props) {
-  const key = 'fitai_training_v1_' + uid;
-  const [draft, setDraft] = useState<Draft | null>(() => {
-    try {
-      const item = JSON.parse(safeLocalStorage.getItem(key) || 'null');
-      return item?.id && Array.isArray(item.blocks) ? item : null;
-    } catch {
-      return null;
-    }
-  });
+function LinkedGym({ uid, date, refresh, choose, source, children, launch, onLaunched }: Props) {
+  const key = draftKey(uid);
+  const [draft, setDraft] = useState<Draft | null>(() => readGymDraft(uid));
   const [volatile, warn] = useState(false);
-  const [data, setData] = useState<GymData>();
+  const [data, setData] = useState<GymData>(launch?.data);
   const [failed, fail] = useState(false);
   const [page, tab] = useState(0);
   const [open, workout] = useState(false);
@@ -146,11 +141,9 @@ function LinkedGym({ uid, date, refresh, choose, source, children }: Props) {
   useEffect(() => {
     let active = true;
     wait(true);
-    trainingRequest({ action: 'load', date: month + '-01' })
+    loadGym(month)
       .then((d) => {
         if (!active) return;
-        if (!Array.isArray(d.exercises) || !Array.isArray(d.sessions) || !Array.isArray(d.plans))
-          throw Error();
         setData(d);
         fail(false);
       })
@@ -181,37 +174,15 @@ function LinkedGym({ uid, date, refresh, choose, source, children }: Props) {
     window.scrollTo(0, 0);
   };
   useTelegramBack(page !== 0 && !open, () => navigate(0));
-  const lib = new Map(data?.exercises.map((e) => [e.id, e]));
-  const plan =
-    data?.plans.find((p) => p.id === selected) || data?.plans.find((p) => p.active) || data?.plans[0];
-  const days = [...new Set(plan?.entries.map((e) => e.day))].sort((a, b) => a - b);
-  const dow = new Date(date + 'T12:00:00').getDay() || 7;
-  const last = data?.sessions.find((l) => l.plan === plan?.id && l.day);
-  const next = days[(days.indexOf(last?.day || 0) + 1) % days.length];
-  const current = (days.includes(index) ? index : 0) || days[plan?.schedule?.indexOf(dow) ?? -1] || next;
-  const entries =
-    plan?.entries
-      .filter((r) => r.day === current && lib.has(r.exercise))
-      .map((r) => (light ? { ...r, sets: Math.max(1, r.sets - 1) } : r)) || [];
-  const focus = [...new Set(entries.map((r) => muscle(lib.get(r.exercise)!)))]
-    .slice(0, 2)
-    .join(' и ')
-    .toLowerCase();
-  const title = focus ? focus[0].toUpperCase() + focus.slice(1) : 'Свободная тренировка';
+  const { lib, plan, days, current, entries, title } = gymDay(data, date, selected, index, light);
   const start = (attrs: Partial<Draft>) => {
     if (draft || date > today || !alive.current) return;
-    const existing = safeLocalStorage.getItem(key);
+    const existing = readGymDraft(uid);
     if (existing) {
-      try {
-        const saved = JSON.parse(existing);
-        if (saved?.id && Array.isArray(saved.blocks)) {
-          setDraft(saved);
-          navigate(0);
-          return;
-        }
-      } catch {
-        /* Ignore an unreadable draft when explicitly starting a new session. */
-      }
+      setDraft(existing);
+      workout(true);
+      navigate(0);
+      return;
     }
     change({
       id: 'fitai-' + crypto.randomUUID(),
@@ -231,6 +202,30 @@ function LinkedGym({ uid, date, refresh, choose, source, children }: Props) {
     workout(true);
     navigate(0);
   };
+  const handled = useRef<GymLaunch | null>(null);
+  useEffect(() => {
+    if (handled.current === launch) return;
+    handled.current = launch;
+    if (!launch) return;
+    onLaunched();
+    if (sending.current) return;
+    const existing = draft || readGymDraft(uid);
+    if (existing) {
+      if (!draft) setDraft(existing);
+      workout(true);
+      navigate(0);
+    } else if (launch.action.type === 'start') {
+      const { attrs } = launch.action;
+      setData(launch.data);
+      planId(attrs.plan || '');
+      day(attrs.day || 0);
+      lighten(false);
+      start(attrs);
+    } else {
+      notice('Черновик уже закрыт. Выберите тренировку.');
+      navigate(0);
+    }
+  }, [launch]);
   const repeat = (l: Session) =>
     start({
       title: l.title.slice(0, 120),

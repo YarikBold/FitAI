@@ -1,9 +1,64 @@
+import { DiaryEditor } from './DiaryEditor';
 import { preparePhoto } from '../lib/photo';
 import { MealEstimate } from './MealEstimate';
 import { useRecognition } from '../hooks/useRecognition';
 import React, { useState, useRef } from 'react';
-import { Lightbulb, Camera, Upload, X, Sparkles, Check, RefreshCw, AlertCircle } from 'lucide-react';
+import { Lightbulb, Camera, Images, X, Sparkles, Check, ScanLine, AlertCircle } from 'lucide-react';
 import { MealLog, GeminiFoodAnalysis } from '../types';
+
+function ScannerArt({ gallery }: { gallery: boolean }) {
+  return (
+    <svg className="scan-art" viewBox="0 0 160 128" fill="none" aria-hidden="true">
+      {gallery && (
+        <g transform="rotate(-15 80 64)">
+          <rect x="28" y="12" width="103" height="106" rx="14" fill="#6ba58e" />
+          <rect x="35" y="18" width="91" height="86" rx="10" fill="#204839" />
+        </g>
+      )}
+      <g transform={gallery ? 'rotate(9 80 64)' : ''}>
+        {gallery ? (
+          <>
+            <rect x="27" y="9" width="106" height="112" rx="14" fill="#e1faec" />
+            <rect x="33" y="15" width="94" height="92" rx="10" fill="#2a6654" />
+          </>
+        ) : (
+          <path
+            stroke="#acf9d4"
+            strokeWidth="2.5"
+            strokeLinecap="round"
+            d="M37 9H28Q20 9 20 17V26 M123 9H132Q140 9 140 17V26 M20 102V111Q20 119 28 119H37 M140 102V111Q140 119 132 119H123"
+          />
+        )}
+        <g transform={gallery ? 'translate(16 10) scale(.8)' : ''}>
+          <circle cx="80" cy="67" r="51" fill="#061b16" opacity=".38" />
+          <circle cx="80" cy="63" r="50" fill="#ddf3e7" stroke="#f8fff8" strokeWidth="2" />
+          <circle cx="80" cy="63" r="42" stroke="#b3d4c2" strokeWidth="2" fill="#fffae9" />
+          <g transform="rotate(-33 80 63)">
+            <path fill="#f07745" d="M45 51Q73 22 107 49L104 74Q71 57 47 79Z" />
+            <path
+              stroke="#ffd19e"
+              strokeWidth="4"
+              strokeLinecap="round"
+              d="M53 51l14 13M66 44l17 16M82 44l15 18"
+            />
+            <path fill="#5a9e49" d="M59 85Q71 63 89 71Q85 79 81 83Q89 76 100 80Q86 105 59 85" />
+            <path fill="#90be5d" d="M61 85Q80 82 85 97Q61 102 61 85M83 76Q93 67 106 75Q93 84 83 76" />
+            <circle cx="53" cy="81" r="9" fill="#da5235" />
+            <circle cx="53" cy="79" r="6" fill="#ff8254" />
+            <circle cx="103" cy="38" r="8" fill="#e04e31" />
+            <circle cx="101" cy="36" r="3" fill="#ff946f" />
+          </g>
+        </g>
+      </g>
+      {!gallery && (
+        <g className="scan-beam">
+          <path d="M17 64h126" stroke="#8fffd4" strokeWidth="9" opacity=".32" />
+          <path d="M17 64h126" stroke="#e0fff4" strokeWidth="2" strokeLinecap="round" />
+        </g>
+      )}
+    </svg>
+  );
+}
 
 interface FoodScannerModalProps {
   isOpen: boolean;
@@ -163,248 +218,169 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
     onClose();
   };
 
+  const gallery = initialMode === 'gallery';
+  const pickPhotos = () => fileInputRef.current?.click();
+  const Primary = gallery ? Images : Camera;
+  const Other = gallery ? Camera : Images;
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
-      <div className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 w-full max-w-md rounded-t-[32px] sm:rounded-3xl p-5 shadow-2xl border border-slate-100 dark:border-slate-800 max-h-[90vh] overflow-y-auto space-y-4">
-        {/* Header */}
-        <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-xl bg-orange-50 dark:bg-orange-950/80 text-orange-500 flex items-center justify-center">
-              <Camera className="w-4 h-4" />
-            </div>
-            <div>
-              <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">Сканер еды</h2>
-              <p className="text-[10px] text-slate-500 dark:text-slate-400">
-                До 10 фото. Для анализа снимки получит Gemini.
-              </p>
-            </div>
-          </div>
-          <button
-            aria-label="Закрыть сканер"
-            onClick={() => {
-              stopCamera();
-              onClose();
-            }}
-            className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-500 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        {/* Live Camera Viewfinder */}
-        {isCameraActive && (
-          <div className="relative rounded-2xl overflow-hidden bg-black aspect-square mb-3 flex items-center justify-center">
-            <button
-              type="button"
-              className="absolute z-10 top-2 right-2 bg-black/70 text-white p-2 rounded-lg text-xs"
-              onClick={stopCamera}
-            >
+    <DiaryEditor
+      title="Сканер еды"
+      icon={ScanLine}
+      subtitle="До 10 фото · Анализ в Gemini"
+      closeLabel="Закрыть сканер"
+      onClose={() => {
+        stopCamera();
+        onClose();
+      }}
+    >
+      <div className="entry-fields scan-editor">
+        {isCameraActive ? (
+          <div className="scan-view">
+            <video muted ref={videoRef} autoPlay playsInline />
+            <button type="button" onClick={stopCamera}>
               Закрыть камеру
             </button>
-            <video muted ref={videoRef} autoPlay playsInline className="w-full h-full object-cover" />
-            <button
-              aria-label="Снять фото"
-              onClick={capturePhoto}
-              className="absolute bottom-4 w-14 h-14 rounded-full bg-white border-4 border-orange-500 flex items-center justify-center shadow-lg active:scale-90 transition-transform"
-            >
-              <div className="w-10 h-10 rounded-full bg-orange-500" />
+            <button aria-label="Снять фото" onClick={capturePhoto} />
+          </div>
+        ) : (
+          <>
+            {imagesPreview.length === 0 && (
+              <button
+                type="button"
+                className="scan-start"
+                disabled={reading}
+                onClick={gallery ? pickPhotos : startCamera}
+              >
+                <ScannerArt gallery={gallery} />
+                <span>
+                  <Primary size={21} />
+                  <strong>{gallery ? 'Загрузить файлы' : 'Сделать фото'}</strong>
+                  <small>
+                    {gallery ? 'Выберите один или несколько снимков' : 'Уместите всю порцию в кадре'}
+                  </small>
+                </span>
+              </button>
+            )}
+            <input
+              ref={fileInputRef}
+              hidden
+              type="file"
+              accept="image/*"
+              multiple
+              onChange={handleFileChange}
+            />
+          </>
+        )}
+        {imagesPreview.length > 0 && (
+          <>
+            <div className="scan-count">
+              <span>Загруженные фото ({imagesPreview.length} из 10)</span>
+              <button
+                type="button"
+                onClick={() => {
+                  reset();
+                  setImagesPreview([]);
+                }}
+              >
+                Очистить все
+              </button>
+            </div>
+            <div className="scan-shots" data-no-swipe>
+              {imagesPreview.map((img, idx) => (
+                <div key={idx}>
+                  <img src={img} alt={`Food photo ${idx + 1}`} />
+                  <button
+                    type="button"
+                    aria-label={`Удалить фото ${idx + 1}`}
+                    onClick={() => handleRemoveImage(idx)}
+                  >
+                    <X size={16} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+        {!isCameraActive && imagesPreview.length < 10 && (
+          <div className="scan-sources">
+            {imagesPreview.length > 0 && (
+              <button type="button" onClick={gallery ? pickPhotos : startCamera} disabled={reading}>
+                <Primary size={18} />
+                {gallery ? 'Ещё фото' : 'Сделать фото'}
+              </button>
+            )}
+            <button type="button" disabled={reading} onClick={gallery ? startCamera : pickPhotos}>
+              <Other size={18} />
+              {gallery ? 'Сделать фото' : 'Загрузить файлы'}
             </button>
           </div>
         )}
-
-        {/* Photos Grid & Upload Actions */}
-        <div className="space-y-3">
-          {imagesPreview.length > 0 && (
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <span className="text-xs font-extrabold text-slate-800 dark:text-slate-200">
-                  Загруженные фото ({imagesPreview.length} из 10)
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    reset();
-                    setImagesPreview([]);
-                  }}
-                  className="text-[11px] font-bold text-rose-500 hover:text-rose-600"
-                >
-                  Очистить все
-                </button>
-              </div>
-
-              {/* Thumbnails grid */}
-              <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
-                {imagesPreview.map((img, idx) => (
-                  <div
-                    key={idx}
-                    className="relative aspect-square rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 group"
-                  >
-                    <img src={img} alt={`Food photo ${idx + 1}`} className="w-full h-full object-cover" />
-                    <button
-                      type="button"
-                      aria-label={`Удалить фото ${idx + 1}`}
-                      onClick={() => handleRemoveImage(idx)}
-                      className="absolute top-1 right-1 p-1 rounded-full bg-slate-900/70 text-white hover:bg-slate-900 transition-colors"
-                    >
-                      <X className="w-3 h-3" />
-                    </button>
-                    <span className="absolute bottom-1 left-1 bg-black/60 text-white text-[9px] font-bold px-1.5 py-0.5 rounded-md">
-                      #{idx + 1}
-                    </span>
-                  </div>
-                ))}
-
-                {/* Add More Button if < 10 */}
-                {imagesPreview.length < 10 && (
-                  <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    disabled={reading || isCameraActive}
-                    className="aspect-square rounded-2xl border-2 border-dashed border-slate-200 dark:border-slate-700 hover:border-orange-400 dark:hover:border-orange-500 bg-slate-50 dark:bg-slate-800 hover:bg-orange-50/30 text-slate-500 dark:text-slate-400 hover:text-orange-600 transition-all text-[10px] font-bold gap-1 flex flex-col items-center justify-center"
-                  >
-                    <Upload className="w-4 h-4 text-orange-500" />
-                    <span>+ Ещё фото</span>
-                  </button>
-                )}
-              </div>
-            </div>
-          )}
-
-          {/* Action Buttons if no camera active */}
-          {!isCameraActive && (
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={startCamera}
-                disabled={reading || imagesPreview.length >= 10}
-                className="py-2.5 px-3 rounded-2xl bg-orange-50 dark:bg-orange-950/60 border border-orange-200 dark:border-orange-900/60 text-orange-950 dark:text-orange-200 font-bold text-xs flex items-center justify-center gap-1.5 active:scale-98 transition-all disabled:opacity-50"
-              >
-                <Camera className="w-4 h-4 text-orange-600 dark:text-orange-400" />
-                <span>Сделать фото</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                disabled={reading || imagesPreview.length >= 10}
-                className="py-2.5 px-3 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs flex items-center justify-center gap-1.5 hover:bg-slate-100 dark:hover:bg-slate-700 active:scale-98 transition-all disabled:opacity-50"
-              >
-                <Upload className="w-4 h-4 text-slate-500 dark:text-slate-400" />
-                <span>Загрузить файлы</span>
-              </button>
-
+        <label>
+          Состав и порция <small>Необязательно</small>
+          <textarea
+            rows={2}
+            value={userNote}
+            onChange={(e) => {
+              reset();
+              setUserNote(e.target.value);
+            }}
+            placeholder="Например, 150 г курицы, рис и ложка масла"
+          />
+        </label>
+        {reading && <p role="status">Подготовка фото…</p>}
+        {imagesPreview.length > 0 && !analysisResult && (
+          <button
+            type="button"
+            className="editor-action"
+            onClick={analyzeImages}
+            disabled={isLoading || reading || isCameraActive}
+          >
+            <Sparkles size={18} />
+            <span>
+              {isLoading ? 'ИИ анализирует фото…' : `Проанализировать еду (${imagesPreview.length} фото)`}
+            </span>
+          </button>
+        )}
+        {errorMsg && (
+          <p className="scan-warning" role="alert">
+            <AlertCircle size={18} />
+            {errorMsg}
+          </p>
+        )}
+        {analysisResult && (
+          <>
+            <label>
+              Название блюда
               <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/*"
-                multiple
-                className="hidden"
-                onChange={handleFileChange}
+                type="text"
+                value={analysisResult.title}
+                onChange={(e) => setAnalysisResult({ ...analysisResult, title: e.target.value })}
               />
-            </div>
-          )}
-
-          {/* User Comment Input for AI */}
-          <div>
-            <label className="text-xs font-extrabold text-slate-800 dark:text-slate-200 block mb-1">
-              Комментарии для ИИ (чтобы лучше понял блюдо)
             </label>
-            <textarea
-              rows={2}
-              value={userNote}
-              onChange={(e) => {
-                reset();
-                setUserNote(e.target.value);
-              }}
-              placeholder="Например: Это 200г запеченной курицы, 150г риса и овощной салат с заправкой..."
-              className="w-full p-2.5 border border-slate-200 dark:border-slate-700 rounded-2xl text-xs font-medium bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:border-orange-500 focus:outline-none resize-none"
+            <MealEstimate
+              calories={analysisResult.calories}
+              macros={analysisResult.macros}
+              onChange={(calories, macros) => setAnalysisResult({ ...analysisResult, calories, macros })}
             />
-          </div>
-
-          {reading && (
-            <p role="status" className="text-sm">
-              Подготовка фото…
-            </p>
-          )}
-          {/* Analyze Trigger Button */}
-          {imagesPreview.length > 0 && !analysisResult && (
+            {analysisResult.health_tip && (
+              <p>
+                <Lightbulb size={15} className="inline" aria-hidden="true" /> {analysisResult.health_tip}
+              </p>
+            )}
             <button
+              className="editor-action"
               type="button"
-              onClick={analyzeImages}
-              disabled={isLoading || reading || isCameraActive}
-              className="w-full py-3 bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white font-black text-xs rounded-2xl shadow-md shadow-orange-500/20 active:scale-[0.99] transition-all flex items-center justify-center gap-2 disabled:opacity-50"
+              disabled={
+                reading || isCameraActive || !analysisResult.title.trim() || analysisResult.calories < 1
+              }
+              onClick={handleConfirmSave}
             >
-              {isLoading ? (
-                <>
-                  <Sparkles className="w-4 h-4 animate-spin" />
-                  <span>ИИ анализирует {imagesPreview.length} фото...</span>
-                </>
-              ) : (
-                <>
-                  <Sparkles className="w-4 h-4 fill-white" />
-                  <span>Проанализировать еду ({imagesPreview.length} фото)</span>
-                </>
-              )}
+              <Check size={18} />
+              Сохранить в дневник
             </button>
-          )}
-
-          {/* Error Message */}
-          {errorMsg && (
-            <div className="p-3 bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-300 text-xs rounded-2xl border border-red-200 dark:border-red-800 flex items-start gap-2">
-              <AlertCircle className="w-4 h-4 text-red-500 flex-shrink-0 mt-0.5" />
-              <div>
-                <p className="font-bold">Ошибка анализа</p>
-                <p className="mt-0.5">{errorMsg}</p>
-              </div>
-            </div>
-          )}
-
-          {/* AI Analysis Result Display */}
-          {analysisResult && (
-            <div className="bg-slate-50 dark:bg-slate-800/80 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 space-y-3">
-              {/* Editable Title */}
-              <div>
-                <label className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase">
-                  Название блюда
-                </label>
-                <input
-                  type="text"
-                  value={analysisResult.title}
-                  onChange={(e) => setAnalysisResult({ ...analysisResult, title: e.target.value })}
-                  className="w-full text-sm font-bold text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-900 p-2 rounded-xl border border-slate-200 dark:border-slate-700 focus:outline-none focus:border-orange-500 mt-0.5"
-                />
-              </div>
-
-              <MealEstimate
-                calories={analysisResult.calories}
-                macros={analysisResult.macros}
-                onChange={(calories, macros) => setAnalysisResult({ ...analysisResult, calories, macros })}
-              />
-
-              {/* Health Tip */}
-              {analysisResult.health_tip && (
-                <p className="text-[11px] text-slate-600 dark:text-amber-200 italic bg-amber-50/80 dark:bg-amber-950/60 p-2.5 rounded-xl border border-amber-100 dark:border-amber-900/60">
-                  <Lightbulb className="inline-block align-text-bottom" size={15} aria-hidden="true" />{' '}
-                  {analysisResult.health_tip}
-                </p>
-              )}
-
-              {/* Confirm Save Button */}
-              <button
-                type="button"
-                disabled={
-                  reading || isCameraActive || !analysisResult.title.trim() || analysisResult.calories < 1
-                }
-                onClick={handleConfirmSave}
-                className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-2xl shadow-md shadow-emerald-600/20 flex items-center justify-center gap-2 mt-2"
-              >
-                <Check className="w-4 h-4" />
-                <span>Сохранить в дневник</span>
-              </button>
-            </div>
-          )}
-        </div>
+          </>
+        )}
       </div>
-    </div>
+    </DiaryEditor>
   );
 };

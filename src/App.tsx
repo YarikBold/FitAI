@@ -1,4 +1,5 @@
 import { Gym } from './components/Gym';
+import type { GymLaunch } from './lib/gymDay';
 import { LinkedWorkouts, useLinkedWorkouts } from './components/LinkedWorkouts';
 import { useTabSwipe } from './hooks/useTabSwipe';
 import { apiFetch } from './lib/supabase';
@@ -204,6 +205,7 @@ function Diary({
     loadWorkoutLogs(currentUserEmail || undefined),
   );
   const linkedFeed = useLinkedWorkouts(!endDemo, activeTab === 'schedule');
+  const [gymLaunch, setGymLaunch] = useState<GymLaunch | null>(null);
   const fromSource = new Set(linkedFeed.rows.map((w) => w.id));
   const workouts = [...linkedFeed.rows, ...manualWorkouts.filter((w) => !fromSource.has(w.id))];
   const [weights, setWeights] = useState<WeightLog[]>(() => loadWeightLogs(currentUserEmail || undefined));
@@ -877,14 +879,18 @@ function Diary({
       case 'workout':
         return (
           <WorkoutModal
-            isOpen
+            linked={linkedFeed.linked}
+            uid={currentUserId}
+            onLaunch={(session) => {
+              setGymLaunch(session);
+              setSheet(null);
+              selectTab('schedule');
+            }}
             onClose={onClose}
-            workoutPlan={profile.workout_plan}
             onRegeneratePlan={handleGenerateAiPlan}
             onLogWorkout={handleSaveWorkout}
             selectedDate={selectedDate}
             isRegenerating={isGeneratingAiPlan}
-            profile={profile}
           />
         );
       case 'favorites':
@@ -1057,6 +1063,8 @@ function Diary({
                   {calendar}
                   <Gym
                     uid={currentUserId}
+                    launch={gymLaunch}
+                    onLaunched={() => setGymLaunch(null)}
                     date={selectedDate}
                     linked={linkedFeed.linked}
                     refresh={linkedFeed.refresh}
@@ -1245,6 +1253,7 @@ function Diary({
               renderEditor={renderEditor}
               selectedDate={selectedDate}
               steps={stepsCount}
+              stepTarget={profile.daily_steps || profile.steps_target || 10000}
               onSteps={handleUpdateSteps}
               onMeal={handleSaveMeal}
             />

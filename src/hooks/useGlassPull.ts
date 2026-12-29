@@ -36,7 +36,7 @@ export function useGlassPull(timeline: RefObject<Animation[]>, close: () => void
     const target = e.target as Element;
     if (target.closest('button,input,textarea,select,a,[role=button]')) return;
     const handle = target.closest(
-      '.fit-grab, .fit-sheet > .fit-between, .fit-entry-form > .fit-between, .fit-entry-content > .fixed > div > div:first-child',
+      '.fit-grab, .fit-sheet > .fit-between, .fit-entry-content > .fixed > div > div:first-child',
     );
     if (!handle) return;
     e.preventDefault();

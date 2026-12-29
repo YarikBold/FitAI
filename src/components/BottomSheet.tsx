@@ -2,6 +2,7 @@ import { GlassLens } from './GlassSwitch';
 import { useGlassPull } from '../hooks/useGlassPull';
 import { useEntryMorph } from '../hooks/useEntryMorph';
 import { useTelegramBack } from '../lib/miniApp';
+import { DiaryEditor } from './DiaryEditor';
 import { Choice } from './Choice';
 import { useCallback, useLayoutEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
 import {
@@ -17,6 +18,9 @@ import {
   Sparkles,
   ChefHat,
   Footprints,
+  Check,
+  Minus,
+  Utensils,
   Droplet,
   Pencil,
   BookOpen,
@@ -57,6 +61,7 @@ type Props = {
   renderEditor: (action: EntryEditor, close: () => void) => React.ReactNode;
   selectedDate: string;
   steps: number;
+  stepTarget: number;
   onSteps: (value: number) => void;
   onMeal: (m: Omit<MealLog, 'id'>) => void;
 };
@@ -82,7 +87,7 @@ function ManualEntry({ selectedDate, onMeal, onClose }: Pick<Props, 'selectedDat
     onClose();
   }
   return (
-    <form onSubmit={save} className="fit-form">
+    <form onSubmit={save} className="entry-fields meal-fields">
       <label>
         Название блюда
         <input
@@ -107,7 +112,8 @@ function ManualEntry({ selectedDate, onMeal, onClose }: Pick<Props, 'selectedDat
         onChange={(calories, macros) => setNutrition({ calories, macros })}
         manual
       />
-      <button className="fit-primary" disabled={nutrition.calories < 1}>
+      <button className="editor-action" disabled={nutrition.calories < 1}>
+        <Check size={18} />
         Сохранить в дневник
       </button>
     </form>
@@ -232,29 +238,92 @@ function useAddMorph(ref: RefObject<HTMLDialogElement | null>, menu: boolean, re
   return { present, timeline };
 }
 
-function StepsEntry({ steps, onSteps, onClose }: Pick<Props, 'steps' | 'onSteps' | 'onClose'>) {
+function StepsEntry({
+  steps,
+  stepTarget,
+  onSteps,
+  onClose,
+}: Pick<Props, 'steps' | 'stepTarget' | 'onSteps' | 'onClose'>) {
+  const [value, setValue] = useState(steps ? String(steps) : '');
+  const count = Number(value);
+  const target = stepTarget > 0 ? stepTarget : 10000;
+  const fraction = Math.max(0, Math.min(1, count / target));
+  const adjust = (delta: number) => setValue(String(Math.max(0, count + delta)));
   return (
     <form
-      className="fit-form"
+      className="step-editor"
       onSubmit={(e) => {
         e.preventDefault();
-        onSteps(Number(new FormData(e.currentTarget).get('steps')));
+        onSteps(count);
         onClose();
       }}
     >
-      <label>
-        Шагов за день
-        <input
-          type="number"
-          inputMode="numeric"
-          name="steps"
-          min={0}
-          required
-          placeholder="0"
-          defaultValue={steps || ''}
-        />
-      </label>
-      <button className="fit-primary">Сохранить</button>
+      <div className="step-dial">
+        <svg aria-hidden="true" viewBox="0 0 280 148" fill="none">
+          <g strokeWidth="10" strokeLinecap="round">
+            <path d="M25 129 a115 115 0 0 1 230 0" stroke="currentColor" opacity=".12" />
+            <path
+              d="M25 129 a115 115 0 0 1 230 0"
+              pathLength="100"
+              stroke="currentColor"
+              strokeDasharray="100"
+              strokeDashoffset={100 - fraction * 100}
+            />
+          </g>
+          {Array.from({ length: 41 }, (_, i) => (
+            <path
+              key={i}
+              d={i % 5 ? 'M140 26v4' : 'M140 26v9'}
+              stroke="currentColor"
+              opacity={i <= fraction * 40 ? 1 : 0.35}
+              strokeWidth="1.5"
+              transform={`rotate(${i * 4.5 - 90} 140 129)`}
+            />
+          ))}
+        </svg>
+        <label>
+          Шагов за день
+          <input
+            type="number"
+            inputMode="numeric"
+            name="steps"
+            min={0}
+            required
+            placeholder="0"
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+          />
+        </label>
+        <p>
+          Цель {target.toLocaleString('ru-RU')} <b>{Math.max(0, Math.floor((100 * count) / target))}%</b>
+        </p>
+      </div>
+      <div className="step-actions">
+        <button
+          type="button"
+          aria-label="Убрать 500 шагов"
+          disabled={count <= 0}
+          onClick={() => adjust(-500)}
+        >
+          <Minus size={15} />
+          500
+        </button>
+        {[500, 1000].map((delta) => (
+          <button
+            type="button"
+            key={delta}
+            aria-label={`Добавить ${delta} шагов`}
+            onClick={() => adjust(delta)}
+          >
+            <Plus size={15} />
+            {delta.toLocaleString('ru-RU')}
+          </button>
+        ))}
+      </div>
+      <button className="editor-action" disabled={value === '' || count < 0}>
+        <Check size={18} />
+        Сохранить
+      </button>
     </form>
   );
 }
@@ -266,11 +335,12 @@ function EntryCard({
   close,
   complete,
   steps,
+  stepTarget,
   onSteps,
   selectedDate,
   onMeal,
   renderEditor,
-}: Pick<Props, 'steps' | 'onSteps' | 'selectedDate' | 'onMeal' | 'renderEditor'> & {
+}: Pick<Props, 'steps' | 'stepTarget' | 'onSteps' | 'selectedDate' | 'onMeal' | 'renderEditor'> & {
   selection: Selection;
   closing: boolean;
   close: () => void;
@@ -286,19 +356,23 @@ function EntryCard({
       </div>
       <div className="fit-entry-content">
         {action === 'manual' || action === 'steps' ? (
-          <div className="fit-entry-form">
-            <div className="fit-between">
-              <h2>{action === 'manual' ? 'Добавить вручную' : 'Записать шаги'}</h2>
-              <button type="button" className="fit-square" aria-label="Закрыть форму" onClick={close}>
-                <X size={20} />
-              </button>
-            </div>
+          <DiaryEditor
+            title={action === 'manual' ? 'Добавить вручную' : 'Записать шаги'}
+            icon={action === 'manual' ? Utensils : Footprints}
+            closeLabel="Закрыть форму"
+            onClose={close}
+            subtitle={new Date(selectedDate + 'T12:00:00').toLocaleDateString('ru-RU', {
+              weekday: 'long',
+              day: 'numeric',
+              month: 'long',
+            })}
+          >
             {action === 'steps' ? (
-              <StepsEntry steps={steps} onSteps={onSteps} onClose={close} />
+              <StepsEntry steps={steps} stepTarget={stepTarget} onSteps={onSteps} onClose={close} />
             ) : (
               <ManualEntry selectedDate={selectedDate} onMeal={onMeal} onClose={close} />
             )}
-          </div>
+          </DiaryEditor>
         ) : (
           renderEditor(action, close)
         )}
@@ -307,7 +381,7 @@ function EntryCard({
   );
 }
 
-function Sheet({ page, onClose, renderEditor, selectedDate, steps, onSteps, onMeal }: Props) {
+function Sheet({ page, onClose, renderEditor, selectedDate, steps, stepTarget, onSteps, onMeal }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const controls = useDragControls();
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -359,7 +433,7 @@ function Sheet({ page, onClose, renderEditor, selectedDate, steps, onSteps, onMe
       }}
       initial={menu || reduce ? false : { opacity: 0 }}
       animate={{ opacity: 1 }}
-      exit={{ opacity: menu ? 1 : 0 }}
+      exit={{ opacity: menu && !selection ? 1 : 0 }}
       transition={{ duration: reduce ? 0 : 0.18 }}
     >
       {menu && (
@@ -452,7 +526,7 @@ function Sheet({ page, onClose, renderEditor, selectedDate, steps, onSteps, onMe
               ))}
             </div>
           ) : (
-            <StepsEntry steps={steps} onSteps={onSteps} onClose={onClose} />
+            <StepsEntry steps={steps} stepTarget={stepTarget} onSteps={onSteps} onClose={onClose} />
           )}
         </motion.div>
       </motion.div>
@@ -464,6 +538,7 @@ function Sheet({ page, onClose, renderEditor, selectedDate, steps, onSteps, onMe
           complete={finishReturn}
           selectedDate={selectedDate}
           steps={steps}
+          stepTarget={stepTarget}
           onSteps={onSteps}
           onMeal={onMeal}
           renderEditor={renderEditor}

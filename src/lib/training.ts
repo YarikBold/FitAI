@@ -87,6 +87,7 @@ export const clock = (secs: number) =>
   [Math.floor(secs / 60), secs % 60].map((n) => String(n).padStart(2, '0')).join(':');
 export const groups: Record<string, string> = {
   chest: 'Грудь',
+  arms: 'Руки',
   back: 'Спина',
   biceps: 'Бицепс',
   triceps: 'Трицепс',

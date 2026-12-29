@@ -104,7 +104,8 @@ export function useDockDrag(
       drag = undefined;
       lift.set(0);
       // Keep the first rebound visible after release. A new press takes over immediately.
-      const hold = d.moving ? 165 : 145 - (performance.now() - d.started);
+      const elapsed = performance.now() - d.started;
+      const hold = nav!.hasAttribute('data-count') ? 105 - elapsed : d.moving ? 165 : 145 - elapsed;
       if (e?.type === 'pointerup' && hold > 0 && nav!.dataset.lifted) {
         release.current = window.setTimeout(() => delete nav!.dataset.lifted, hold);
       } else {
@@ -177,9 +178,7 @@ export function useLiquidLens(position: MotionValue<number>, count: number) {
     curve: useTransform(bend, (n) => {
       const a = 48 + n * 11;
       const b = 48 - n * 11;
-      // Wide two-way controls need shorter caps to leave room for their labels.
-      const cap = count === 2 ? 0.5 : 1;
-      return `${a * cap}% ${b * cap}% ${a * cap}% ${b * cap}% / ${b}% ${a}% ${b}% ${a}%`;
+      return `${a}% ${b}% ${a}% ${b}% / ${b}% ${a}% ${b}% ${a}%`;
     }),
   };
 }
