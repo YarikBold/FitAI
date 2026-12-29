@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 
 interface WebApp {
   initData?: string;
@@ -16,7 +16,6 @@ interface WebApp {
   expand(): void;
   isVerticalSwipesEnabled?: boolean;
   disableVerticalSwipes?(): void;
-  enableVerticalSwipes?(): void;
   isVersionAtLeast(version: string): boolean;
   BackButton: {
     show(): void;
@@ -60,27 +59,10 @@ export function useTelegramBack(active: boolean, close: () => void) {
   }, [active]);
 }
 
-// Telegram's native pan recognizer can consume the first movement before the
-// WebView gets a pointer event. Hold it for the entire sheet, including exit.
-export function useTelegramSheetGestures() {
-  useLayoutEffect(() => {
-    let held: WebApp | undefined;
-    function hold() {
-      const sdk = app;
-      if (!sdk?.isVersionAtLeast('7.7') || !sdk.disableVerticalSwipes || !sdk.enableVerticalSwipes) return;
-      if (!held && sdk.isVerticalSwipesEnabled === false) return;
-      sdk.disableVerticalSwipes();
-      held = sdk;
-    }
-    hold();
-    window.addEventListener('fitai-sdk-ready', hold);
-    window.addEventListener('fitai-activated', hold);
-    return () => {
-      window.removeEventListener('fitai-sdk-ready', hold);
-      window.removeEventListener('fitai-activated', hold);
-      held?.enableVerticalSwipes?.();
-    };
-  }, []);
+// Only Telegram's native header should minimize FitAI. This setting belongs
+// to the WebView, so keep it across sheet exits, tab switches and sign-out.
+function keepHeaderSwipeOnly() {
+  if (app?.isVersionAtLeast('7.7')) app.disableVerticalSwipes?.();
 }
 
 export function useTelegram() {
@@ -99,13 +81,18 @@ export function useTelegram() {
     const observer = new MutationObserver(syncColors);
     const events = {
       themeChanged: () => window.dispatchEvent(new Event('fitai-theme')),
-      activated: () => window.dispatchEvent(new Event('fitai-activated')),
+      activated: () => {
+        keepHeaderSwipeOnly();
+        window.dispatchEvent(new Event('fitai-activated'));
+      },
       deactivated: () => window.dispatchEvent(new Event('fitai-deactivated')),
     };
     function connect() {
       const sdk = window.Telegram?.WebApp;
       if (!sdk || app) return;
       app = sdk;
+      // The early splash may already have set this before React mounted.
+      if (sdk.isVerticalSwipesEnabled !== false) keepHeaderSwipeOnly();
       document.documentElement.dataset.telegram = 'true';
       if (sdk.isVersionAtLeast('6.1')) sdk.BackButton.onClick(back);
       for (const [name, handler] of Object.entries(events)) sdk.onEvent?.(name, handler);
@@ -120,10 +107,16 @@ export function useTelegram() {
       }
       sdk.expand();
     }
+    // Older clients may only signal resuming with document visibility.
+    const onVisibility = () => {
+      if (!document.hidden) keepHeaderSwipeOnly();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
     script.addEventListener('load', connect);
     connect();
     return () => {
       observer.disconnect();
+      document.removeEventListener('visibilitychange', onVisibility);
       script.removeEventListener('load', connect);
       if (app?.isVersionAtLeast('6.1')) app.BackButton.offClick(back);
       for (const [name, handler] of Object.entries(events)) app?.offEvent?.(name, handler);

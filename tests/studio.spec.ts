@@ -20,6 +20,9 @@ async function openDiary(page: Page) {
         contentType: 'text/javascript',
         body: `
       window.Telegram={WebApp:{initData:'test',ready(){document.documentElement.dataset.ready='true'},expand(){},
+        isVerticalSwipesEnabled:true,
+        disableVerticalSwipes(){this.isVerticalSwipesEnabled=false},
+        enableVerticalSwipes(){throw Error('FitAI must never enable content swipes to minimize')},
 setHeaderColor(c){document.documentElement.dataset.header=c},setBottomBarColor(c){document.documentElement.dataset.bar=c},
         onEvent(name,f){window.addEventListener('tg-'+name,f)},offEvent(name,f){window.removeEventListener('tg-'+name,f)},
         isVersionAtLeast:()=>true,BackButton:{
@@ -138,8 +141,14 @@ test('Launch logo paints before the app and honours Telegram colours and reduced
     route.fulfill({
       contentType: 'text/javascript',
       body: `window.Telegram = { WebApp: {
-        ready() { document.body.dataset.signals = String(Number(document.body.dataset.signals || 0) + 1) },
-        expand() {}, isVersionAtLeast() { return false }
+        isVerticalSwipesEnabled:true,
+        disableVerticalSwipes(){this.isVerticalSwipesEnabled=false},
+        ready() {
+          document.body.dataset.swipesAtReady = String(this.isVerticalSwipesEnabled);
+          document.body.dataset.signals = String(Number(document.body.dataset.signals || 0) + 1);
+        },
+        BackButton:{show(){},hide(){},onClick(){},offClick(){}},
+        expand() {}, isVersionAtLeast() { return true }
       }}`,
     }),
   );
@@ -149,6 +158,7 @@ test('Launch logo paints before the app and honours Telegram colours and reduced
   try {
     await page.goto('/#tgWebAppVersion=8.0&tgWebAppThemeParams=' + theme, { waitUntil: 'commit' });
     await expect(page.locator('body')).toHaveAttribute('data-signals', '1');
+    await expect(page.locator('body')).toHaveAttribute('data-swipes-at-ready', 'false');
     await expect(logo).toBeVisible();
     await expect(logo).toHaveCSS('background-color', 'rgb(14, 25, 23)');
     await expect(logo.locator('.flame')).toHaveCSS('animation-name', 'none');
@@ -1167,25 +1177,18 @@ test('The menu and editor crossfade continuously into the original tile', async 
   expect(errors).toEqual([]);
 });
 
-test('Telegram yields vertical swipes through nested sheets and the entire closing gesture', async ({
-  page,
-}) => {
+test('Telegram yields vertical swipes across tabs, nested sheets and resume', async ({ page }) => {
   const { errors, getRow } = await openDiary(page);
   const add = page.getByTitle('Добавить запись');
   const menu = page.locator('.fit-menu-layer');
   const enabled = () => page.evaluate(() => window.Telegram!.WebApp!.isVerticalSwipesEnabled);
-  await page.evaluate(() => {
-    const sdk = window.Telegram!.WebApp!;
-    sdk.isVerticalSwipesEnabled = true;
-    sdk.disableVerticalSwipes = () => {
-      sdk.isVerticalSwipesEnabled = false;
-    };
-    sdk.enableVerticalSwipes = () => {
-      if (document.querySelector('dialog.fit-layer[open]:not([data-closing])'))
-        throw Error('Swipes restored inside sheet');
-      sdk.isVerticalSwipesEnabled = true;
-    };
-  });
+  expect(await enabled()).toBe(false);
+  const nav = page.locator('.fit-nav');
+  for (const title of ['График тренировок', 'Графики прогресса', 'ИИ-Тренер', 'Дневник']) {
+    await nav.getByTitle(title).click();
+    await expect(nav.getByTitle(title)).toHaveAttribute('aria-current', 'page');
+    expect(await enabled()).toBe(false);
+  }
   await add.click();
   await expect(menu).toBeVisible();
   expect(await enabled()).toBe(false);
@@ -1211,11 +1214,13 @@ test('Telegram yields vertical swipes through nested sheets and the entire closi
   await expect(menu).toHaveAttribute('data-closing', 'true');
   expect(await enabled()).toBe(false);
   await expect(menu).toHaveCount(0);
-  expect(await enabled()).toBe(true);
+  expect(await enabled()).toBe(false);
 
   await page.evaluate(() => {
-    window.Telegram!.WebApp!.isVerticalSwipesEnabled = false;
+    window.Telegram!.WebApp!.isVerticalSwipesEnabled = true;
+    document.dispatchEvent(new Event('visibilitychange'));
   });
+  expect(await enabled()).toBe(false);
   await add.click();
   await closeAddMenu(page);
   expect(await enabled()).toBe(false);
@@ -1223,6 +1228,8 @@ test('Telegram yields vertical swipes through nested sheets and the entire closi
     const sdk = window.Telegram!.WebApp!;
     sdk.isVerticalSwipesEnabled = true;
     sdk.isVersionAtLeast = (version) => Number(version) < 7.7;
+    window.dispatchEvent(new Event('tg-activated'));
+    document.dispatchEvent(new Event('visibilitychange'));
   });
   await add.click();
   await expect(menu).toBeVisible();

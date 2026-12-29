@@ -55,6 +55,7 @@
             const reveal = () => {
               const app = window.Telegram?.WebApp;
               if (!app || sdk.dataset.ready || !document.querySelector('#root:empty + #fit-launch')) return;
+              if (app.isVersionAtLeast('7.7')) app.disableVerticalSwipes?.();
               const paper = document.documentElement.classList.contains('dark') ? '#0e1917' : '#f4f6f1';
               if (app.isVersionAtLeast('6.1')) app.setBackgroundColor?.(paper);
               if (app.isVersionAtLeast('6.9')) app.setHeaderColor?.(paper);

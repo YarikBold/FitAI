@@ -1,7 +1,7 @@
 import { GlassLens } from './GlassSwitch';
 import { useGlassPull } from '../hooks/useGlassPull';
 import { useEntryMorph } from '../hooks/useEntryMorph';
-import { useTelegramBack, useTelegramSheetGestures } from '../lib/miniApp';
+import { useTelegramBack } from '../lib/miniApp';
 import { DiaryEditor } from './DiaryEditor';
 import { Choice } from './Choice';
 import { useCallback, useLayoutEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
@@ -412,8 +412,6 @@ function Sheet({ page, onClose, renderEditor, selectedDate, steps, stepTarget, o
       document.body.style.overflow = saved;
     };
   }, []);
-  // Keep the native gesture disabled until the dialog has actually closed.
-  useTelegramSheetGestures();
   const { present, timeline } = useAddMorph(ref, menu, reduce);
   const pull = useGlassPull(timeline, onClose);
   const heading = menu ? 'Добавить в дневник' : 'Записать шаги';
