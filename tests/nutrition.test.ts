@@ -104,3 +104,16 @@ test('Photo mass uses a bounded second measure and respects explicit weights', (
   assert.equal(mass('pieces', 15, 200), 200);
   assert.equal(mass('volume', 2, 100), 200);
 });
+
+test('Single plate geometry checks mass without altering known weights', () => {
+  const geometry = { shape: 'square', widthCm: 20, coveragePct: 50, meanDepthCm: 2, density: 1 };
+  const food = {
+    name: 'Продукт',
+    grams: 100,
+    per100: { calories: 100, proteins_g: 10, carbs_g: 15, fats_g: 0, fiber_g: 2 },
+  };
+  const value = { title: 'Порция', health_tip: '', confidence: 0.6, components: [food], geometry };
+  assert.equal(analysis.parse(value).calories, 165);
+  assert.equal(analysis.parse({ ...value, geometry: { ...geometry, density: 0 } }).calories, 100);
+  assert.equal(analysis.parse({ ...value, components: [{ ...food, method: 'known' }] }).calories, 100);
+});

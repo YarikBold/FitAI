@@ -1,4 +1,4 @@
-import { mealTotals } from '../src/lib/mealTotals.js';
+import { mealTotals, scalePortion } from '../src/lib/mealTotals.js';
 import { z } from 'zod';
 
 const text = z.string().trim().min(1);
@@ -37,6 +37,7 @@ const portion = z
   })
   .transform(({ method, quantity, gramsPerUnit, ...item }) => {
     // A second cue may be missing, confused with a per-100 g value or use the wrong units.
+    if (method === 'known') return { ...item, known: true };
     // Never extrapolate it across an order of magnitude or adjust a known weight.
     if ((method !== 'volume' && method !== 'pieces') || !quantity || !gramsPerUnit) return item;
     if (method === 'volume' && gramsPerUnit > 2) return item;
@@ -49,14 +50,37 @@ const portion = z
       grams: Math.max(0.1, Math.round((item.grams * (1 - weight) + check * weight) * 10) / 10),
     };
   });
+// A coarse independent estimate for a single photographed plate. Discard unusable
+// dimensions; bound the adjustment because depth is ambiguous from one view.
+const geometry = z.object({
+  shape: z.enum(['round', 'square']),
+  widthCm: z.number().min(10).max(38),
+  coveragePct: z.number().min(1).max(100),
+  meanDepthCm: z.number().min(0.2).max(10),
+  density: z.number().min(0.05).max(1.5),
+});
 export const analysis = meal
   .omit({ calories: true })
   .extend({
+    geometry: geometry.optional().catch(undefined),
     components: z.array(portion).min(1).max(30),
     confidence: grams.max(1),
     health_tip: z.string(),
   })
-  .transform((value) => ({ ...value, ...mealTotals(value.components) }))
+  .transform(({ geometry: g, components: items, ...value }) => {
+    let components = items.map(({ name, grams, per100 }) => ({ name, grams, per100 }));
+    if (g && !items.some((item) => 'known' in item)) {
+      const area = g.widthCm ** 2 * (g.shape === 'round' ? Math.PI / 4 : 1);
+      const volumeMass = ((area * g.coveragePct) / 100) * g.meanDepthCm * g.density;
+      const total = components.reduce((sum, c) => sum + c.grams, 0);
+      const ratio = volumeMass / total;
+      if (ratio >= 0.2 && ratio <= 5) {
+        const scale = Math.min(1.65, Math.max(0.55, Math.sqrt(ratio)));
+        components = scalePortion(components, total * scale);
+      }
+    }
+    return { ...value, components, ...mealTotals(components) };
+  })
   .refine((value) => value.calories > 0);
 export const entry = z.discriminatedUnion('type', [
   z.object({ type: z.literal('food'), explanation: text, meal: meal.extend(macros.shape) }),
