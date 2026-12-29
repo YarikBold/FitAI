@@ -1,17 +1,14 @@
-import { mealIcon } from './FoodIcon';
+import { MealDetails, MealStrip, favoriteFromMeal } from './MealDetails';
 import { apiFetch } from '../lib/supabase';
 import React, { useState } from 'react';
 import {
   ChartColumn,
-  Utensils,
   Dumbbell,
   Trash2,
   Clock,
   Scale,
   Sparkles,
   Plus,
-  Lock,
-  Info,
   X,
   CheckCircle2,
   Lightbulb,
@@ -87,8 +84,14 @@ export const DailyFeed: React.FC<DailyFeedProps> = ({
   targetMacros,
   selectedDate,
 }) => {
-  const [selectedMealModal, setSelectedMealModal] = useState<MealLog | null>(null);
-  const [portionCount, setPortionCount] = useState<number>(1);
+  const [selectedId, selectMeal] = useState<string | null>(null);
+  const selectedMeal = meals.find((meal) => meal.id === selectedId);
+  const isFavorite = (meal: MealLog) =>
+    favorites.some((f) => f.title.trim().toLowerCase() === meal.title.trim().toLowerCase());
+  const toggle = (meal: MealLog) => {
+    if (onToggleFavorite) onToggleFavorite(favoriteFromMeal(meal));
+    else if (!isFavorite(meal)) onSaveNewFavorite?.(favoriteFromMeal(meal));
+  };
 
   // Day Analysis States
   const [isAnalyzing, setIsAnalyzing] = useState(false);
@@ -152,20 +155,6 @@ export const DailyFeed: React.FC<DailyFeedProps> = ({
       case 'snack':
       default:
         return 'Перекус';
-    }
-  };
-
-  const getMealTypeColor = (type: string) => {
-    switch (type) {
-      case 'breakfast':
-        return 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800/80';
-      case 'lunch':
-        return 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/80';
-      case 'dinner':
-        return 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800/80';
-      case 'snack':
-      default:
-        return 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700';
     }
   };
 
@@ -291,10 +280,7 @@ export const DailyFeed: React.FC<DailyFeedProps> = ({
 
             {/* Meals */}
             {meals.map((meal) => {
-              const isFav = (favorites || []).some(
-                (f) => f.title.trim().toLowerCase() === meal.title.trim().toLowerCase(),
-              );
-
+              const isFav = isFavorite(meal);
               return (
                 <motion.div
                   key={meal.id}
@@ -307,13 +293,7 @@ export const DailyFeed: React.FC<DailyFeedProps> = ({
                   transition={{ type: 'spring', stiffness: 380, damping: 26 }}
                   className="fit-meal"
                 >
-                  <button
-                    className="fit-product"
-                    onClick={() => {
-                      setSelectedMealModal(meal);
-                      setPortionCount(meal.portion || 1);
-                    }}
-                  >
+                  <button className="fit-product" onClick={() => selectMeal(meal.id)} aria-haspopup="dialog">
                     <img
                       alt=""
                       referrerPolicy="no-referrer"
@@ -322,8 +302,10 @@ export const DailyFeed: React.FC<DailyFeedProps> = ({
                     <span>
                       <strong>{meal.title}</strong>
                       <small>
-                        {getMealTypeName(meal.meal_type)} · {meal.logged_at?.slice(0, 5)}
+                        {getMealTypeName(meal.meal_type)}
+                        {meal.logged_at && ' · ' + formatLoggedAtTime(meal.logged_at)}
                       </small>
+                      <MealStrip meal={meal} />
                     </span>
                     <b>
                       {meal.calories}
@@ -334,21 +316,7 @@ export const DailyFeed: React.FC<DailyFeedProps> = ({
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
-                      const mealData: Omit<FavoriteMeal, 'id'> = {
-                        title: meal.title,
-                        calories: meal.calories,
-                        proteins_g: meal.proteins_g,
-                        fats_g: meal.fats_g,
-                        carbs_g: meal.carbs_g,
-                        fiber_g: meal.fiber_g || 0,
-                        meal_type: meal.meal_type,
-                        icon: mealIcon(meal.meal_type),
-                      };
-                      if (onToggleFavorite) {
-                        onToggleFavorite(mealData);
-                      } else if (!isFav && onSaveNewFavorite) {
-                        onSaveNewFavorite(mealData);
-                      }
+                      toggle(meal);
                     }}
                     className={`p-2 sm:p-2.5 min-w-[42px] min-h-[42px] flex items-center justify-center rounded-2xl transition-all touch-manipulation active:scale-110 ${
                       isFav
@@ -434,346 +402,21 @@ export const DailyFeed: React.FC<DailyFeedProps> = ({
           Проанализировать день с ИИ
         </button>
       )}
-      {/* Meal Details & AI Analysis Modal */}
-      {selectedMealModal &&
-        (() => {
-          const basePortion =
-            selectedMealModal.portion &&
-            !isNaN(Number(selectedMealModal.portion)) &&
-            Number(selectedMealModal.portion) > 0
-              ? Number(selectedMealModal.portion)
-              : 1;
-          const validPortionCount = !isNaN(portionCount) && portionCount > 0 ? portionCount : 1;
-          const portionRatio = validPortionCount / basePortion;
-
-          const rawCals = Number(selectedMealModal.calories);
-          const scaledCals = isNaN(rawCals) ? 0 : Math.round(rawCals * portionRatio);
-
-          const rawP = Number(selectedMealModal.proteins_g);
-          const scaledProteins = isNaN(rawP) ? 0 : Math.round(rawP * portionRatio * 10) / 10;
-
-          const rawF = Number(selectedMealModal.fats_g);
-          const scaledFats = isNaN(rawF) ? 0 : Math.round(rawF * portionRatio * 10) / 10;
-
-          const rawC = Number(selectedMealModal.carbs_g);
-          const scaledCarbs = isNaN(rawC) ? 0 : Math.round(rawC * portionRatio * 10) / 10;
-
-          const rawFib = Number(selectedMealModal.fiber_g || 0);
-          const scaledFiber = isNaN(rawFib) ? 0 : Math.round(rawFib * portionRatio * 10) / 10;
-
-          const healthScore = selectedMealModal.health_score;
-          const isSelectedMealFav = (favorites || []).some(
-            (f) => f.title.trim().toLowerCase() === selectedMealModal.title.trim().toLowerCase(),
-          );
-
-          const handleToggleModalFav = () => {
-            const favData: Omit<FavoriteMeal, 'id'> = {
-              title: selectedMealModal.title,
-              calories: selectedMealModal.calories,
-              proteins_g: selectedMealModal.proteins_g,
-              fats_g: selectedMealModal.fats_g,
-              carbs_g: selectedMealModal.carbs_g,
-              fiber_g: selectedMealModal.fiber_g || 0,
-              meal_type: selectedMealModal.meal_type,
-              icon: mealIcon(selectedMealModal.meal_type),
-            };
-
-            if (onToggleFavorite) {
-              onToggleFavorite(favData);
-            } else if (onSaveNewFavorite) {
-              onSaveNewFavorite(favData);
-            }
-          };
-
-          return (
-            <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
-              <div className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 w-full max-w-md rounded-t-[32px] sm:rounded-3xl p-5 shadow-2xl border border-slate-100 dark:border-slate-800 max-h-[90vh] overflow-y-auto space-y-4">
-                {/* Modal Header */}
-                <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
-                  <div className="flex items-center gap-2">
-                    <div className="w-8 h-8 rounded-xl bg-orange-50 dark:bg-orange-950/60 text-orange-500 dark:text-orange-400 flex items-center justify-center">
-                      <Utensils className="w-4 h-4" />
-                    </div>
-                    <div>
-                      <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                        Детали блюда и ИИ-Анализ
-                      </h3>
-                      <p className="text-[10px] text-slate-500 dark:text-slate-400">
-                        Добавлено в {selectedMealModal.logged_at || '12:00'} •{' '}
-                        {getMealTypeName(selectedMealModal.meal_type)}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-1.5">
-                    {(onToggleFavorite || onSaveNewFavorite) && (
-                      <button
-                        type="button"
-                        onClick={handleToggleModalFav}
-                        title={isSelectedMealFav ? 'Удалить из избранного' : 'Добавить в избранное'}
-                        className={`px-3 py-1.5 text-xs font-bold rounded-xl flex items-center gap-1.5 transition-all duration-300 ease-in-out hover:brightness-110 active:scale-[0.97] ${
-                          isSelectedMealFav
-                            ? 'bg-orange-600 border border-orange-500 text-white shadow-md shadow-orange-600/30'
-                            : 'bg-orange-500/10 dark:bg-orange-500/15 hover:bg-orange-500/20 border border-amber-500 text-amber-500 dark:text-amber-400'
-                        }`}
-                      >
-                        <Star
-                          className={`w-3.5 h-3.5 transition-transform duration-300 ${
-                            isSelectedMealFav
-                              ? 'fill-yellow-400 text-yellow-400 scale-110'
-                              : 'text-amber-500 dark:text-amber-400'
-                          }`}
-                        />
-                        <span className="text-[11px] select-none">
-                          {isSelectedMealFav ? 'В избранном' : 'В избранное'}
-                        </span>
-                      </button>
-                    )}
-                    <button
-                      onClick={() => setSelectedMealModal(null)}
-                      className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-500 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                  </div>
-                </div>
-
-                {healthScore != null && (
-                  <div className="bg-gradient-to-r from-red-500/10 via-amber-500/15 to-emerald-500/15 backdrop-blur-md p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-2.5">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-1.5">
-                        <Sparkles className="w-4 h-4 text-amber-500 fill-amber-400" />
-                        <span className="text-xs font-black text-slate-900 dark:text-slate-100 tracking-tight">
-                          Оценка полезности
-                        </span>
-                      </div>
-                      <div className="flex items-baseline gap-0.5">
-                        <span className="text-2xl font-black text-slate-900 dark:text-slate-100 leading-none">
-                          {healthScore}
-                        </span>
-                        <span className="text-xs font-bold text-slate-500 dark:text-slate-400"> / 10</span>
-                      </div>
-                    </div>
-
-                    {/* Visual Color Gauge Bar (Red -> Yellow -> Green) with Knob */}
-                    <div className="relative w-full h-3 rounded-full bg-slate-200/80 dark:bg-slate-800 shadow-inner overflow-visible">
-                      <div className="h-full w-full rounded-full bg-gradient-to-r from-red-500 via-amber-400 to-emerald-500" />
-                      <div
-                        className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-4 h-4 bg-white rounded-full shadow-md border-2 border-slate-800 transition-all duration-300"
-                        style={{ left: `${Math.min(95, Math.max(5, (healthScore / 10) * 100))}%` }}
-                      />
-                    </div>
-                  </div>
-                )}
-                {/* Attached Photo or Generated Illustration */}
-                {(() => {
-                  const imgUrl = getFoodThumbnailUrl(
-                    selectedMealModal.meal_type,
-                    selectedMealModal.photo_url,
-                    selectedMealModal.title,
-                  );
-                  return (
-                    <div className="relative rounded-2xl overflow-hidden aspect-video bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-sm">
-                      <img
-                        src={imgUrl}
-                        alt={selectedMealModal.title}
-                        referrerPolicy="no-referrer"
-                        className="w-full h-full object-cover"
-                      />
-                    </div>
-                  );
-                })()}
-
-                {/* Title, Meal Type & Portion Controller (- 1 +) */}
-                <div className="bg-slate-50 dark:bg-slate-800/80 p-3.5 rounded-2xl border border-slate-100 dark:border-slate-700/80 flex items-center justify-between gap-3">
-                  <div className="flex-1 min-w-0">
-                    <h2 className="text-sm font-extrabold text-slate-900 dark:text-slate-100 leading-tight">
-                      {selectedMealModal.title}
-                    </h2>
-                    <span
-                      className={`inline-block text-[10px] px-2 py-0.5 rounded-full font-bold border mt-1 ${getMealTypeColor(
-                        selectedMealModal.meal_type,
-                      )}`}
-                    >
-                      {getMealTypeName(selectedMealModal.meal_type)}
-                    </span>
-                  </div>
-
-                  {/* Portion Counter (- 1 +) */}
-                  <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-700 rounded-2xl p-1 shadow-sm flex items-center gap-1 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const next = Math.max(0.25, Math.round((portionCount - 0.25) * 100) / 100);
-                        setPortionCount(next);
-                      }}
-                      disabled={portionCount <= 0.25}
-                      className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 active:scale-95 text-slate-800 dark:text-slate-100 font-extrabold flex items-center justify-center disabled:opacity-30 transition-all text-base"
-                      title="Уменьшить порцию (шаг 0.25)"
-                    >
-                      −
-                    </button>
-
-                    <div className="px-2 text-center min-w-[36px]">
-                      <span className="text-sm font-black text-slate-900 dark:text-slate-100 block leading-none">
-                        {portionCount}
-                      </span>
-                      <span className="text-[8px] font-bold text-slate-400 block uppercase mt-0.5">
-                        порц.
-                      </span>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const next = Math.round((portionCount + 0.25) * 100) / 100;
-                        setPortionCount(next);
-                      }}
-                      className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 active:scale-95 text-slate-800 dark:text-slate-100 font-extrabold flex items-center justify-center transition-all text-base"
-                      title="Увеличить порцию (шаг 0.25)"
-                    >
-                      +
-                    </button>
-                  </div>
-                </div>
-
-                {/* BZhUK Macro Breakdown Cards */}
-                <div>
-                  <div className="flex items-center justify-between mb-2">
-                    <h4 className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                      Распределение БЖУК {portionCount !== 1 ? `(${portionCount} порц.)` : ''}
-                    </h4>
-                    <span className="text-xs font-black text-orange-600 dark:text-orange-400 bg-orange-50 dark:bg-orange-950/60 px-2 py-0.5 rounded-lg border border-orange-100 dark:border-orange-900/60">
-                      {scaledCals} ккал
-                    </span>
-                  </div>
-
-                  <div className="grid grid-cols-4 gap-2 text-center">
-                    <div className="p-2.5 bg-blue-50/80 dark:bg-blue-950/40 rounded-2xl border border-blue-100 dark:border-blue-900/50">
-                      <span className="text-[10px] font-bold text-blue-500 dark:text-blue-400 block">
-                        Белки
-                      </span>
-                      <span className="text-sm font-black text-blue-700 dark:text-blue-300 block mt-0.5">
-                        {Math.round(scaledProteins)}г
-                      </span>
-                      <span className="text-[9px] text-blue-400 dark:text-blue-400/80 font-semibold block mt-0.5">
-                        {Math.round(scaledProteins * 4)} ккал
-                      </span>
-                    </div>
-
-                    <div className="p-2.5 bg-amber-50/80 dark:bg-amber-950/40 rounded-2xl border border-amber-100 dark:border-amber-900/50">
-                      <span className="text-[10px] font-bold text-amber-500 dark:text-amber-400 block">
-                        Жиры
-                      </span>
-                      <span className="text-sm font-black text-amber-700 dark:text-amber-300 block mt-0.5">
-                        {Math.round(scaledFats)}г
-                      </span>
-                      <span className="text-[9px] text-amber-400 dark:text-amber-400/80 font-semibold block mt-0.5">
-                        {Math.round(scaledFats * 9)} ккал
-                      </span>
-                    </div>
-
-                    <div className="p-2.5 bg-emerald-50/80 dark:bg-emerald-950/40 rounded-2xl border border-emerald-100 dark:border-emerald-900/50">
-                      <span className="text-[10px] font-bold text-emerald-500 dark:text-emerald-400 block">
-                        Углеводы
-                      </span>
-                      <span className="text-sm font-black text-emerald-700 dark:text-emerald-300 block mt-0.5">
-                        {Math.round(scaledCarbs)}г
-                      </span>
-                      <span className="text-[9px] text-emerald-400 dark:text-emerald-400/80 font-semibold block mt-0.5">
-                        {Math.round(scaledCarbs * 4)} ккал
-                      </span>
-                    </div>
-
-                    <div className="p-2.5 bg-teal-50/80 dark:bg-teal-950/40 rounded-2xl border border-teal-100 dark:border-teal-900/50">
-                      <span className="text-[10px] font-bold text-teal-500 dark:text-teal-400 block">
-                        Клетчатка
-                      </span>
-                      <span className="text-sm font-black text-teal-700 dark:text-teal-300 block mt-0.5">
-                        {Math.round(scaledFiber)}г
-                      </span>
-                      <span className="text-[9px] text-teal-400 dark:text-teal-400/80 font-semibold block mt-0.5">
-                        Пищ. вола
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                {selectedMealModal.ai_comment && (
-                  <div className="bg-gradient-to-br from-orange-50 via-amber-50 to-amber-100/50 dark:from-amber-950/40 dark:via-orange-950/30 dark:to-slate-900 p-4 rounded-2xl border border-orange-200/80 dark:border-amber-900/60 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-1.5 text-xs font-extrabold text-orange-950 dark:text-orange-200">
-                        <Sparkles className="w-4 h-4 text-orange-500 fill-orange-400" />
-                        <span>Что учтено в оценке</span>
-                      </div>
-                      {selectedMealModal.confidence != null && (
-                        <span className="text-[9px] font-bold bg-orange-200 dark:bg-orange-900/80 text-orange-900 dark:text-orange-200 px-2 py-0.5 rounded-full">
-                          Уверенность ИИ {Math.round(selectedMealModal.confidence * 100)}%
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="text-xs text-slate-700 dark:text-slate-200 leading-relaxed font-medium bg-white/80 dark:bg-slate-900/90 backdrop-blur-sm p-3 rounded-xl border border-orange-100 dark:border-amber-900/50">
-                      <p>
-                        <Lightbulb className="inline-block align-text-bottom" size={15} aria-hidden="true" />{' '}
-                        {selectedMealModal.ai_comment}
-                      </p>
-                    </div>
-                  </div>
-                )}
-
-                {/* Save Portion Button if changed */}
-                {portionCount !== (selectedMealModal.portion || 1) && onUpdateMeal && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const updatedMeal: MealLog = {
-                        ...selectedMealModal,
-                        portion: portionCount,
-                        calories: scaledCals,
-                        proteins_g: scaledProteins,
-                        fats_g: scaledFats,
-                        carbs_g: scaledCarbs,
-                        fiber_g: scaledFiber,
-                      };
-                      onUpdateMeal(updatedMeal);
-                      setSelectedMealModal(updatedMeal);
-                    }}
-                    className="w-full py-2.5 bg-orange-500 hover:bg-orange-600 active:scale-[0.99] text-white font-extrabold text-xs rounded-xl shadow-md transition-all flex items-center justify-center gap-1.5"
-                  >
-                    <CheckCircle2 className="w-4 h-4" />
-                    <span>
-                      Сохранить порцию ({portionCount} порц. = {scaledCals} ккал)
-                    </span>
-                  </button>
-                )}
-
-                {/* Actions */}
-                <div className="flex gap-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onDeleteMeal(selectedMealModal.id);
-                      setSelectedMealModal(null);
-                    }}
-                    className="py-2.5 px-4 bg-red-50 dark:bg-red-950/50 text-red-600 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/50 font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 border border-red-200 dark:border-red-900/60 transition-colors"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                    <span>Удалить</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setSelectedMealModal(null)}
-                    className="flex-1 py-2.5 bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 dark:hover:bg-slate-700 text-white font-bold text-xs rounded-xl shadow-md border border-slate-700/50 transition-colors"
-                  >
-                    Закрыть
-                  </button>
-                </div>
-              </div>
-            </div>
-          );
-        })()}
+      {selectedMeal && (
+        <MealDetails
+          key={selectedMeal.id}
+          meal={selectedMeal}
+          meta={
+            getMealTypeName(selectedMeal.meal_type) +
+            (selectedMeal.logged_at ? ' · ' + formatLoggedAtTime(selectedMeal.logged_at) : '')
+          }
+          favorite={isFavorite(selectedMeal)}
+          onFavorite={onToggleFavorite || onSaveNewFavorite ? () => toggle(selectedMeal) : undefined}
+          onUpdate={onUpdateMeal}
+          onDelete={() => onDeleteMeal(selectedMeal.id)}
+          close={() => selectMeal(null)}
+        />
+      )}
 
       {/* AI Day Analysis Modal */}
       {showAnalysisModal && (

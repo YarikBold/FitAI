@@ -211,6 +211,9 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
       fiber_g: Number(analysisResult.macros?.fiber_g) || 0,
       photo_url: imagesPreview[0] || undefined,
       ai_comment: analysisResult.health_tip || undefined,
+      ingredients_g: analysisResult.components
+        ?.filter((c) => c.grams > 0)
+        .map(({ name, grams }) => ({ name, grams })),
       confidence: analysisResult.confidence,
       logged_at: new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }),
     });

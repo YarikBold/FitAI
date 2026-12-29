@@ -88,6 +88,7 @@ export interface MealLog {
   fiber_g: number;
   photo_url?: string;
   ai_comment?: string;
+  ingredients_g?: { name: string; grams: number }[];
   confidence?: number;
   health_score?: number;
   portion?: number;

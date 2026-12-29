@@ -17,20 +17,38 @@ const recipe = meal.extend({
   why_it_fits_goal: text,
   health_score: grams.max(10).optional(),
 });
-const portion = z.object({
-  name: text,
-  grams: grams.positive().max(5000),
-  per100: macros.extend({ calories: grams.max(910) }).refine((m) => {
-    const mass = m.proteins_g + m.carbs_g + m.fats_g;
-    const energy = 4 * (m.proteins_g + m.carbs_g) + 9 * m.fats_g;
-    // Allow rounding, fibre and label conventions.
-    return (
-      mass <= 103 &&
-      m.fiber_g <= 100 &&
-      Math.abs(energy - m.calories) <= Math.max(15, energy * 0.2, 4 * m.fiber_g)
-    );
-  }),
-});
+const portion = z
+  .object({
+    method: z.enum(['pieces', 'volume', 'visual', 'known']).optional(),
+    quantity: grams.optional(),
+    gramsPerUnit: grams.optional(),
+    name: text,
+    grams: grams.positive().max(5000),
+    per100: macros.extend({ calories: grams.max(910) }).refine((m) => {
+      const mass = m.proteins_g + m.carbs_g + m.fats_g;
+      const energy = 4 * (m.proteins_g + m.carbs_g) + 9 * m.fats_g;
+      // Allow rounding, fibre and label conventions.
+      return (
+        mass <= 103 &&
+        m.fiber_g <= 100 &&
+        Math.abs(energy - m.calories) <= Math.max(15, energy * 0.2, 4 * m.fiber_g)
+      );
+    }),
+  })
+  .transform(({ method, quantity, gramsPerUnit, ...item }) => {
+    // A second cue may be missing, confused with a per-100 g value or use the wrong units.
+    // Never extrapolate it across an order of magnitude or adjust a known weight.
+    if ((method !== 'volume' && method !== 'pieces') || !quantity || !gramsPerUnit) return item;
+    if (method === 'volume' && gramsPerUnit > 2) return item;
+    const check = quantity * gramsPerUnit;
+    const ratio = check / item.grams;
+    if (ratio < 1 / 3 || ratio > 3 || check > 5000) return item;
+    const weight = method === 'pieces' ? 0.7 : 0.5;
+    return {
+      ...item,
+      grams: Math.max(0.1, Math.round((item.grams * (1 - weight) + check * weight) * 10) / 10),
+    };
+  });
 export const analysis = meal
   .omit({ calories: true })
   .extend({

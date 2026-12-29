@@ -77,3 +77,30 @@ test('Food art selects local files by dish before ingredients', () => {
   }
   assert.equal(foodArt('Неизвестный продукт'), undefined);
 });
+
+test('Photo mass uses a bounded second measure and respects explicit weights', () => {
+  const mass = (method: string, quantity: number, gramsPerUnit: number) => {
+    const result = analysis.parse({
+      title: 'Фрукты',
+      confidence: 0.6,
+      health_tip: '',
+      components: [
+        {
+          name: 'Яблоки',
+          grams: 200,
+          method,
+          quantity,
+          gramsPerUnit,
+          per100: { calories: 52, proteins_g: 0.3, fats_g: 0.2, carbs_g: 14, fiber_g: 2.4 },
+        },
+      ],
+    });
+    assert.equal('method' in result.components[0], false);
+    return result.components[0].grams;
+  };
+  assert.equal(mass('pieces', 2, 150), 270);
+  assert.equal(mass('volume', 300, 0.8), 220);
+  assert.equal(mass('known', 2, 150), 200);
+  assert.equal(mass('pieces', 15, 200), 200);
+  assert.equal(mass('volume', 2, 100), 200);
+});

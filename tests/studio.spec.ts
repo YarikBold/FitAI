@@ -2829,3 +2829,50 @@ test('Scanner result keeps ingredients, calories, macros and the save action rea
   await expect(page.getByLabel('ккал', { exact: true })).toHaveValue('300');
   await expect(page.getByLabel('Белки, г', { exact: true })).toHaveValue('15');
 });
+
+test('Meal card fits on small screens and scales saved macros', async ({ page, browserName }) => {
+  const { getRow, errors } = await openDiary(page);
+  await page.getByTitle('Добавить запись').click();
+  await page.getByText('Вручную', { exact: true }).click();
+  await page.getByLabel('Название блюда').fill('Пельмени со сметаной');
+  for (const [name, value] of [
+    ['ккал', '650'],
+    ['Белки, г', '28'],
+    ['Жиры, г', '26'],
+    ['Углеводы, г', '72'],
+    ['Клетчатка, г', '2'],
+  ])
+    await page.getByLabel(name, { exact: true }).fill(value);
+  await page.getByText('Сохранить в дневник', { exact: true }).click();
+  await closeAddMenu(page);
+  const card = page.getByRole('dialog', { name: 'Пельмени со сметаной' });
+  for (const width of [320, 390, 448]) {
+    await page.setViewportSize({ width, height: width === 320 ? 568 : 812 });
+    if (width === 390) await page.getByTitle('Тёмная тема').click();
+    await page.locator('.fit-product').first().click();
+    await expect(card).toBeVisible();
+    expect(await card.locator('.meal-sheet').evaluate((n) => n.scrollWidth <= n.clientWidth)).toBe(true);
+    if (process.env.FITAI_SCREENSHOTS && browserName === 'chromium')
+      await page.screenshot({
+        path: process.env.FITAI_SCREENSHOTS + '/meal-' + width + '.png',
+        animations: 'disabled',
+      });
+    await page.keyboard.press('Escape');
+    await expect(card).toHaveCount(0);
+  }
+  await page.locator('.fit-product').first().click();
+  await card.getByLabel('Добавить в избранное').click();
+  await expect(card.getByLabel('Удалить из избранного')).toBeVisible();
+  await card.getByLabel('Уменьшить порцию').click();
+  await card.getByLabel('Уменьшить порцию').click();
+  await expect(card.getByText('325', { exact: true })).toBeVisible();
+  await card.getByText('Сохранить порцию').click();
+  await expect.poll(() => getRow()?.payload.meals[0].calories).toBe(325);
+  expect(getRow().payload.meals[0].proteins_g).toBe(14);
+  await page.locator('.fit-product').first().click();
+  await card.getByLabel('Удалить блюдо').click();
+  await card.getByText('Отмена').click();
+  await page.evaluate(() => window.dispatchEvent(new Event('tg-back')));
+  await expect(card).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
