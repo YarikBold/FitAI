@@ -348,6 +348,18 @@
   color: var(--ink);
   gap: 10px;
 }
+.weigh-row .weigh-open {
+  display: flex;
+  gap: inherit;
+  color: inherit;
+  text-align: left;
+  min-width: 0;
+  flex: 1;
+  border-radius: 14px;
+}
+.weigh-reading > span {
+  display: block;
+}
 .weigh-icon {
   display: grid;
   place-items: center;

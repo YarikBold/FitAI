@@ -1,9 +1,8 @@
+import { WeightPanel } from './WeightPanel';
 import { getLocalDateString, loadSteps, loadWaterIntake } from '../lib/storage';
 import React, { useMemo } from 'react';
-import { TrendingUp, Activity, Flame, Droplets, Footprints, ArrowRight } from 'lucide-react';
+import { TrendingUp, Flame, Droplets, Footprints, ArrowRight } from 'lucide-react';
 import {
-  AreaChart,
-  Area,
   ReferenceLine,
   BarChart,
   Bar,
@@ -40,11 +39,8 @@ export const ProgressTab: React.FC<ProgressTabProps> = ({
   const today = new Date();
   const todayKey = getLocalDateString(today);
   const chartData = useMemo(() => progressDays(weights, meals, new Date()), [weights, meals, todayKey]);
-  const measurements = chartData.filter((day) => day.weight !== undefined);
-  const last = measurements.at(-1);
   const logged = chartData.filter((day) => day.calories !== undefined);
   const average = Math.round(logged.reduce((sum, d) => sum + d.calories, 0) / logged.length);
-  const delta = last ? Number((last.weight - measurements[0].weight).toFixed(1)) : 0;
   const target = targets[metric];
   const icons = [Flame, Droplets, Footprints];
   const format = (value: number) => value.toLocaleString('ru-RU');
@@ -114,83 +110,8 @@ export const ProgressTab: React.FC<ProgressTabProps> = ({
           </button>
         </section>
         <section className="fit-month">
+          <WeightPanel weights={weights} end={todayKey} onDay={onDay} />
           <h3 className="font-bold">Статистика (30 дней)</h3>
-          <div className="fit-chart">
-            <h3 className="text-sm font-bold text-slate-700 dark:text-slate-300 mb-4 flex items-center gap-2">
-              <Activity className="w-4 h-4 text-emerald-500" />
-              Динамика веса (кг)
-            </h3>
-            {last ? (
-              <>
-                <p className="progress-stat">
-                  Последний замер · {last.date} <strong>{last.weight} кг</strong>
-                  {measurements.length > 1 && (
-                    <span>
-                      {delta > 0 ? '+' : ''}
-                      {format(delta)} кг за период
-                    </span>
-                  )}
-                </p>
-                <div className="progress-plot">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <AreaChart data={chartData} margin={{ top: 5, right: 5, left: -16, bottom: 0 }}>
-                      <defs>
-                        <linearGradient id={'weight-' + gradient} x1="0" x2="0" y1="0" y2="1">
-                          <stop offset="0%" stopColor="#10b981" stopOpacity=".4" />
-                          <stop offset="100%" stopColor="#10b981" stopOpacity=".01" />
-                        </linearGradient>
-                      </defs>
-                      <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#cbd5e1" opacity={0.2} />
-                      <XAxis
-                        dataKey="date"
-                        minTickGap={22}
-                        tick={{ fontSize: 10, fill: 'var(--dim)' }}
-                        tickMargin={8}
-                        axisLine={false}
-                        tickLine={false}
-                      />
-                      <YAxis
-                        domain={[
-                          (min: number) => Math.floor(min - 0.5),
-                          (max: number) => Math.ceil(max + 0.5),
-                        ]}
-                        tick={{ fontSize: 10, fill: 'var(--dim)' }}
-                        axisLine={false}
-                        tickLine={false}
-                        tickFormatter={(val) => val.toFixed(1)}
-                      />
-                      <Tooltip
-                        contentStyle={{
-                          backgroundColor: 'var(--surface)',
-                          borderRadius: '12px',
-                          border: 'none',
-                          boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)',
-                        }}
-                        labelStyle={{ color: 'var(--dim)', fontWeight: 'bold', marginBottom: '4px' }}
-                      />
-                      <Area
-                        type="monotone"
-                        fill={`url(#weight-${gradient})`}
-                        connectNulls
-                        isAnimationActive={false}
-                        dataKey="weight"
-                        name="Вес (кг)"
-                        stroke="#10b981"
-                        strokeWidth={3}
-                        dot={{ r: 3.4, fill: '#10b981', stroke: 'var(--surface)', strokeWidth: 1.6 }}
-                        activeDot={{ r: 6, fill: '#10b981', stroke: '#fff', strokeWidth: 2 }}
-                      />
-                    </AreaChart>
-                  </ResponsiveContainer>
-                </div>
-              </>
-            ) : (
-              <p className="text-sm text-slate-600 dark:text-slate-300">
-                За 30 дней нет замеров. Добавьте вес в дневник, чтобы увидеть динамику.
-              </p>
-            )}
-          </div>
-
           {/* Calories Chart */}
           <div className="fit-chart">
             <h3 className="text-sm font-bold text-slate-700 dark:text-slate-300 mb-4 flex items-center gap-2">

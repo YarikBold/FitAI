@@ -246,7 +246,7 @@ function Diary({
 
   // Modals Visibility States
   const [sheet, setSheet] = useState<SheetPage | null>(null);
-  const [directEntry, setDirectEntry] = useState<'camera' | 'voice' | 'water' | null>(null);
+  const [directEntry, setDirectEntry] = useState<'camera' | 'voice' | 'water' | 'weight' | null>(null);
   const [reduce, setReduce] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
   useEffect(() => {
     const preference = matchMedia('(prefers-reduced-motion: reduce)');
@@ -892,6 +892,7 @@ function Diary({
             isOpen
             onClose={onClose}
             currentWeight={profile.weight_kg}
+            targetWeight={profile.target_weight_kg}
             weightHistory={weights}
             onSaveWeight={handleSaveWeight}
             onDeleteWeight={handleDeleteWeight}
@@ -1159,6 +1160,7 @@ function Diary({
                     onUpdateMeal={handleUpdateMeal}
                     onDeleteWorkout={handleDeleteWorkout}
                     onDeleteWeight={handleDeleteWeight}
+                    onOpenWeight={() => setDirectEntry('weight')}
                     onSaveNewFavorite={handleSaveNewFavorite}
                     onToggleFavorite={handleToggleFavorite}
                     targetCalories={baseDayCalories}

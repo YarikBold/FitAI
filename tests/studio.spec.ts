@@ -1737,7 +1737,9 @@ test('Backdated weight does not replace the current measurement and charts load 
   await page.getByRole('button', { name: 'Сегодня', exact: true }).click();
   await openWeight();
   await expect(input).toHaveValue('73.2');
+  await page.locator('.mass-tabs').getByText('История').click();
   await page.getByTitle('Удалить замер', { exact: true }).first().click();
+  await page.locator('.mass-delete').getByRole('button', { name: 'Удалить', exact: true }).click();
   await expect.poll(() => getRow().payload.profile.weight_kg).toBe(73.5);
   await expect(input).toHaveValue('73.5');
   if (process.env.FITAI_SCREENSHOTS)
@@ -1746,9 +1748,9 @@ test('Backdated weight does not replace the current measurement and charts load 
   await closeAddMenu(page);
   await page.getByTitle('Графики прогресса').click();
   await expect(page.getByText('Статистика (30 дней)')).toBeVisible();
-  await expect(page.getByText(/Последний замер/)).toContainText('73.5 кг');
+  await expect(page.locator('.mass-summary')).toContainText('73,5 кг');
   await expect(page.getByText(/За 30 дней нет записей о питании/)).toBeVisible();
-  await expect(page.locator('.recharts-surface').first()).toBeVisible();
+  await expect(page.locator('.mass-canvas svg')).toBeVisible();
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
   if (process.env.FITAI_SCREENSHOTS)
     await page.screenshot({ path: process.env.FITAI_SCREENSHOTS + '/progress.png', animations: 'disabled' });
@@ -3027,5 +3029,128 @@ test('Diary weight compares only earlier measurements and asks before deleting',
   await weight.getByTitle('Удалить замер веса').click();
   await weight.getByLabel('Подтвердить удаление замера').click();
   await expect(weight).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('Weight chart tracks daily readings and the history preserves every measurement', async ({
+  page,
+  browserName,
+}) => {
+  const { getRow, errors, write } = await openDiary(page);
+  await page.getByTitle('Тёмная тема').click();
+  await expect.poll(() => getRow()?.payload.profile.is_dark_mode).toBe(true);
+  const row = getRow();
+  const offsets = [0, 0, 1, 2, 4, 6, 8, 11, 12, 16, 19, 21, 24, 27, 30, 31, 45, 95];
+  const weights = [
+    84.7, 85.1, 84.8, 85.3, 85.2, 85.8, 86.2, 85.6, 85.9, 86.5, 86.1, 86.4, 87.1, 86.9, 87.1, 87.6, 88, 88.2,
+  ].map((weight_kg, i) => {
+    const date = new Date();
+    date.setDate(date.getDate() - offsets[i]);
+    return {
+      weight_kg,
+      date: [
+        date.getFullYear(),
+        String(date.getMonth() + 1).padStart(2, '0'),
+        String(date.getDate()).padStart(2, '0'),
+      ].join('-'),
+      logged_at: i === 0 ? '18:58' : '08:15',
+      id: 'w' + i,
+    };
+  });
+  write({
+    ...row,
+    version: row.version + 1,
+    payload: { ...row.payload, profile: { ...row.payload.profile, target_weight_kg: 78 }, weights },
+  });
+  await page.reload();
+  await page.setViewportSize({ width: 390, height: 900 });
+  await page.getByTitle('Добавить запись').click();
+  await page.locator('[data-entry-key=weight]').click();
+  const card = page.locator('.fit-entry-card');
+  await card.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)).then(() => {}));
+  const shot = async (name: string) => {
+    if (process.env.FITAI_SCREENSHOTS && browserName === 'chromium')
+      await card.screenshot({
+        path: process.env.FITAI_SCREENSHOTS + '/mass-' + name + '.png',
+        animations: 'disabled',
+      });
+  };
+  const input = card.locator('#weight-value');
+  await expect(input).toHaveValue('84.7');
+  await input.fill('84,3');
+  await expect(card.locator('#mass-help')).toContainText('−0,4 кг');
+  await input.blur();
+  await shot('editor');
+  await input.fill('0');
+  await expect(card.getByText('Сохранить замер')).toBeDisabled();
+  await input.fill('299,9');
+  await expect(card.getByLabel('Добавить 100 г')).toBeDisabled();
+  await input.fill('84,3');
+  const panel = card.locator('.mass-panel');
+  const plot = panel.getByRole('slider');
+  await expect(plot).toHaveAttribute('aria-valuemax', '13');
+  await expect(panel.locator('.mass-period')).toContainText('−2,2 кг');
+  for (const [range, count] of [
+    ['7 дней', '5'],
+    ['90 дней', '16'],
+    ['Всё время', '17'],
+  ]) {
+    await panel.getByText(range, { exact: true }).click();
+    await expect(plot).toHaveAttribute('aria-valuemax', count);
+  }
+  await plot.press('ArrowLeft');
+  await expect(panel.locator('.mass-summary')).toContainText('84,8 кг');
+  await plot.press('End');
+  await expect(panel.locator('.mass-summary')).toContainText('84,7 кг');
+  await plot.click({ position: { x: 6, y: 40 } });
+  await expect(panel.locator('.mass-summary')).toContainText('88,2 кг');
+  await panel.getByText('История').click();
+  const list = panel.locator('.mass-row');
+  await expect(list).toHaveCount(12);
+  await expect(list.first()).toContainText('18:58');
+  await expect(list.first()).toContainText('−0,4 кг');
+  await expect(list.nth(1)).toContainText('85,1 кг');
+  await panel.locator('.mass-tabs').evaluate((el) => el.scrollIntoView({ block: 'start' }));
+  await shot('history');
+  await list.first().getByTitle('Удалить замер').click();
+  await panel.getByText('Отмена').click();
+  await panel.getByText('Показать ещё').click();
+  await expect(list).toHaveCount(18);
+  await page.setViewportSize({ width: 320, height: 570 });
+  const noOverflow = async () =>
+    expect(
+      await card.locator('.fit-entry-content').evaluate((el) => el.scrollWidth - el.clientWidth),
+    ).toBeLessThanOrEqual(1);
+  await noOverflow();
+  await panel.getByText('Динамика веса').click();
+  await noOverflow();
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(panel.locator('.mass-line')).toHaveCSS('animation-name', 'none');
+  await expect(input).toHaveValue('84,3');
+  await page.getByLabel('Закрыть замеры').click();
+  await closeAddMenu(page);
+  expect(getRow().payload.weights).toHaveLength(18);
+  await page.getByTitle('Светлая тема').click();
+  await page.getByTitle('Графики прогресса').click();
+  const progress = page.locator('.fit-month .mass-panel');
+  await expect(progress.locator('.mass-summary')).toContainText('84,7 кг');
+  await page.setViewportSize({ width: 390, height: 900 });
+  await progress.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+  if (process.env.FITAI_SCREENSHOTS && browserName === 'chromium')
+    await progress.screenshot({
+      path: process.env.FITAI_SCREENSHOTS + '/mass-progress.png',
+      animations: 'disabled',
+    });
+  await progress.getByRole('slider').press('Home');
+  await progress.getByText(/Открыть дневник за/).click();
+  await expect(page.locator('.weigh-row')).toContainText('86,9 кг');
+  await page.getByTitle('Открыть замеры веса').click();
+  await expect(page.locator('#weight-value')).toHaveValue('86.9');
+  await expect(page.locator('.diary-editor .mass-summary')).toContainText('86,9 кг');
+  if (process.env.FITAI_SCREENSHOTS && browserName === 'chromium')
+    await page
+      .locator('.diary-editor')
+      .screenshot({ path: process.env.FITAI_SCREENSHOTS + '/mass-direct.png', animations: 'disabled' });
+  await page.getByLabel('Закрыть замеры').click();
   expect(errors).toEqual([]);
 });

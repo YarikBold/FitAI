@@ -2,7 +2,7 @@ import { useId, useState } from 'react';
 import { Scale, Trash2, Check, X } from 'lucide-react';
 import type { WeightLog } from '../types';
 
-const kg = (n: number) => n.toLocaleString('ru-RU', { minimumFractionDigits: 1, maximumFractionDigits: 2 });
+import { kg, deltaText, weightDelta, weighTime } from '../lib/weight';
 
 function WeightTrend({ values }: { values: number[] }) {
   const id = useId();
@@ -43,39 +43,50 @@ function WeightTrend({ values }: { values: number[] }) {
 
 export function WeightEntry({
   log,
-  time,
   records,
+  open,
   remove,
 }: {
   log: WeightLog;
-  time: string;
   records: WeightLog[];
+  open: () => void;
   remove?: (id: string) => void;
 }) {
   const [confirm, setConfirm] = useState(false);
+  const time = weighTime(log.logged_at);
   const i = records.findIndex((item) => item.id === log.id);
   const values = (i < 0 ? [log] : records.slice(i, i + 7))
     .reverse()
     .map((w) => Number(w.weight_kg))
     .filter(Number.isFinite);
-  const delta = values.length > 1 ? Math.round((values.at(-1)! - values.at(-2)!) * 100) / 100 : null;
+  const delta = values.length > 1 ? weightDelta(values.at(-1)!, values.at(-2)!) : null;
   return (
     <>
-      <span className="weigh-icon">
-        <Scale size={23} strokeWidth={1.8} />
-      </span>
-      <div className="weigh-reading">
-        <div>Замер веса{time && <time> · {time}</time>}</div>
-        <strong>
-          {kg(log.weight_kg)} <span>кг</span>
-        </strong>
-        {delta !== null && (
-          <small aria-label="Изменение с предыдущего замера" title="С предыдущего замера">
-            {delta === 0 ? 'Без изменений' : (delta > 0 ? '+' : '−') + kg(Math.abs(delta)) + ' кг'}
-          </small>
-        )}
-      </div>
-      {!confirm && <WeightTrend values={values} />}
+      <button
+        type="button"
+        className="weigh-open"
+        title="Открыть замеры веса"
+        onClick={() => {
+          setConfirm(false);
+          open();
+        }}
+      >
+        <span className="weigh-icon">
+          <Scale size={23} strokeWidth={1.8} />
+        </span>
+        <span className="weigh-reading">
+          <span>Замер веса{time && <time> · {time}</time>}</span>
+          <strong>
+            {kg(log.weight_kg)} <span>кг</span>
+          </strong>
+          {delta !== null && (
+            <small aria-label="Изменение с предыдущего замера" title="С предыдущего замера">
+              {deltaText(delta)}
+            </small>
+          )}
+        </span>
+        {!confirm && <WeightTrend values={values} />}
+      </button>
       {remove &&
         (confirm ? (
           <div className="weigh-confirm">

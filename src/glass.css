@@ -288,8 +288,7 @@
   outline: 2px solid var(--pine);
   outline-offset: 2px;
 }
-.meter-water,
-.weight-meter {
+.meter-water {
   background:
     radial-gradient(ellipse at 92% 9%, #68d3ff29, transparent 71%),
     linear-gradient(150deg, #68bce519, #66c3df08);
@@ -407,98 +406,6 @@
 .weight-stepper button:disabled {
   opacity: 0.55;
 }
-.weight-meter {
-  background: linear-gradient(155deg, var(--tint), transparent), var(--field);
-  padding: 21px 12px 13px;
-  margin-bottom: 16px;
-}
-.weight-stepper {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  padding: 0 6px;
-}
-.weight-stepper button {
-  width: 44px;
-  height: 44px;
-}
-.diary-editor .weight-stepper .meter-value input[type='number'] {
-  text-align: center;
-  font-size: clamp(32px, 10vw, 44px);
-}
-.weight-ruler {
-  position: relative;
-  overflow: hidden;
-  mask-image: linear-gradient(90deg, transparent, #000 15% 85%, transparent);
-  height: 60px;
-  margin-top: 12px;
-  cursor: ew-resize;
-  touch-action: pan-y;
-  user-select: none;
-  -webkit-user-select: none;
-}
-.weight-ruler > div {
-  position: absolute;
-  left: 50%;
-  top: 9px;
-}
-.weight-ruler > div::before,
-.weight-ruler > div::after {
-  content: '';
-  position: absolute;
-  left: -449.5px;
-  width: 900px;
-  height: 12px;
-  background: repeating-linear-gradient(90deg, var(--dim) 0 1px, transparent 1px 9px);
-  opacity: 0.59;
-}
-.weight-ruler > div::after {
-  height: 20px;
-  opacity: 0.95;
-  background: repeating-linear-gradient(90deg, var(--dim) 0 1px, transparent 1px 45px);
-}
-.weight-ruler span {
-  position: absolute;
-  top: 27px;
-  transform: translateX(-50%);
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--dim);
-}
-.weight-ruler::after {
-  position: absolute;
-  content: '';
-  top: 2px;
-  left: calc(50% - 1.5px);
-  height: 30px;
-  width: 3px;
-  border-radius: 4px;
-  background: var(--apricot);
-  box-shadow: 0 0 9px #ff955d42;
-}
-.weight-history h3 {
-  font-weight: 650;
-  margin: 20px 0 6px;
-}
-.weight-history > div {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  border-top: 1px solid var(--line);
-  color: var(--dim);
-}
-.weight-history strong {
-  margin-left: auto;
-  color: var(--ink);
-}
-.weight-history button {
-  width: 42px;
-  height: 42px;
-  display: grid;
-  place-items: center;
-}
-
 .dictation {
   border-radius: 21px;
   padding: 13px;

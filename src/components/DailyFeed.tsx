@@ -43,6 +43,7 @@ interface DailyFeedProps {
   onUpdateMeal?: (updatedMeal: MealLog) => void;
   onDeleteWorkout: (id: string) => void;
   onDeleteWeight?: (id: string) => void;
+  onOpenWeight: () => void;
   onOpenFAB: () => void;
   onSaveNewFavorite?: (fav: Omit<FavoriteMeal, 'id'>) => void;
   onToggleFavorite?: (fav: Omit<FavoriteMeal, 'id'>) => void;
@@ -79,6 +80,7 @@ export const DailyFeed: React.FC<DailyFeedProps> = ({
   onUpdateMeal,
   onDeleteWorkout,
   onDeleteWeight,
+  onOpenWeight,
   onOpenFAB,
   onSaveNewFavorite,
   onToggleFavorite,
@@ -360,7 +362,7 @@ export const DailyFeed: React.FC<DailyFeedProps> = ({
                 <WeightEntry
                   log={weight}
                   records={weightRecords}
-                  time={weight.logged_at ? formatLoggedAtTime(weight.logged_at) : ''}
+                  open={onOpenWeight}
                   remove={onDeleteWeight}
                 />
               </motion.div>
