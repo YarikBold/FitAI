@@ -12,6 +12,9 @@ test('Photo explanation separates observations, suppresses advice and stale serv
   assert.equal(mealComment({ portionBasis: basis, uncertainty: basis }), basis + '.');
   assert.equal(mealComment({ portionBasis: '150 г каши', uncertainty: 'Советую добавить фрукт.' }), '');
   assert.equal(mealComment({ health_tip: 'В порции 330 ккал.' }), '');
+  for (const claim of ['Погрешность на 10–15%.', 'Возможна ошибка в пять процентов.', 'Разница ±20 г.']) {
+    assert.equal(mealComment({ portionBasis: basis, uncertainty: claim }), basis + '.');
+  }
   assert.equal(mealComment(null), '');
 });
 
