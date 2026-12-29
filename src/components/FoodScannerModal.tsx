@@ -1,3 +1,4 @@
+import { mealTotals } from '../lib/mealTotals';
 import { DiaryEditor } from './DiaryEditor';
 import { preparePhoto } from '../lib/photo';
 import { MealEstimate } from './MealEstimate';
@@ -204,13 +205,13 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
       title: analysisResult.title,
       meal_type: analysisResult.meal_type || 'snack',
       calories: Math.round(Number(analysisResult.calories) || 0),
-      proteins_g: Math.round(Number(analysisResult.macros?.proteins_g) || 0),
-      fats_g: Math.round(Number(analysisResult.macros?.fats_g) || 0),
-      carbs_g: Math.round(Number(analysisResult.macros?.carbs_g) || 0),
-      fiber_g: Math.round(Number(analysisResult.macros?.fiber_g) || 0),
+      proteins_g: Number(analysisResult.macros?.proteins_g) || 0,
+      fats_g: Number(analysisResult.macros?.fats_g) || 0,
+      carbs_g: Number(analysisResult.macros?.carbs_g) || 0,
+      fiber_g: Number(analysisResult.macros?.fiber_g) || 0,
       photo_url: imagesPreview[0] || undefined,
       ai_comment: analysisResult.health_tip || undefined,
-      confidence: analysisResult.confidence || undefined,
+      confidence: analysisResult.confidence,
       logged_at: new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }),
     });
 
@@ -285,7 +286,7 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
                 Очистить все
               </button>
             </div>
-            <div className="scan-shots" data-no-swipe>
+            <div className="scan-shots" aria-busy={isLoading} data-no-swipe>
               {imagesPreview.map((img, idx) => (
                 <div key={idx}>
                   <img src={img} alt={`Food photo ${idx + 1}`} />
@@ -357,6 +358,44 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
                 onChange={(e) => setAnalysisResult({ ...analysisResult, title: e.target.value })}
               />
             </label>
+            {analysisResult.components?.length > 0 && (
+              <section className="food-portions">
+                <strong>
+                  Состав порции ·{' '}
+                  {Math.round(analysisResult.components.reduce((n, item) => n + item.grams, 0))} г
+                </strong>
+                <p>
+                  {analysisResult.confidence < 0.7 ? 'Низкая уверенность. Проверьте состав и вес. ' : ''}
+                  Изменение веса пересчитает все значения ниже.
+                </p>
+                {analysisResult.components.map((item, index) => (
+                  <label key={index}>
+                    <span>
+                      {item.name}
+                      <small>{Math.round((item.grams * item.per100.calories) / 100)} ккал</small>
+                    </span>
+                    <input
+                      type="number"
+                      aria-label={item.name + ', г'}
+                      min={0}
+                      max={5000}
+                      step="any"
+                      inputMode="decimal"
+                      value={item.grams || ''}
+                      onFocus={(e) => e.target.select()}
+                      onChange={(e) => {
+                        const grams = Math.max(0, Math.min(5000, e.target.valueAsNumber || 0));
+                        const components = analysisResult.components.map((part, i) =>
+                          i === index ? { ...part, grams } : part,
+                        );
+                        setAnalysisResult({ ...analysisResult, components, ...mealTotals(components) });
+                      }}
+                    />{' '}
+                    г
+                  </label>
+                ))}
+              </section>
+            )}
             <MealEstimate
               calories={analysisResult.calories}
               macros={analysisResult.macros}

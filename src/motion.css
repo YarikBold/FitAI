@@ -1,0 +1,166 @@
+.nutrition-preview,
+.food-portions {
+  display: grid;
+  gap: 7px;
+  font-size: 13px;
+  line-height: 1.45;
+  background: color-mix(in srgb, #42b68c 9%, transparent);
+  border: 1px solid #45a88938;
+  padding: 14px;
+  border-radius: 20px;
+}
+.nutrition-preview strong {
+  font-size: 21px;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+.food-portions label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border-top: 1px solid #80808030;
+  padding-top: 8px;
+}
+.food-portions label span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.food-portions small {
+  display: block;
+  opacity: 0.8;
+}
+.food-portions label input[type='number'] {
+  width: 82px;
+  text-align: right;
+}
+.fit-product img[src^='/food/'],
+img[src^='/food/'] {
+  object-fit: contain;
+  background: radial-gradient(ellipse at 50% 80%, #ffc5683b, transparent 70%);
+  padding: 3px;
+}
+img.object-cover[src^='/food/'] {
+  object-fit: contain;
+  padding: 7%;
+}
+@keyframes fitFloat {
+  from {
+    translate: 0 -1.5px;
+    rotate: -1deg;
+  }
+  to {
+    translate: 0 2px;
+    rotate: 1deg;
+  }
+}
+@keyframes fitAura {
+  from {
+    opacity: 0.24;
+    scale: 0.92;
+  }
+  to {
+    opacity: 0.75;
+    scale: 1.06;
+  }
+}
+@keyframes fitGleam {
+  0%,
+  30% {
+    translate: -110% 0;
+  }
+  80%,
+  100% {
+    translate: 110% 0;
+  }
+}
+@keyframes fitScan {
+  from {
+    top: 3%;
+  }
+  to {
+    top: 95%;
+  }
+}
+@keyframes fitReveal {
+  from {
+    opacity: 0.15;
+    translate: 0 5px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .fit-ring::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    box-shadow:
+      0 0 24px #a5f7c74d,
+      inset 0 0 22px #a5f7c72b;
+    animation: fitAura 3.8s ease-in-out infinite alternate;
+    pointer-events: none;
+  }
+  .fit-product img[src^='/food/'],
+  .fit-tag img[src^='/food/'],
+  img.object-cover[src^='/food/'],
+  .gym-art,
+  .fit-chat > div:last-child .fit-avatar:not([data-role='user']) svg {
+    animation: fitFloat 3s ease-in-out infinite alternate;
+  }
+  .fit-product:nth-child(even) img {
+    animation-delay: -2s;
+  }
+  .fit-track i,
+  .fit-bars [aria-pressed='true'] i,
+  .fit-nav .fit-add {
+    overflow: hidden;
+  }
+  .fit-track i,
+  .fit-bars [aria-pressed='true'] i {
+    position: relative;
+  }
+  .fit-track i::after,
+  .fit-bars [aria-pressed='true'] i::after,
+  .fit-nav .fit-add::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(110deg, transparent 25%, #ffffff50, transparent 75%);
+    animation: fitGleam 5s ease-in-out infinite;
+    pointer-events: none;
+  }
+  .fit-macros > div:nth-child(2) i::after {
+    animation-delay: 0.3s;
+  }
+  .fit-macros > div:nth-child(3) i::after {
+    animation-delay: 0.6s;
+  }
+  .scan-shots[aria-busy='true'] > div::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background: #d6ffed;
+    box-shadow: 0 0 14px 5px #37edaa8c;
+    animation: fitScan 1.65s ease-in-out infinite alternate;
+    pointer-events: none;
+  }
+  .nutrition-preview strong,
+  .food-portions,
+  .fit-energy[open] .fit-calc,
+  .fit-bubble,
+  .fit-insight,
+  .fit-product {
+    animation: fitReveal 0.32s ease-out both;
+  }
+  .fit-page[inert] *,
+  .fit-page[inert] *::before,
+  .fit-page[inert] *::after {
+    animation-play-state: paused;
+  }
+}

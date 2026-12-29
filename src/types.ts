@@ -148,7 +148,15 @@ export interface NoteItem {
   tags?: string[];
 }
 
+export interface FoodComponent {
+  name: string;
+  grams: number;
+  per100: MacroNutrients & { calories: number };
+}
+
 export interface GeminiFoodAnalysis {
+  components?: FoodComponent[];
+
   title: string;
   meal_type: 'breakfast' | 'lunch' | 'dinner' | 'snack';
   calories: number;

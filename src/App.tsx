@@ -69,7 +69,6 @@ import {
   saveFavorites,
   loadNotes,
   saveNotes,
-  getDailyTargetForDate,
   safeLocalStorage,
   safeSessionStorage,
   type DiaryConflict,
@@ -524,28 +523,8 @@ function Diary({
   const burnedCalories = dailyWorkouts.reduce((acc, w) => acc + (w.calories_burned || 0), 0);
   // Estimate calories burned from steps (approx ~0.04 kcal per step)
   const stepsBurnedCalories = Math.round((stepsCount || 0) * 0.04);
-  const totalActiveBurned = burnedCalories + stepsBurnedCalories;
-
-  // Dynamic per-day calorie wave target (Zig-zag cycling)
-  const dayTargetInfo = getDailyTargetForDate(
-    selectedDate,
-    profile.target_calories || 2000,
-    profile.macros || { proteins_g: 150, fats_g: 70, carbs_g: 250, fiber_g: 25 },
-  );
-  const baseDayCalories = dayTargetInfo.targetCalories;
-  const baseDayMacros = dayTargetInfo.macros;
-
-  // Additional active workout/steps adjustment
-  const extraProteins = Math.round((totalActiveBurned * 0.25) / 4);
-  const extraCarbs = Math.round((totalActiveBurned * 0.55) / 4);
-  const extraFats = Math.round((totalActiveBurned * 0.2) / 9);
-
-  const dynamicMacrosTarget: MacroNutrients = {
-    proteins_g: Math.round(baseDayMacros.proteins_g + extraProteins),
-    fats_g: Math.round(baseDayMacros.fats_g + extraFats),
-    carbs_g: Math.round(baseDayMacros.carbs_g + extraCarbs),
-    fiber_g: baseDayMacros.fiber_g,
-  };
+  const baseDayCalories = profile.target_calories || 2000;
+  const dailyMacrosTarget = profile.macros || { proteins_g: 150, fats_g: 70, carbs_g: 250, fiber_g: 25 };
 
   const macrosLogged: MacroNutrients = dailyMeals.reduce(
     (acc, m) => ({
@@ -815,10 +794,6 @@ function Diary({
         ...targetProf,
         workout_venue: chosenVenue,
         target_muscle_focus: chosenFocus,
-        target_calories: data.nutrition.target_calories,
-        macros: data.nutrition.macros,
-        water_ml: data.nutrition.water_ml,
-        daily_steps: data.nutrition.daily_steps,
         workout_plan: data.workout_plan,
         updated_at: new Date().toISOString(),
       });
@@ -1139,10 +1114,7 @@ function Diary({
                       burnedCalories={burnedCalories}
                       stepsBurnedCalories={stepsBurnedCalories}
                       macrosLogged={macrosLogged}
-                      macrosTarget={dynamicMacrosTarget}
-
-                      dayName={dayTargetInfo.dayName}
-                      dayOffset={dayTargetInfo.offset}
+                      macrosTarget={dailyMacrosTarget}
                     />
 
                     <div className="fit-pair fit-actions">
@@ -1183,7 +1155,7 @@ function Diary({
                     onSaveNewFavorite={handleSaveNewFavorite}
                     onToggleFavorite={handleToggleFavorite}
                     targetCalories={baseDayCalories}
-                    targetMacros={dynamicMacrosTarget}
+                    targetMacros={dailyMacrosTarget}
                     selectedDate={selectedDate}
                     onOpenFAB={() => {
                       if (isFutureDate) {

@@ -1,0 +1,72 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { calculateKbzhu } from '../src/lib/nutrition';
+import { analysis } from '../server/geminiValidation';
+import { foodArt } from '../src/lib/foodArt';
+
+test('Adult maintenance follows activity and sex, zero rate keeps maintenance', () => {
+  const levels = ['sedentary', 'light', 'moderate', 'high', 'extreme'] as const;
+  assert.deepEqual(
+    levels.map((level) => calculateKbzhu(30, 'male', 80, 180, level, 'maintain').target_calories),
+    [2136, 2448, 2759, 3071, 3382],
+  );
+  assert.equal(calculateKbzhu(30, 'female', 80, 180, 'moderate', 'lose', 0).target_calories, 2502);
+  assert.equal(calculateKbzhu(30, 'male', 80, 180, 'moderate', 'lose', 0.2).target_calories, 2539);
+});
+test('Macro energy matches targets and loss never becomes a surplus', () => {
+  for (const gender of ['male', 'female'] as const)
+    for (const weight of [48, 78.5, 120, 190])
+      for (const age of [19, 40, 75])
+        for (const level of ['sedentary', 'light', 'moderate', 'high', 'extreme'] as const)
+          for (const goal of ['lose', 'maintain', 'gain'] as const) {
+            const {
+              target_calories: t,
+              maintenance: m,
+              macros: a,
+            } = calculateKbzhu(age, gender, weight, 165, level, goal, 1.2);
+            assert.ok(Math.abs(4 * (a.proteins_g + a.carbs_g) + 9 * a.fats_g - t) <= 2);
+            assert.ok(goal === 'lose' ? t <= m && t >= 0.8 * m : goal === 'gain' ? t > m : t === m);
+          }
+});
+test('Photo portions sum before rounding and inconsistent estimates are rejected', () => {
+  const rice = {
+    name: 'Рис',
+    grams: 150,
+    per100: { calories: 130, proteins_g: 2.7, fats_g: 0.3, carbs_g: 28, fiber_g: 0.4 },
+  };
+  const oil = {
+    name: 'Масло',
+    grams: 10,
+    per100: { calories: 900, proteins_g: 0, fats_g: 100, carbs_g: 0, fiber_g: 0 },
+  };
+  const data = { title: 'Рис с маслом', confidence: 0.6, health_tip: '', components: [rice, oil] };
+  const result = analysis.parse(data);
+  assert.equal(result.calories, 285);
+  assert.equal(result.macros.carbs_g, 42);
+  for (const components of [
+    [],
+    [{ ...rice, grams: -5 }],
+    [{ ...rice, per100: { ...rice.per100, calories: 600 } }],
+  ])
+    assert.equal(analysis.safeParse({ ...data, components }).success, false);
+});
+test('Food art selects local files by dish before ingredients', () => {
+  for (const [title, asset] of [
+    ['Салат с яйцом', 'green_salad'],
+    ['Куриная грудка с рисом', 'poultry_leg'],
+    ['Овсяная каша с ягодами', 'bowl_with_spoon'],
+    ['Пицца', 'pizza'],
+    ['Виноград', 'grapes'],
+    ['Вино красное', 'wine_glass'],
+    ['Watermelon', 'watermelon'],
+    ['Батончик', 'chocolate_bar'],
+    ['Tomato', 'tomato'],
+    ['Сёмга', 'fish'],
+  ]) {
+    const url = foodArt(title);
+    assert.equal(url, '/food/' + asset + '.webp');
+    assert.ok(existsSync('public' + url));
+  }
+  assert.equal(foodArt('Неизвестный продукт'), undefined);
+});

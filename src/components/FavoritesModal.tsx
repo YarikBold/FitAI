@@ -228,7 +228,11 @@ export const FavoritesModal: React.FC<FavoritesModalProps> = ({
               <div className="relative mt-2 rounded-xl overflow-hidden border border-orange-200">
                 <img src={photoPreview} alt="Превью блюда" className="w-full h-28 object-cover" />
                 {result ? (
-                  <p className="p-2 text-xs">Оценка приблизительная. Проверьте значения перед сохранением.</p>
+                  <p className="p-2 text-xs">
+                    Оценка приблизительная. Проверьте значения перед сохранением.{' '}
+                    {result.components?.map((c) => c.name + ' ' + c.grams + ' г').join(', ')}{' '}
+                    {result.health_tip}
+                  </p>
                 ) : (
                   <button
                     type="button"
@@ -271,7 +275,7 @@ export const FavoritesModal: React.FC<FavoritesModalProps> = ({
                 </span>
               </div>
               <div role="group" aria-labelledby="favorite-icon-title" className="fit-food-grid">
-                {foodIcons.map(({ id, Icon, label }) => (
+                {foodIcons.map(({ id, label }) => (
                   <button
                     key={id}
                     type="button"
@@ -281,7 +285,7 @@ export const FavoritesModal: React.FC<FavoritesModalProps> = ({
                     aria-pressed={selectedIcon === id}
                     onClick={() => setSelectedIcon(id)}
                   >
-                    <Icon size={21} strokeWidth={1.85} aria-hidden="true" />
+                    <FoodIcon value={id} />
                   </button>
                 ))}
               </div>

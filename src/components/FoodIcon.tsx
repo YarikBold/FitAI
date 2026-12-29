@@ -1,3 +1,4 @@
+import { foodArt } from '../lib/foodArt';
 import {
   Salad,
   Soup,
@@ -81,6 +82,9 @@ export function mealIcon(type: string) {
 
 export function FoodIcon({ value }: { value?: string }) {
   const key = typeof value === 'string' ? value.replace(/\uFE0F/g, '') : '';
-  const Icon = foodIcons.find((item) => item.id === key || item.legacy.includes(key))?.Icon || Utensils;
+  const item = foodIcons.find((item) => item.id === key || item.legacy.includes(key));
+  const src = item && foodArt(item.label);
+  if (src) return <img src={src} width={30} height={30} alt="" />;
+  const Icon = item?.Icon || Utensils;
   return <Icon size={22} strokeWidth={1.85} aria-hidden="true" className="shrink-0" />;
 }

@@ -1,3 +1,4 @@
+import { macroTargets } from '../lib/nutrition';
 import { Choice } from './Choice';
 import { NotificationBanner } from './NotificationBanner';
 import { ReminderSettings, type ScheduleHandle } from './ReminderSettings';
@@ -138,6 +139,8 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
 
   const updateFormDataAndRecalculate = (overrides: Partial<UserProfile>) => {
     setFormData((prev) => {
+      if (overrides.target_weight_kg !== undefined && Object.keys(overrides).length === 1)
+        return { ...prev, ...overrides };
       const updated = { ...prev, ...overrides };
       const currentW =
         overrides.weight_kg !== undefined ? Number(overrides.weight_kg) : Number(updated.weight_kg) || 70;
@@ -159,6 +162,15 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
           ? Number(overrides.weekly_loss_rate_kg)
           : Number(updated.weekly_loss_rate_kg) || 0.6;
 
+      if (
+        currentAge < 18 ||
+        currentAge > 110 ||
+        currentW < 30 ||
+        currentW > 400 ||
+        currentHeight < 100 ||
+        currentHeight > 250
+      )
+        return updated;
       const calc = calculateKbzhu(
         currentAge,
         currentGender,
@@ -242,7 +254,8 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
     onClose();
   };
 
-  const handleGenerateAi = () => {
+  const handleGenerateAi = (event: React.MouseEvent<HTMLButtonElement>) => {
+    if (!event.currentTarget.form?.reportValidity()) return;
     onGenerateAiPlan(formData);
   };
 
@@ -254,20 +267,16 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   const isGaining = targetWeight > currentWeight + 0.1;
   const ratePerWeek = Number(formData.weekly_loss_rate_kg) || 0.6;
 
-  let estimatedWeeks = 0;
-  if (isLosing) {
-    estimatedWeeks = Math.max(1, Math.round(weightDiff / (ratePerWeek || 0.6)));
-  } else if (isGaining) {
-    estimatedWeeks = Math.max(1, Math.round(weightDiff / 0.4));
-  }
-
-  const targetDateObj = new Date();
-  targetDateObj.setDate(targetDateObj.getDate() + estimatedWeeks * 7);
-  const formattedTargetDate = targetDateObj.toLocaleDateString('ru-RU', {
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-  });
+  const estimate = calculateKbzhu(
+    formData.age,
+    formData.gender,
+    currentWeight,
+    formData.height_cm,
+    formData.activity_level,
+    formData.goal,
+    ratePerWeek,
+  );
+  const energy = 4 * (formData.macros.proteins_g + formData.macros.carbs_g) + 9 * formData.macros.fats_g;
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/60 dark:bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
@@ -450,6 +459,9 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               </label>
               <input
                 id="fit-age"
+                required
+                min={18}
+                max={110}
                 type="number"
                 value={rawAge}
                 onChange={(e) => {
@@ -472,6 +484,9 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               </label>
               <input
                 id="fit-weight"
+                required
+                min={30}
+                max={400}
                 type="number"
                 step="0.1"
                 value={rawWeight}
@@ -495,6 +510,9 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               </label>
               <input
                 id="fit-target"
+                required
+                min={30}
+                max={400}
                 type="number"
                 step="0.1"
                 value={rawTargetWeight}
@@ -519,6 +537,9 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               </label>
               <input
                 id="fit-height"
+                required
+                min={100}
+                max={250}
                 type="number"
                 value={rawHeight}
                 onChange={(e) => {
@@ -536,7 +557,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
 
           <section className="fit-projection">
             <div className="fit-between gap-1 flex-wrap">
-              <h3>Прогноз веса</h3>
+              <h3>Цель по весу</h3>
               <strong>
                 {isLosing || isGaining
                   ? (isLosing ? '−' : '+') +
@@ -545,18 +566,9 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                   : 'Цель достигнута'}
               </strong>
             </div>
-            {(isLosing || isGaining) && (
-              <>
-                <div className="fit-between flex-wrap gap-2">
-                  <span>Через {estimatedWeeks} нед.</span>
-                  <strong>{formattedTargetDate}</strong>
-                </div>
-                <p>
-                  С {currentWeight.toLocaleString('ru-RU')} до {targetWeight.toLocaleString('ru-RU')} кг при
-                  темпе {(isLosing ? ratePerWeek : 0.4).toLocaleString('ru-RU')} кг/нед.
-                </p>
-              </>
-            )}
+            <p>
+              С {currentWeight.toLocaleString('ru-RU')} до {targetWeight.toLocaleString('ru-RU')} кг
+            </p>
           </section>
 
           {/* Goal & Activity */}
@@ -634,8 +646,9 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                   value="high"
                   className="bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100"
                 >
-                  Высокая (5+ трен.)
+                  Высокая (5–7 трен.)
                 </option>
+                <option value="extreme">Очень высокая (тяжёлый труд и тренировки)</option>
               </Choice>
             </div>
           </div>
@@ -650,7 +663,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               <div>
                 <input
                   type="range"
-                  min="0.4"
+                  min="0.2"
                   max="1.2"
                   step="0.2"
                   value={Number(formData.weekly_loss_rate_kg) || 0.6}
@@ -664,7 +677,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               </div>
 
               <div className="grid grid-cols-3 gap-1">
-                {[0.4, 0.8, 1.2].map((rate) => (
+                {[0.2, 0.4, 0.6].map((rate) => (
                   <button
                     type="button"
                     className="fit-place"
@@ -679,6 +692,42 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
             </section>
           )}
 
+          <section className="fit-block nutrition-preview" aria-live="polite">
+            <h3>Расчёт для взрослых</h3>
+            {Number(rawAge) >= 18 &&
+            Number(rawAge) <= 110 &&
+            Number(rawHeight) >= 100 &&
+            Number(rawHeight) <= 250 &&
+            Number(rawWeight) >= 30 &&
+            Number(rawWeight) <= 400 ? (
+              <>
+                <p>Основной обмен по Миффлину — Сан-Жеору ≈ {estimate.bmr} ккал</p>
+                <p>С учётом активности ≈ {estimate.maintenance} ккал</p>
+                <strong key={estimate.target_calories}>{estimate.target_calories} ккал в день</strong>
+                <p>
+                  {estimate.adjustment < 0 ? 'Дефицит' : estimate.adjustment > 0 ? 'Профицит' : 'Поддержание'}{' '}
+                  {Math.abs(estimate.adjustment) || ''} {estimate.adjustment !== 0 && 'ккал'}
+                </p>
+                {estimate.limited && (
+                  <p>
+                    Темп ограничен. Дефицит не превышает 20% расхода и не снижает цель ниже{' '}
+                    {formData.gender === 'male' ? 1500 : 1200} ккал. Фактический темп может быть ниже
+                    выбранного.
+                  </p>
+                )}
+                {estimate.target_calories !== formData.target_calories && (
+                  <p>
+                    Сейчас задана другая цель. Нажмите «Рассчитать КБЖУ по формуле», чтобы применить расчёт.
+                  </p>
+                )}
+                {Math.abs(energy - formData.target_calories) > 10 && (
+                  <p>Проверьте БЖУ. Вместе они дают {energy} ккал.</p>
+                )}
+              </>
+            ) : (
+              <p>Укажите возраст от 18 лет, рост и вес.</p>
+            )}
+          </section>
           {/* Recalculate KBZhU action button */}
           <button type="button" onClick={handleRecalculate} className="fit-quiet w-full">
             <Calculator className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
@@ -694,10 +743,17 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               </label>
               <input
                 id="fit-calories"
+                required
+                min={1}
+                max={20000}
                 type="number"
-                value={formData.target_calories}
+                value={formData.target_calories || ''}
                 onChange={(e) =>
-                  setFormData({ ...formData, target_calories: parseInt(e.target.value, 10) || 2000 })
+                  setFormData({
+                    ...formData,
+                    target_calories: Number(e.target.value),
+                    macros: macroTargets(Number(e.target.value), currentWeight, formData.gender),
+                  })
                 }
                 className="w-24 text-right p-1.5 font-bold border border-slate-200 dark:border-slate-700 rounded-xl text-xs bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100"
               />
@@ -728,6 +784,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                 Белки (г)
                 <input
                   type="number"
+                  min={0}
                   value={formData.macros.proteins_g}
                   onChange={(e) =>
                     setFormData({
@@ -742,6 +799,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                 Жиры (г)
                 <input
                   type="number"
+                  min={0}
                   value={formData.macros.fats_g}
                   onChange={(e) =>
                     setFormData({
@@ -756,6 +814,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                 Углеводы (г)
                 <input
                   type="number"
+                  min={0}
                   value={formData.macros.carbs_g}
                   onChange={(e) =>
                     setFormData({
@@ -770,6 +829,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                 Клетчатка (г)
                 <input
                   type="number"
+                  min={0}
                   value={formData.macros.fiber_g}
                   onChange={(e) =>
                     setFormData({
@@ -874,12 +934,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
             {!inMiniApp ? (
               <>
                 <p>Откройте FitAI из Telegram, чтобы настроить напоминания.</p>
-                <a
-                  href={miniAppLink()}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="fit-quiet"
-                >
+                <a href={miniAppLink()} target="_blank" rel="noopener noreferrer" className="fit-quiet">
                   Открыть @fitai_67Bot
                 </a>
               </>
@@ -935,7 +990,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
             className="fit-quiet w-full"
           >
             <Sparkles className={isGenerating ? 'animate-spin' : ''} size={18} />
-            <span>{isGenerating ? 'Рассчитываем план…' : 'Рассчитать КБЖУ и план с Gemini'}</span>
+            <span>{isGenerating ? 'Рассчитываем план…' : 'Создать план тренировок с Gemini'}</span>
           </button>
 
           {/* Save Profile Button */}

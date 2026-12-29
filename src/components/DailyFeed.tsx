@@ -317,7 +317,7 @@ export const DailyFeed: React.FC<DailyFeedProps> = ({
                     <img
                       alt=""
                       referrerPolicy="no-referrer"
-                      src={getFoodThumbnailUrl(meal.meal_type, meal.photo_url)}
+                      src={getFoodThumbnailUrl(meal.meal_type, meal.photo_url, meal.title)}
                     />
                     <span>
                       <strong>{meal.title}</strong>
@@ -461,68 +461,7 @@ export const DailyFeed: React.FC<DailyFeedProps> = ({
           const rawFib = Number(selectedMealModal.fiber_g || 0);
           const scaledFiber = isNaN(rawFib) ? 0 : Math.round(rawFib * portionRatio * 10) / 10;
 
-          const healthScore =
-            selectedMealModal.health_score ||
-            (() => {
-              const titleLower = (selectedMealModal.title || '').toLowerCase();
-              const junkKeywords = [
-                'попкорн',
-                'popcorn',
-                'чипс',
-                'chips',
-                'кола',
-                'cola',
-                'газировк',
-                'сникерс',
-                'мармелад',
-                'конфет',
-                'candy',
-                'торт',
-                'пирожн',
-                'фастфуд',
-                'бургер',
-                'фри',
-                'картофель фри',
-                'пончик',
-                'donut',
-                'сладк',
-                'карамел',
-                'caramel',
-                'майонез',
-                'доширак',
-                'энергетик',
-                'наггетсы',
-                'читос',
-                'лайс',
-                'начос',
-                'пепси',
-                'печенье',
-              ];
-              if (junkKeywords.some((kw) => titleLower.includes(kw))) {
-                return titleLower.includes('карамел') || titleLower.includes('сладк') ? 2 : 3;
-              }
-              let s = 6;
-              const healthyKeywords = [
-                'творог',
-                'яйц',
-                'грудка',
-                'лосось',
-                'рыб',
-                'овощ',
-                'салат',
-                'гречка',
-                'овсянк',
-                'авокадо',
-                'киноа',
-                'ягод',
-              ];
-              if (healthyKeywords.some((kw) => titleLower.includes(kw))) s += 2;
-              if ((Number(selectedMealModal.proteins_g) || 0) >= 18) s += 1;
-              if ((Number(selectedMealModal.fiber_g) || 0) >= 4) s += 1;
-              if ((Number(selectedMealModal.fats_g) || 0) > 35) s -= 1.5;
-              return Math.max(1, Math.min(10, Math.round(s)));
-            })();
-
+          const healthScore = selectedMealModal.health_score;
           const isSelectedMealFav = (favorites || []).some(
             (f) => f.title.trim().toLowerCase() === selectedMealModal.title.trim().toLowerCase(),
           );
@@ -599,38 +538,39 @@ export const DailyFeed: React.FC<DailyFeedProps> = ({
                   </div>
                 </div>
 
-                {/* AI Health Score Card ("Оценка полезности") */}
-                <div className="bg-gradient-to-r from-red-500/10 via-amber-500/15 to-emerald-500/15 backdrop-blur-md p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-2.5">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-1.5">
-                      <Sparkles className="w-4 h-4 text-amber-500 fill-amber-400" />
-                      <span className="text-xs font-black text-slate-900 dark:text-slate-100 tracking-tight">
-                        Оценка полезности
-                      </span>
+                {healthScore != null && (
+                  <div className="bg-gradient-to-r from-red-500/10 via-amber-500/15 to-emerald-500/15 backdrop-blur-md p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-1.5">
+                        <Sparkles className="w-4 h-4 text-amber-500 fill-amber-400" />
+                        <span className="text-xs font-black text-slate-900 dark:text-slate-100 tracking-tight">
+                          Оценка полезности
+                        </span>
+                      </div>
+                      <div className="flex items-baseline gap-0.5">
+                        <span className="text-2xl font-black text-slate-900 dark:text-slate-100 leading-none">
+                          {healthScore}
+                        </span>
+                        <span className="text-xs font-bold text-slate-500 dark:text-slate-400"> / 10</span>
+                      </div>
                     </div>
-                    <div className="flex items-baseline gap-0.5">
-                      <span className="text-2xl font-black text-slate-900 dark:text-slate-100 leading-none">
-                        {healthScore}
-                      </span>
-                      <span className="text-xs font-bold text-slate-500 dark:text-slate-400"> / 10</span>
+
+                    {/* Visual Color Gauge Bar (Red -> Yellow -> Green) with Knob */}
+                    <div className="relative w-full h-3 rounded-full bg-slate-200/80 dark:bg-slate-800 shadow-inner overflow-visible">
+                      <div className="h-full w-full rounded-full bg-gradient-to-r from-red-500 via-amber-400 to-emerald-500" />
+                      <div
+                        className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-4 h-4 bg-white rounded-full shadow-md border-2 border-slate-800 transition-all duration-300"
+                        style={{ left: `${Math.min(95, Math.max(5, (healthScore / 10) * 100))}%` }}
+                      />
                     </div>
                   </div>
-
-                  {/* Visual Color Gauge Bar (Red -> Yellow -> Green) with Knob */}
-                  <div className="relative w-full h-3 rounded-full bg-slate-200/80 dark:bg-slate-800 shadow-inner overflow-visible">
-                    <div className="h-full w-full rounded-full bg-gradient-to-r from-red-500 via-amber-400 to-emerald-500" />
-                    <div
-                      className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-4 h-4 bg-white rounded-full shadow-md border-2 border-slate-800 transition-all duration-300"
-                      style={{ left: `${Math.min(95, Math.max(5, (healthScore / 10) * 100))}%` }}
-                    />
-                  </div>
-                </div>
-
+                )}
                 {/* Attached Photo or Generated Illustration */}
                 {(() => {
                   const imgUrl = getFoodThumbnailUrl(
                     selectedMealModal.meal_type,
                     selectedMealModal.photo_url,
+                    selectedMealModal.title,
                   );
                   return (
                     <div className="relative rounded-2xl overflow-hidden aspect-video bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-sm">
@@ -640,10 +580,6 @@ export const DailyFeed: React.FC<DailyFeedProps> = ({
                         referrerPolicy="no-referrer"
                         className="w-full h-full object-cover"
                       />
-                      <div className="absolute top-2 left-2 bg-slate-900/70 backdrop-blur-sm text-white px-2.5 py-1 rounded-full text-[10px] font-bold flex items-center gap-1">
-                        <Sparkles className="w-3 h-3 text-amber-400 fill-amber-400" />
-                        <span>ИИ-Иллюстрация блюда</span>
-                      </div>
                     </div>
                   );
                 })()}
@@ -763,37 +699,28 @@ export const DailyFeed: React.FC<DailyFeedProps> = ({
                   </div>
                 </div>
 
-                {/* AI Comments and Calculation Analysis */}
-                <div className="bg-gradient-to-br from-orange-50 via-amber-50 to-amber-100/50 dark:from-amber-950/40 dark:via-orange-950/30 dark:to-slate-900 p-4 rounded-2xl border border-orange-200/80 dark:border-amber-900/60 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-1.5 text-xs font-extrabold text-orange-950 dark:text-orange-200">
-                      <Sparkles className="w-4 h-4 text-orange-500 fill-orange-400" />
-                      <span>ИИ-Комментарий & Рекомендация</span>
+                {selectedMealModal.ai_comment && (
+                  <div className="bg-gradient-to-br from-orange-50 via-amber-50 to-amber-100/50 dark:from-amber-950/40 dark:via-orange-950/30 dark:to-slate-900 p-4 rounded-2xl border border-orange-200/80 dark:border-amber-900/60 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-1.5 text-xs font-extrabold text-orange-950 dark:text-orange-200">
+                        <Sparkles className="w-4 h-4 text-orange-500 fill-orange-400" />
+                        <span>Что учтено в оценке</span>
+                      </div>
+                      {selectedMealModal.confidence != null && (
+                        <span className="text-[9px] font-bold bg-orange-200 dark:bg-orange-900/80 text-orange-900 dark:text-orange-200 px-2 py-0.5 rounded-full">
+                          Уверенность ИИ {Math.round(selectedMealModal.confidence * 100)}%
+                        </span>
+                      )}
                     </div>
-                    {selectedMealModal.confidence && (
-                      <span className="text-[9px] font-bold bg-orange-200 dark:bg-orange-900/80 text-orange-900 dark:text-orange-200 px-2 py-0.5 rounded-full">
-                        Точность {Math.round(selectedMealModal.confidence * 100)}%
-                      </span>
-                    )}
-                  </div>
 
-                  <div className="text-xs text-slate-700 dark:text-slate-200 leading-relaxed font-medium bg-white/80 dark:bg-slate-900/90 backdrop-blur-sm p-3 rounded-xl border border-orange-100 dark:border-amber-900/50">
-                    {selectedMealModal.ai_comment ? (
+                    <div className="text-xs text-slate-700 dark:text-slate-200 leading-relaxed font-medium bg-white/80 dark:bg-slate-900/90 backdrop-blur-sm p-3 rounded-xl border border-orange-100 dark:border-amber-900/50">
                       <p>
                         <Lightbulb className="inline-block align-text-bottom" size={15} aria-hidden="true" />{' '}
                         {selectedMealModal.ai_comment}
                       </p>
-                    ) : (
-                      <p>
-                        <Lightbulb className="inline-block align-text-bottom" size={15} aria-hidden="true" />{' '}
-                        Блюдо «<strong>{selectedMealModal.title}</strong>» рассчитано и внесено в дневник.
-                        {selectedMealModal.proteins_g > 20
-                          ? ' Отличный высокобелковый прием пищи, который обеспечивает долгое чувство сытости и восстанавливает мышцы!'
-                          : ' Сбалансированный прием пищи для поддержания дневной нормы энергии.'}
-                      </p>
-                    )}
+                    </div>
                   </div>
-                </div>
+                )}
 
                 {/* Save Portion Button if changed */}
                 {portionCount !== (selectedMealModal.portion || 1) && onUpdateMeal && (

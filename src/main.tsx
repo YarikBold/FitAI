@@ -7,6 +7,7 @@ import './index.css';
 import './diary.css';
 import './details.css';
 import './glass.css';
+import './motion.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

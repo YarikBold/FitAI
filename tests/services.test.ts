@@ -104,7 +104,12 @@ test('Local HTTP contracts with simulated Auth, Gemini, Telegram and workout sou
     [
       'analyze-food',
       { imagesBase64: ['data:image/jpeg;base64,QQ==', 'data:image/png;base64,QQ=='] },
-      { ...meal, macros, confidence: 0.8, health_tip: 'Пример' },
+      {
+        ...meal,
+        components: [{ name: 'Яблоко', grams: 100, per100: { ...macros, calories: 52 } }],
+        confidence: 0.8,
+        health_tip: 'Пример',
+      },
     ],
     ['generate-recipe', { targetCalories: 52 }, recipe],
     [

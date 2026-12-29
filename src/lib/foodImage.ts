@@ -1,3 +1,4 @@
+import { foodArt } from './foodArt';
 import breakfastArt from '../assets/images/food_breakfast_art_1786622896464.jpg';
 import lunchArt from '../assets/images/food_lunch_art_1786622909342.jpg';
 import dinnerArt from '../assets/images/food_dinner_art_1786622922475.jpg';
@@ -12,7 +13,11 @@ export const FOOD_ART_ASSETS = {
 
 // Older diaries may hold stock URLs or hashed paths from a previous build.
 // Keep real meal photos, but resolve the bundled illustrations at render time.
-export function getFoodThumbnailUrl(mealType: keyof typeof FOOD_ART_ASSETS, photoUrl?: string): string {
+export function getFoodThumbnailUrl(
+  mealType: keyof typeof FOOD_ART_ASSETS,
+  photoUrl?: string,
+  title = '',
+): string {
   const src = photoUrl?.trim();
   if (
     src &&
@@ -20,5 +25,5 @@ export function getFoodThumbnailUrl(mealType: keyof typeof FOOD_ART_ASSETS, phot
     !/^\/(?:assets|src\/assets\/images)\/food_/.test(src)
   )
     return src;
-  return FOOD_ART_ASSETS[mealType] || FOOD_ART_ASSETS.snack;
+  return foodArt(title) || FOOD_ART_ASSETS[mealType] || FOOD_ART_ASSETS.snack;
 }

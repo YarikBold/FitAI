@@ -11,8 +11,6 @@ interface CalorieWidgetProps {
   macrosLogged: MacroNutrients;
   macrosTarget: MacroNutrients; // Dynamic macro targets
 
-  dayName?: string;
-  dayOffset?: number;
 }
 
 const fmt = (n: number) => Math.round(n).toLocaleString('ru-RU');
@@ -45,10 +43,8 @@ export function CalorieWidget({
   stepsBurnedCalories = 0,
   macrosLogged,
   macrosTarget,
-  dayName,
-  dayOffset = 0,
 }: CalorieWidgetProps) {
-  const target = targetCalories + burnedCalories + stepsBurnedCalories;
+  const target = targetCalories;
   const left = useAnimatedNumber(target - eatenCalories),
     eaten = useAnimatedNumber(eatenCalories);
   const percent = target > 0 ? Math.round((eatenCalories * 100) / target) : 0;
@@ -102,11 +98,10 @@ export function CalorieWidget({
       </summary>
       <div className="fit-calc">
         <div>
-          База на {dayName?.toLowerCase()} с поправкой {dayOffset > 0 ? '+' : ''}
-          {dayOffset} ккал · {fmt(targetCalories)} ккал
+          Цель из профиля уже учитывает обычную активность.
         </div>
         <div>
-          Шаги +{fmt(stepsBurnedCalories)} · Тренировки +{fmt(burnedCalories)} ккал
+          Расход за шаги ≈ {fmt(stepsBurnedCalories)} · Тренировки ≈ {fmt(burnedCalories)} ккал
         </div>
         <div>
           Клетчатка {fmt(macrosLogged.fiber_g || 0)} / {fmt(macrosTarget.fiber_g || 0)} г

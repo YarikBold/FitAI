@@ -62,6 +62,13 @@ setHeaderColor(c){document.documentElement.dataset.header=c},setBottomBarColor(c
       return r.fulfill({
         json: {
           title: 'Тестовый завтрак',
+          components: [
+            {
+              name: 'Омлет',
+              grams: 200,
+              per100: { calories: 100, proteins_g: 5, fats_g: 4, carbs_g: 11, fiber_g: 1 },
+            },
+          ],
           meal_type: 'breakfast',
           calories: 200,
           macros: { proteins_g: 10, fats_g: 8, carbs_g: 22, fiber_g: 2 },
@@ -927,6 +934,9 @@ test('Photo scanner rejects broken files, recovers after quota errors and discar
   await expect(page.getByText(/Слишком много запросов/)).toBeVisible();
   await page.getByText(/Проанализировать еду/).click();
   await expect(page.getByText('Сохранить в дневник', { exact: true })).toBeVisible();
+  await page.getByLabel('Омлет, г').fill('150');
+  await expect(page.getByLabel('ккал', { exact: true })).toHaveValue('150');
+  await expect(page.getByLabel('Белки, г', { exact: true })).toHaveValue('7.5');
   await page.getByLabel('Удалить фото 1', { exact: true }).click();
   await expect(page.getByText('Сохранить в дневник', { exact: true })).toHaveCount(0);
   await expect(page.getByText(/Проанализировать еду/)).toBeVisible();
@@ -1960,7 +1970,15 @@ test('Favorite photos stay local until requested and analysis can be retried', a
   await expect(title).toHaveValue('Тестовый завтрак');
   expect(getRow()).toBeNull();
   const icons = page.getByRole('group', { name: 'Иконка блюда' });
-  await expect(icons.locator('button svg')).toHaveCount(30);
+  const illustrations = icons.locator('button img');
+  await expect(illustrations).toHaveCount(30);
+  await expect
+    .poll(() =>
+      illustrations.evaluateAll((images) =>
+        images.every((image) => (image as HTMLImageElement).naturalWidth > 0),
+      ),
+    )
+    .toBe(true);
   const apple = icons.getByRole('button', { name: 'Яблоко' });
   await apple.click();
   await expect(apple).toHaveAttribute('aria-pressed', 'true');
@@ -2715,4 +2733,23 @@ test('Program editor, searchable sheets and AI day preview preserve linked data'
   await expect(page.getByText(/Программа изменилась на другом устройстве/)).toBeVisible();
   expect(requests[1].revision).toBe(1);
   expect(errors).toEqual([]);
+});
+
+test('Profile activity changes the visible daily budget', async ({ page }) => {
+  await openDiary(page);
+  await page.getByTitle('Профиль и настройки').click();
+  const profile = page.getByRole('dialog', { name: 'Профиль и цели' });
+  await profile.locator('#fit-age').fill('30');
+  await profile.locator('#fit-weight').fill('80');
+  await profile.locator('#fit-height').fill('180');
+  await profile.locator('#fit-goal').click();
+  await page.getByRole('option', { name: 'Поддержание формы' }).click();
+  await profile.locator('#fit-activity').click();
+  await page.getByRole('option', { name: /Легкая/ }).click();
+  await expect(profile.locator('#fit-calories')).toHaveValue('2448');
+  await profile.locator('#fit-activity').click();
+  await page.getByRole('option', { name: /Умеренная/ }).click();
+  await expect(profile.locator('#fit-calories')).toHaveValue('2759');
+  await profile.getByRole('button', { name: 'Сохранить', exact: true }).click();
+  await expect(page.locator('.fit-energy summary small').first()).toHaveText(/из 2\s759/);
 });

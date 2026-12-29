@@ -1,3 +1,4 @@
+import {calculateKbzhu} from './nutrition';
 import {
   UserProfile,
   MealLog,
@@ -54,6 +55,7 @@ export const DEFAULT_WORKOUT_PLAN: WorkoutPlan = {
   ],
 };
 
+const initialTargets = calculateKbzhu(26,'male',78.5,180,'moderate','lose',0.6);
 export const DEFAULT_PROFILE: UserProfile = {
   id: 'profile_1',
   user_id: 'default_user',
@@ -68,14 +70,9 @@ export const DEFAULT_PROFILE: UserProfile = {
   weekly_loss_rate_kg: 0.6,
   city: 'Москва',
   workout_venue: 'gym',
-  target_calories: 2400,
-  macros: {
-    proteins_g: 160,
-    fats_g: 80,
-    carbs_g: 260,
-    fiber_g: 30,
-  },
-  water_ml: 2500,
+  target_calories: initialTargets.target_calories,
+  macros: initialTargets.macros,
+  water_ml: initialTargets.water_ml,
   daily_steps: 8000,
   workout_plan: DEFAULT_WORKOUT_PLAN,
 };
@@ -295,117 +292,7 @@ export function getDefaultProfileForEmail(userEmail?: string): UserProfile {
   };
 }
 
-export function calculateKbzhu(
-  age: number,
-  gender: 'male' | 'female',
-  weight_kg: number,
-  height_cm: number,
-  activity_level:
-    'sedentary' | 'light' | 'moderate' | 'high' | 'extreme' | 'low' | 'medium' | 'very_high' = 'moderate',
-  goal: 'lose' | 'maintain' | 'gain' = 'lose',
-  weekly_loss_rate_kg: number = 0.6,
-) {
-  const safeAge = Number(age) || 25;
-  const safeWeight = Number(weight_kg) || 70;
-  const safeHeight = Number(height_cm) || 175;
-  const safeRate = Number(weekly_loss_rate_kg) || 0.6;
-  const safeGoal = goal || 'lose';
-  const safeGender: 'male' | 'female' = gender === 'female' ? 'female' : 'male';
-
-  // 1. Базовый обмен веществ (BMR) по формуле Миффлина — Сан-Жеора:
-  // Мужчины: BMR = (10 * weight) + (6.25 * height) - (5 * age) + 5
-  // Женщины: BMR = (10 * weight) + (6.25 * height) - (5 * age) - 161
-  let bmr: number;
-  if (safeGender === 'male') {
-    bmr = 10 * safeWeight + 6.25 * safeHeight - 5 * safeAge + 5;
-  } else {
-    bmr = 10 * safeWeight + 6.25 * safeHeight - 5 * safeAge - 161;
-  }
-
-  // 2. Учет активности (TDEE):
-  // 'low' / 'sedentary' (сидячий): 1.2
-  // 'medium' / 'light' / 'moderate' (тренировки 2-3 раза в неделю): 1.375
-  // 'high' / 'active' (тренировки 4-5 раз): 1.55
-  // 'very_high' / 'extreme' (ежедневные нагрузки): 1.725
-  let activityMultiplier = 1.375;
-  const act = String(activity_level).toLowerCase();
-  if (act === 'sedentary' || act === 'low') {
-    activityMultiplier = 1.2;
-  } else if (act === 'light' || act === 'medium' || act === 'moderate') {
-    activityMultiplier = 1.375;
-  } else if (act === 'high' || act === 'active') {
-    activityMultiplier = 1.55;
-  } else if (act === 'extreme' || act === 'very_high') {
-    activityMultiplier = 1.725;
-  }
-
-  const tdee = bmr * activityMultiplier;
-
-  // 3. Разделение профицита/дефицита по целям и полу:
-  // Похудение:
-  //   Мужчины: TDEE - 500 ккал
-  //   Женщины: TDEE - 300 ккал (девушкам нельзя делать слишком жесткий дефицит)
-  // Поддержание формы: TDEE (без изменений)
-  // Набор массы:
-  //   Мужчины: TDEE + 400 ккал (в диапазоне 300-500 ккал)
-  //   Женщины: TDEE + 200 ккал (достаточно для качественного набора без лишнего жира)
-  let calories = tdee;
-  if (safeGoal === 'lose') {
-    if (safeGender === 'male') {
-      // Масштабируем дефицит при изменении ползунка темпа (базовый темп 0.6 -> -500 ккал)
-      const maleDeficit = Math.round((safeRate / 0.6) * 500);
-      calories = Math.max(1500, tdee - maleDeficit);
-    } else {
-      // Женский дефицит: базовый -300 ккал
-      const femaleDeficit = Math.round((safeRate / 0.6) * 300);
-      calories = Math.max(1200, tdee - femaleDeficit);
-    }
-  } else if (safeGoal === 'gain') {
-    if (safeGender === 'male') {
-      calories = tdee + 400;
-    } else {
-      calories = tdee + 200;
-    }
-  } else {
-    // 'maintain'
-    calories = tdee;
-  }
-
-  const target_calories = Math.round(calories) || 2000;
-
-  // 4. Расчет БЖУ от финальных калорий:
-  // Белки: 1.8г на 1 кг веса для мужчин, 1.6г на 1 кг для женщин
-  const proteinPerKg = safeGender === 'female' ? 1.6 : 1.8;
-  const proteins_g = Math.round(safeWeight * proteinPerKg) || (safeGender === 'female' ? 90 : 140);
-
-  // Жиры: 1г на 1 кг веса (минимум 45г для женщин для гормонального здоровья, минимум 50г для мужчин)
-  const minFats = safeGender === 'female' ? 45 : 50;
-  const fats_g = Math.max(minFats, Math.round(safeWeight * 1.0));
-
-  // Углеводы: все оставшиеся калории (1г белка = 4 ккал, 1г жира = 9 ккал, 1г углеводов = 4 ккал)
-  const caloriesFromProtein = proteins_g * 4;
-  const caloriesFromFat = fats_g * 9;
-  const remainingCaloriesForCarbs = Math.max(0, target_calories - caloriesFromProtein - caloriesFromFat);
-  const carbs_g = Math.max(30, Math.round(remainingCaloriesForCarbs / 4));
-
-  // Клетчатка: ~14г на 1000 ккал (25-35г)
-  const fiber_g = Math.min(40, Math.max(25, Math.round(target_calories * 0.014))) || 25;
-
-  // Вода: 35 мл на 1 кг веса
-  const water_ml = Math.round(safeWeight * 35) || 2000;
-
-  return {
-    target_calories,
-    macros: {
-      proteins_g,
-      fats_g,
-      carbs_g,
-      fiber_g,
-    },
-    water_ml,
-  };
-}
-
+export { calculateKbzhu };
 // Calculate dynamic daily calorie and macro target per day of week (Zig-zag cycling)
 export function getDailyTargetForDate(
   dateStr: string,
@@ -447,6 +334,8 @@ export function getDailyTargetForDate(
     offset,
   };
 }
+
+
 
 // Local Storage Wrappers
 export function loadProfile(userEmail?: string): UserProfile {

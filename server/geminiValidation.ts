@@ -1,3 +1,4 @@
+import { mealTotals } from '../src/lib/mealTotals.js';
 import { z } from 'zod';
 
 const text = z.string().trim().min(1);
@@ -16,12 +17,29 @@ const recipe = meal.extend({
   why_it_fits_goal: text,
   health_score: grams.max(10).optional(),
 });
-export const analysis = meal.extend({
-  macros,
-  confidence: z.number().min(0).max(1),
-  health_tip: z.string(),
-  health_score: grams.max(10).optional(),
+const portion = z.object({
+  name: text,
+  grams: grams.positive().max(5000),
+  per100: macros.extend({ calories: grams.max(910) }).refine((m) => {
+    const mass = m.proteins_g + m.carbs_g + m.fats_g;
+    const energy = 4 * (m.proteins_g + m.carbs_g) + 9 * m.fats_g;
+    // Allow rounding, fibre and label conventions.
+    return (
+      mass <= 103 &&
+      m.fiber_g <= 100 &&
+      Math.abs(energy - m.calories) <= Math.max(15, energy * 0.2, 4 * m.fiber_g)
+    );
+  }),
 });
+export const analysis = meal
+  .omit({ calories: true })
+  .extend({
+    components: z.array(portion).min(1).max(30),
+    confidence: grams.max(1),
+    health_tip: z.string(),
+  })
+  .transform((value) => ({ ...value, ...mealTotals(value.components) }))
+  .refine((value) => value.calories > 0);
 export const entry = z.discriminatedUnion('type', [
   z.object({ type: z.literal('food'), explanation: text, meal: meal.extend(macros.shape) }),
   z.object({
