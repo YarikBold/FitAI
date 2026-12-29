@@ -2902,7 +2902,7 @@ test('Fasting timer separates active goals from future plans and displays the ac
   await page.locator('#fasting-plan-selector-btn').click();
   await menu.getByRole('button', { name: '14:10' }).click();
   await menu.getByLabel('Уменьшить на 1 час').click();
-  await expect(menu.getByRole('slider')).toHaveValue('13');
+  await expect(menu.getByRole('slider', { name: 'Часы голодания' })).toHaveValue('13');
   await capture('timer-plan', '.fast-dialog');
   await menu.getByText('Сохранить 13:11').click();
   await expect.poll(() => getRow()?.payload.profile.preferred_fasting_plan).toBe('13:11');
@@ -3152,5 +3152,191 @@ test('Weight chart tracks daily readings and the history preserves every measure
       .locator('.diary-editor')
       .screenshot({ path: process.env.FITAI_SCREENSHOTS + '/mass-direct.png', animations: 'disabled' });
   await page.getByLabel('Закрыть замеры').click();
+  expect(errors).toEqual([]);
+});
+
+test('Arc dials follow pointer movement, keep the timer and steps as drafts and support keyboard input', async ({
+  page,
+  browserName,
+}) => {
+  const { getRow, errors } = await openDiary(page);
+  await page.setViewportSize({ width: 390, height: 812 });
+  await page.getByTitle('Тёмная тема').click();
+  await expect.poll(() => getRow()?.payload.profile.is_dark_mode).toBe(true);
+  const before = structuredClone(getRow());
+  const shot = async (name: string, selector: string) => {
+    if (process.env.FITAI_SCREENSHOTS)
+      await page
+        .locator(selector)
+        .screenshot({
+          path: process.env.FITAI_SCREENSHOTS + '/arc-' + name + '-' + browserName + '.png',
+          animations: 'disabled',
+        });
+  };
+  const arc = async (mode: 'steps' | 'hours') => {
+    const hours = mode === 'hours';
+    const node = page.locator(hours ? '.fast-dial' : '.step-arc');
+    await node.scrollIntoViewIfNeeded();
+    const box = (await node.boundingBox())!;
+    const point = (degree: number) => {
+      const a = (degree * Math.PI) / 180;
+      const r = box.width * (hours ? 50 / 132 : 115 / 296);
+      return {
+        x: box.x + box.width / 2 + r * Math.sin(a),
+        y: box.y + box.height * (hours ? 0.5 : 144 / 174) - r * Math.cos(a),
+      };
+    };
+    const tap = async (angle: number) => {
+      const p = point(angle);
+      await page.mouse.click(p.x, p.y);
+    };
+    const drag = async (from: number, to: number) => {
+      const start = point(from);
+      await page.mouse.move(start.x, start.y);
+      await page.mouse.down();
+      for (let i = 1; i <= 16; i++) {
+        const p = point(from + (i * (to - from)) / 16);
+        await page.mouse.move(p.x, p.y);
+      }
+      await expect(node).toHaveAttribute('data-dragging', 'true');
+      await expect(node.locator('.arc-hand')).toHaveCSS('transition-duration', '0s');
+      await page.mouse.up();
+      await expect(node).not.toHaveAttribute('data-dragging', 'true');
+    };
+    return { node, drag, tap };
+  };
+  await page.getByTitle('Добавить запись').click();
+  await page.locator('[data-entry-key=steps]').click();
+  await page
+    .locator('.fit-entry-card')
+    .evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)).then(() => {}));
+  const steps = await arc('steps');
+  const input = page.getByLabel('Шагов за день');
+  const goal = Number(await steps.node.getAttribute('aria-valuemax'));
+  await steps.tap(0);
+  await expect(input).toHaveValue(String(goal / 2));
+  await steps.drag(0, 90);
+  await expect(input).toHaveValue(String(goal));
+  await steps.drag(90, -45);
+  await expect(input).toHaveValue(String(goal / 4));
+  await steps.node.press('Home');
+  await expect(input).toHaveValue('0');
+  await steps.node.press('End');
+  await page.getByLabel('Добавить 500 шагов').click();
+  await expect(input).toHaveValue(String(goal + 500));
+  await input.fill('5432');
+  await input.blur();
+  await shot('steps', '.fit-entry-card');
+  await page.getByLabel('К способам записи').click();
+  await closeAddMenu(page);
+  await page.getByTitle('Настроить часы и схему голодания').click();
+  const menu = page.getByRole('dialog', { name: 'Схема голодания' });
+  await menu.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)).then(() => {}));
+  const dial = await arc('hours');
+  const range = menu.getByRole('slider', { name: 'Часы голодания' });
+  await dial.tap(180);
+  await expect(range).toHaveValue('12');
+  await dial.drag(180, 270);
+  await expect(range).toHaveValue('18');
+  await expect(menu.getByRole('button', { name: '18:6', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await dial.drag(270, 375);
+  await expect(range).toHaveValue('24');
+  await dial.drag(360, 110);
+  await expect(range).toHaveValue('8');
+  await dial.node.press('ArrowUp');
+  await expect(range).toHaveValue('9');
+  await range.press('ArrowRight');
+  await expect(dial.node).toHaveAttribute('aria-valuenow', '10');
+  await menu.getByRole('button', { name: '16:8', exact: true }).click();
+  await expect(dial.node).toHaveAttribute('aria-valuenow', '16');
+  await shot('plan', '.fast-dialog');
+  await page.setViewportSize({ width: 320, height: 500 });
+  await shot('compact', '.fast-dialog');
+  expect(await menu.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+  expect(getRow()).toEqual(before);
+  await page.setViewportSize({ width: 390, height: 812 });
+  await page.getByTitle('Профиль и настройки').click();
+  const profile = page.getByRole('dialog', { name: 'Профиль и цели' });
+  await profile
+    .locator('.fast-dial')
+    .evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+  const embedded = await arc('hours');
+  await embedded.drag(240, 195);
+  await expect(profile.getByRole('slider', { name: 'Часы голодания' })).toHaveValue('13');
+  await shot('profile', '.fit-profile .fast-plan');
+  expect(getRow()).toEqual(before);
+  expect(errors).toEqual([]);
+});
+
+test('Arc dials capture touch around the curve without dismissing the sheet or scrolling', async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName !== 'chromium', 'Native touch injection uses Chromium');
+  const { getRow, errors } = await openDiary(page);
+  await page.setViewportSize({ width: 320, height: 560 });
+  const device = await page.context().newCDPSession(page);
+  const rotate = async (hours: boolean, from: number, to: number, cancel = false) => {
+    const node = page.locator(hours ? '.fast-dial' : '.step-arc');
+    await node.scrollIntoViewIfNeeded();
+    const box = (await node.boundingBox())!;
+    const radius = box.width * (hours ? 50 / 132 : 115 / 296);
+    for (let i = 0; i <= 12; i++) {
+      const a = ((from + ((to - from) * i) / 12) * Math.PI) / 180;
+      await device.send('Input.dispatchTouchEvent', {
+        type: i ? 'touchMove' : 'touchStart',
+        touchPoints: [
+          {
+            x: box.x + box.width / 2 + radius * Math.sin(a),
+            y: box.y + box.height * (hours ? 0.5 : 144 / 174) - radius * Math.cos(a),
+            id: 1,
+          },
+        ],
+      });
+    }
+    await expect(node).toHaveAttribute('data-dragging', 'true');
+    await device.send('Input.dispatchTouchEvent', {
+      type: cancel ? 'touchCancel' : 'touchEnd',
+      touchPoints: [],
+    });
+    await expect(node).not.toHaveAttribute('data-dragging', 'true');
+  };
+  await page.getByTitle('Записать шаги').click();
+  const sheet = page.locator('.fit-sheet');
+  await sheet.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)).then(() => {}));
+  const field = page.getByLabel('Шагов за день');
+  const max = Number(await page.locator('.step-arc').getAttribute('aria-valuemax'));
+  await rotate(false, -90, 0);
+  await expect(field).toHaveValue(String(max / 2));
+  await rotate(false, 0, 90, true);
+  await expect(field).toHaveValue(String(max / 2));
+  await rotate(false, 0, 90);
+  await expect(field).toHaveValue(String(max));
+  await expect(page.locator('[data-pull-ready]')).toHaveCount(0);
+  expect(getRow()).toBeNull();
+  await sheet.getByRole('button', { name: 'Сохранить', exact: true }).click();
+  await expect.poll(() => Object.values(getRow()?.payload.steps || {})).toEqual([max]);
+  await expect(sheet).toHaveCount(0);
+  await page.getByTitle('Настроить часы и схему голодания').click();
+  const dialog = page.locator('.fast-dialog');
+  await dialog.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)).then(() => {}));
+  const top = await dialog.evaluate((el) => el.scrollTop);
+  await rotate(true, 240, 135);
+  await expect(page.getByLabel('Часы голодания')).toHaveValue('9');
+  expect(await dialog.evaluate((el) => el.scrollTop)).toBe(top);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  // The shared reduced-motion rule uses 0.01ms for transitions.
+  await expect
+    .poll(() =>
+      dialog.locator('.arc-hand').evaluate((el) => parseFloat(getComputedStyle(el).transitionDuration)),
+    )
+    .toBeLessThan(0.001);
+  await dialog.getByText('Сохранить 9:15').click();
+  await expect.poll(() => getRow()?.payload.profile.preferred_fasting_plan).toBe('9:15');
   expect(errors).toEqual([]);
 });

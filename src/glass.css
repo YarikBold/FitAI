@@ -1156,24 +1156,70 @@
   background: radial-gradient(ellipse at 50% 100%, #6be4a326, transparent 85%), var(--tint, #67c09914);
   border-radius: 24px;
   box-shadow: inset 0 0 0 1px var(--hair);
-  padding: 3px 0 15px;
+  padding: 0 0 15px;
 }
-.step-dial svg {
-  width: min(100%, 280px);
+.arc-dial {
+  position: relative;
+  display: grid;
+  place-items: center;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+}
+.arc-dial > * {
+  pointer-events: none;
+}
+.arc-dial svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+.arc-dial:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+.arc-dial:active {
+  cursor: grabbing;
+}
+.arc-halo {
+  opacity: 0.3;
+}
+.arc-dial:is(:focus-visible, :active, [data-dragging]) .arc-halo {
+  opacity: 0.55;
+}
+.arc-dial:is(:active, [data-dragging]) .arc-grip {
+  transform: scale(1.16);
+}
+.step-arc {
+  --dial-start: #127558;
+  --dial-end: #22afa1;
+  width: min(100%, 296px);
   grid-area: 1 / 1;
+  border-radius: 50% 50% 18px 18px;
+}
+.dark .step-arc {
+  --dial-start: #58c8cf;
+  --dial-end: #a4ffca;
 }
 .step-dial label {
+  position: relative;
+  width: min(52%, 154px);
   grid-area: 1 / 1;
   align-self: end;
   text-align: center;
   font-size: 13px;
   font-weight: 550;
   color: var(--dim);
-  padding-bottom: 2px;
+  padding-bottom: 8px;
 }
 .fitai-frame .step-dial label input {
   display: block;
   margin: auto;
+  font-variant-numeric: tabular-nums;
   font-size: clamp(30px, 9vw, 38px);
   text-align: center;
   letter-spacing: -1.6px;
@@ -1186,6 +1232,11 @@
   padding: 0;
   background: none;
   appearance: textfield;
+}
+.fitai-frame .step-dial label input:focus-visible {
+  outline: none;
+  border-radius: 0;
+  box-shadow: inset 0 -2px var(--pine);
 }
 .step-dial p {
   font-size: 13px;
@@ -1369,8 +1420,17 @@
   flex: none;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .step-dial path[stroke-dasharray] {
-    transition: stroke-dashoffset 0.45s cubic-bezier(0.15, 0.83, 0.3, 1);
+  .arc-dial:not([data-dragging]) .arc-progress {
+    transition: stroke-dashoffset 0.29s cubic-bezier(0.2, 0.82, 0.22, 1);
+  }
+  .arc-dial:not([data-dragging]) .arc-hand {
+    transition: transform 0.29s cubic-bezier(0.2, 0.82, 0.22, 1);
+  }
+  .arc-grip {
+    transition: transform 0.14s ease-out;
+  }
+  .arc-halo {
+    transition: opacity 0.16s ease-out;
   }
   .scan-beam {
     animation: scan-sweep 2.4s ease-in-out alternate 2;

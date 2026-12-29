@@ -233,31 +233,27 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 6cqi;
-  padding: 16px;
+  gap: 5cqi;
+  padding: 10px 14px;
   border-radius: 20px;
   color: #f1fff7;
   background:
     radial-gradient(circle at 18% 110%, #326e5b, transparent 60%), linear-gradient(110deg, #13362d, #123630);
 }
 .fast-dial {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 34cqi;
-  max-width: 120px;
+  --dial-start: #53daba;
+  --dial-end: #96f2d4;
+  width: 48cqi;
+  max-width: 177px;
   flex: none;
-}
-.fast-dial svg {
-  width: 100%;
-  display: block;
-}
-.fast-dial circle {
-  transition: stroke-dasharray 0.35s ease;
+  border-radius: 50%;
+  color: #e6fff6;
+  background: radial-gradient(circle, #84efc71c 0%, transparent 65%);
 }
 .fast-dial b {
   position: absolute;
-  font-size: clamp(17px, 6.6cqi, 23px);
+  font-size: clamp(17px, 6.6cqi, 25px);
+  font-variant-numeric: tabular-nums;
   letter-spacing: -0.6px;
 }
 .fast-legend {

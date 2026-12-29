@@ -1,3 +1,4 @@
+import { ArcDial } from './ArcDial';
 import { GlassLens } from './GlassSwitch';
 import { useGlassPull } from '../hooks/useGlassPull';
 import { useEntryMorph } from '../hooks/useEntryMorph';
@@ -240,7 +241,6 @@ function StepsEntry({
   const [value, setValue] = useState(steps ? String(steps) : '');
   const count = Number(value);
   const target = stepTarget > 0 ? stepTarget : 10000;
-  const fraction = Math.max(0, Math.min(1, count / target));
   const adjust = (delta: number) => setValue(String(Math.max(0, count + delta)));
   return (
     <form
@@ -252,28 +252,7 @@ function StepsEntry({
       }}
     >
       <div className="step-dial">
-        <svg aria-hidden="true" viewBox="0 0 280 148" fill="none">
-          <g strokeWidth="10" strokeLinecap="round">
-            <path d="M25 129 a115 115 0 0 1 230 0" stroke="currentColor" opacity=".12" />
-            <path
-              d="M25 129 a115 115 0 0 1 230 0"
-              pathLength="100"
-              stroke="currentColor"
-              strokeDasharray="100"
-              strokeDashoffset={100 - fraction * 100}
-            />
-          </g>
-          {Array.from({ length: 41 }, (_, i) => (
-            <path
-              key={i}
-              d={i % 5 ? 'M140 26v4' : 'M140 26v9'}
-              stroke="currentColor"
-              opacity={i <= fraction * 40 ? 1 : 0.35}
-              strokeWidth="1.5"
-              transform={`rotate(${i * 4.5 - 90} 140 129)`}
-            />
-          ))}
-        </svg>
+        <ArcDial mode="steps" max={target} value={count} onChange={(v) => setValue(String(v))} />
         <label>
           Шагов за день
           <input

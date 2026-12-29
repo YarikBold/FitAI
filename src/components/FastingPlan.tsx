@@ -1,3 +1,4 @@
+import { ArcDial } from './ArcDial';
 import { Minus, Moon, Plus, Sun } from 'lucide-react';
 import { FASTING_PLANS } from '../hooks/useFastingTimer';
 
@@ -7,32 +8,7 @@ export function FastingPlan({ hours, onChange }: { hours: number; onChange: (hou
   return (
     <div className="fast-plan">
       <div className="fast-face">
-        <div className="fast-dial" aria-hidden="true">
-          <svg viewBox="0 0 112 112">
-            <circle cx="56" cy="56" r="47" fill="none" stroke="#ffc37b" strokeWidth="9" />
-            <circle
-              cx="56"
-              cy="56"
-              r="47"
-              fill="none"
-              stroke="#75e4c3"
-              strokeWidth="10"
-              pathLength="24"
-              strokeDasharray={hours + ' 24'}
-              transform="rotate(-90 56 56)"
-            />
-            {Array.from({ length: 24 }, (_, i) => (
-              <path
-                key={i}
-                d={i % 6 ? 'M56 3V7' : 'M56 3V13'}
-                transform={'rotate(' + i * 15 + ' 56 56)'}
-                stroke="#123b36"
-                strokeWidth={i % 6 ? 1 : 2}
-              />
-            ))}
-          </svg>
-          <b>{planLabel(hours)}</b>
-        </div>
+        <ArcDial mode="hours" value={hours} max={24} onChange={onChange} />
         <div className="fast-legend">
           <div>
             <Moon size={18} />
