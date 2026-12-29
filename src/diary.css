@@ -1360,66 +1360,174 @@
   }
 }
 .fit-week {
+  --accent: #ffad79;
   display: grid;
-  gap: 12px;
-  color: var(--ink);
+  gap: 16px;
+  color: #f7fff9;
+  background: radial-gradient(ellipse at 98% 0%, #2b6253, transparent 72%), #12362e;
+  box-shadow: 0 10px 24px #12362e18;
+  border: none;
+  padding: clamp(14px, 4vw, 22px);
+}
+.fit-week[data-metric='1'] {
+  --accent: #86d6ff;
+}
+.fit-week[data-metric='2'] {
+  --accent: #b7ee94;
 }
 .fit-week h3 {
   font-weight: 650;
   font-size: 16px;
 }
-.fit-week > div {
+.fit-week .progress-switch {
   display: flex;
+  border-radius: 17px;
+  background: #051d194a;
+  padding: 4px;
+}
+.fit-week .progress-switch button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
   gap: 5px;
-}
-.fit-week > div button {
-  font-size: 13px;
-  border-radius: 12px;
-  min-height: 44px;
-  background: var(--paper);
   flex: 1;
+  font-size: 13px;
+  min-height: 44px;
+  border-radius: 13px;
+  color: #d5eee3;
+  transition:
+    background 0.22s,
+    color 0.22s;
 }
-.fit-week > div button[aria-pressed='true'] {
-  background: var(--ink);
-  color: var(--surface);
-  font-weight: bold;
+.fit-week .progress-switch [aria-pressed='true'] {
+  background: #f7fff9;
+  color: #12362e;
+  font-weight: 700;
+}
+.progress-value {
+  display: flex;
+  justify-content: space-between;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.progress-value small,
+.progress-value span {
+  display: block;
+  color: #c6dfd5;
+  font-size: 12px;
+  letter-spacing: 0;
+  font-weight: 500;
+}
+.fit-week .progress-value strong {
+  font-size: clamp(22px, 6vw, 29px);
+  line-height: 1.32;
+}
+.progress-value b {
+  display: block;
+  color: var(--accent);
+  font-size: 20px;
+  text-align: right;
+}
+.fit-bars {
+  display: flex;
+  position: relative;
 }
 .fit-week .fit-bars button {
   display: grid;
-  gap: 5px;
+  flex: 1;
   justify-items: center;
-}
-.fit-week .fit-bars button,
-.fit-week .fit-bars button[aria-pressed='true'] {
-  background: none;
-  color: var(--ink);
+  gap: 7px;
+  font-size: 12px;
+  line-height: 18px;
+  color: #c6dfd5;
 }
 .fit-bars span {
   display: flex;
   align-items: end;
-  width: 75%;
-  max-width: 29px;
-  height: 86px;
-  background: var(--hair);
-  border-radius: 8px;
+  height: 130px;
+  width: 67%;
+  max-width: 32px;
+  background: #ffffff10;
+  border-radius: 10px;
   overflow: hidden;
 }
-.fit-bars i {
-  display: block;
-  background: var(--pine);
+.fit-bars span i {
   width: 100%;
-  transition: height 0.3s;
-  border-radius: 8px;
+  border-radius: 10px;
+  background: linear-gradient(#98d9bb, #4fa486);
 }
-.fit-bars [aria-pressed='true'] i {
-  background: var(--apricot);
+.fit-week .fit-bars [aria-pressed='true'] {
+  color: var(--accent);
+  font-weight: 750;
+}
+.fit-bars [aria-pressed='true'] span {
+  outline: 1.5px solid var(--accent);
+  outline-offset: 2px;
+}
+.fit-bars [aria-pressed='true'] span i {
+  background: linear-gradient(var(--accent), color-mix(in srgb, var(--accent), #12362e 25%));
+}
+.progress-limit {
+  position: absolute;
+  width: 100%;
+  border-top: 1px dashed #ffffff80;
+  pointer-events: none;
+  z-index: 1;
 }
 .fit-week .fit-insight {
   margin: 0;
+  color: #f2fff8;
+  background: #ffffff10;
+  justify-content: space-between;
+  padding-inline: 14px;
+  min-height: 44px;
 }
-.fit-bars [aria-pressed='true'] span {
-  outline: 2px solid var(--apricot);
-  outline-offset: 1px;
+.fit-week .fit-insight svg {
+  color: var(--accent);
+}
+.fit-month .fit-chart {
+  box-shadow: 0 6px 16px #11352b06;
+}
+.fit-chart h3 {
+  color: var(--ink);
+  margin-bottom: 10px;
+}
+.progress-stat {
+  font-size: 12px;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  margin-bottom: 12px;
+}
+.progress-stat strong {
+  grid-column: 1;
+  font-size: 22px;
+  letter-spacing: -0.6px;
+  color: var(--ink);
+}
+.progress-stat span {
+  font-weight: 600;
+  background: var(--mint);
+  color: var(--pine);
+  padding: 4px 8px;
+  border-radius: 10px;
+}
+.progress-plot {
+  height: 172px;
+  min-width: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .fit-bars span i {
+    transition: height 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .progress-limit {
+    transition: bottom 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .progress-value strong,
+  .progress-plot {
+    animation: fitReveal 0.32s ease-out;
+  }
 }
 .fit-coach {
   max-width: 680px;

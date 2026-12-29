@@ -14,7 +14,13 @@ import { CalorieWidget } from './components/CalorieWidget';
 import { ActivityGrid } from './components/ActivityGrid';
 import { DailyFeed } from './components/DailyFeed';
 import { WorkoutScheduleTab } from './components/WorkoutScheduleTab';
-import { BottomSheet, DiaryNav, type DiaryTab, type SheetPage, type EntryEditor } from './components/BottomSheet';
+import {
+  BottomSheet,
+  DiaryNav,
+  type DiaryTab,
+  type SheetPage,
+  type EntryEditor,
+} from './components/BottomSheet';
 
 import { LoginScreen } from './components/LoginScreen';
 import { FoodScannerModal } from './components/FoodScannerModal';
@@ -1182,6 +1188,11 @@ function Diary({
                 <Charts
                   active={activeTab === 'stats'}
                   preview={preview === 'stats'}
+                  targets={[
+                    baseDayCalories,
+                    profile.water_ml || 2000,
+                    profile.daily_steps || profile.steps_target || 10000,
+                  ]}
                   weights={weights}
                   meals={meals}
                   email={currentUserEmail || undefined}

@@ -1,3 +1,4 @@
+import { scalePortion, mealTotals } from '../src/lib/mealTotals';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
@@ -43,6 +44,12 @@ test('Photo portions sum before rounding and inconsistent estimates are rejected
   const data = { title: 'Рис с маслом', confidence: 0.6, health_tip: '', components: [rice, oil] };
   const result = analysis.parse(data);
   assert.equal(result.calories, 285);
+  const scaled = scalePortion(result.components, 320);
+  assert.deepEqual(
+    scaled.map((c) => c.grams),
+    [300, 20],
+  );
+  assert.equal(mealTotals(scaled).calories, 570);
   assert.equal(result.macros.carbs_g, 42);
   for (const components of [
     [],

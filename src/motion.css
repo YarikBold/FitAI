@@ -164,3 +164,21 @@ img.object-cover[src^='/food/'] {
     animation-play-state: paused;
   }
 }
+
+.portion-scale {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.portion-scale input {
+  flex: 1;
+  min-width: 0;
+}
+.portion-scale button {
+  font-weight: 650;
+  min-height: 44px;
+  background: var(--mint);
+  color: var(--pine);
+  padding: 0 10px;
+  border-radius: 12px;
+}

@@ -1,4 +1,4 @@
-import { mealTotals } from '../lib/mealTotals';
+import { mealTotals, scalePortion } from '../lib/mealTotals';
 import { DiaryEditor } from './DiaryEditor';
 import { preparePhoto } from '../lib/photo';
 import { MealEstimate } from './MealEstimate';
@@ -368,6 +368,41 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
                   {analysisResult.confidence < 0.7 ? 'Низкая уверенность. Проверьте состав и вес. ' : ''}
                   Изменение веса пересчитает все значения ниже.
                 </p>
+                <div className="portion-scale" key={analysisResult.components.map((c) => c.grams).join(',')}>
+                  <input
+                    aria-label="Общий вес, г"
+                    placeholder="Общий вес, г"
+                    type="number"
+                    min={1}
+                    max={5000}
+                    inputMode="decimal"
+                    step="0.1"
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        e.currentTarget.parentElement.querySelector('button').click();
+                      }
+                    }}
+                  />
+                  <button
+                    type="button"
+                    disabled={!analysisResult.components.some((c) => c.grams > 0)}
+                    onClick={(e) => {
+                      const input = e.currentTarget.parentElement.querySelector('input');
+                      if (!input.value) {
+                        input.focus();
+                        return;
+                      }
+                      if (!input.reportValidity()) return;
+                      const components = scalePortion(analysisResult.components, input.valueAsNumber);
+                      setAnalysisResult({ ...analysisResult, components, ...mealTotals(components) });
+                      input.value = '';
+                    }}
+                  >
+                    Пересчитать
+                  </button>
+                </div>
+                <small>Укажите вес без посуды. Пропорции ингредиентов сохранятся.</small>
                 {analysisResult.components.map((item, index) => (
                   <label key={index}>
                     <span>

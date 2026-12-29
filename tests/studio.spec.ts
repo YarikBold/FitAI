@@ -934,6 +934,9 @@ test('Photo scanner rejects broken files, recovers after quota errors and discar
   await expect(page.getByText(/Слишком много запросов/)).toBeVisible();
   await page.getByText(/Проанализировать еду/).click();
   await expect(page.getByText('Сохранить в дневник', { exact: true })).toBeVisible();
+  await page.getByLabel('Общий вес, г').fill('180');
+  await page.getByRole('button', { name: 'Пересчитать', exact: true }).click();
+  await expect(page.getByLabel('Омлет, г')).toHaveValue('180');
   await page.getByLabel('Омлет, г').fill('150');
   await expect(page.getByLabel('ккал', { exact: true })).toHaveValue('150');
   await expect(page.getByLabel('Белки, г', { exact: true })).toHaveValue('7.5');

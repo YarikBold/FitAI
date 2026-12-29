@@ -15,3 +15,18 @@ export function mealTotals(items: FoodComponent[]) {
     },
   };
 }
+
+// Allocate tenths of a gram by cumulative share so rounding preserves the total.
+export function scalePortion(items: FoodComponent[], grams: number) {
+  const total = items.reduce((sum, c) => sum + c.grams, 0);
+  if (!total || !Number.isFinite(grams) || grams <= 0 || grams > 5000) return items;
+  let cumulative = 0,
+    allocated = 0;
+  return items.map((item) => {
+    cumulative += item.grams;
+    const next = Math.round((grams * 10 * cumulative) / total);
+    const part = { ...item, grams: (next - allocated) / 10 };
+    allocated = next;
+    return part;
+  });
+}
