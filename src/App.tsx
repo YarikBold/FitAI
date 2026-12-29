@@ -1153,6 +1153,7 @@ function Diary({
                     meals={dailyMeals}
                     workouts={dailyWorkouts}
                     weights={dailyWeights}
+                    weightHistory={weights}
                     favorites={favorites}
                     onDeleteMeal={handleDeleteMeal}
                     onUpdateMeal={handleUpdateMeal}

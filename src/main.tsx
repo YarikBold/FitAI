@@ -9,6 +9,7 @@ import './details.css';
 import './glass.css';
 import './motion.css';
 import './meal.css';
+import './fasting.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

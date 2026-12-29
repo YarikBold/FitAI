@@ -1,3 +1,5 @@
+import { WeightEntry } from './WeightEntry';
+import { recentWeights } from '../lib/progress';
 import { MealDetails, MealStrip, favoriteFromMeal } from './MealDetails';
 import { apiFetch } from '../lib/supabase';
 import React, { useState } from 'react';
@@ -6,7 +8,6 @@ import {
   Dumbbell,
   Trash2,
   Clock,
-  Scale,
   Sparkles,
   Plus,
   X,
@@ -35,6 +36,7 @@ interface DailyFeedProps {
   meals: MealLog[];
   workouts: WorkoutLog[];
   weights: WeightLog[];
+  weightHistory?: WeightLog[];
   favorites?: FavoriteMeal[];
   isLoading?: boolean;
   onDeleteMeal: (id: string) => void;
@@ -70,6 +72,7 @@ export const DailyFeed: React.FC<DailyFeedProps> = ({
   meals,
   workouts,
   weights,
+  weightHistory = weights,
   favorites = [],
   isLoading = false,
   onDeleteMeal,
@@ -84,6 +87,7 @@ export const DailyFeed: React.FC<DailyFeedProps> = ({
   targetMacros,
   selectedDate,
 }) => {
+  const weightRecords = React.useMemo(() => recentWeights(weightHistory), [weightHistory]);
   const [selectedId, selectMeal] = useState<string | null>(null);
   const selectedMeal = meals.find((meal) => meal.id === selectedId);
   const isFavorite = (meal: MealLog) =>
@@ -351,45 +355,14 @@ export const DailyFeed: React.FC<DailyFeedProps> = ({
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.9, x: -20, transition: { duration: 0.2 } }}
                 transition={{ duration: 0.25, ease: 'easeOut' }}
-                className="bg-white dark:bg-slate-900 rounded-2xl p-3.5 border border-slate-100 dark:border-slate-800 shadow-sm flex items-center justify-between hover:border-indigo-200 dark:hover:border-indigo-800/80 transition-all group"
+                className="fit-meal weigh-row"
               >
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-2xl bg-indigo-50 dark:bg-indigo-950/80 text-indigo-600 dark:text-indigo-400 flex items-center justify-center flex-shrink-0">
-                    <Scale className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <h3 className="text-xs font-bold text-slate-800 dark:text-slate-100">Замер веса</h3>
-                      <span className="text-[10px] bg-indigo-50 dark:bg-indigo-950/80 text-indigo-700 dark:text-indigo-300 px-2 py-0.5 rounded-full font-semibold border border-indigo-200 dark:border-indigo-800/80">
-                        Взвешивание
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-2 text-[11px] text-slate-400 dark:text-slate-500 font-medium mt-0.5">
-                      <span className="flex items-center gap-1">
-                        <Clock className="w-3 h-3 text-slate-300 dark:text-slate-600" />
-                        {formatLoggedAtTime(weight.logged_at)}
-                      </span>
-                      <span>•</span>
-                      <span>{weight.date}</span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-extrabold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/80 border border-indigo-100 dark:border-indigo-800/80 px-3 py-1 rounded-xl">
-                    {weight.weight_kg} кг
-                  </span>
-                  {onDeleteWeight && (
-                    <button
-                      type="button"
-                      onClick={() => onDeleteWeight(weight.id)}
-                      className="p-1.5 rounded-lg text-slate-300 dark:text-slate-600 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/50 transition-colors"
-                      title="Удалить замер веса"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  )}
-                </div>
+                <WeightEntry
+                  log={weight}
+                  records={weightRecords}
+                  time={weight.logged_at ? formatLoggedAtTime(weight.logged_at) : ''}
+                  remove={onDeleteWeight}
+                />
               </motion.div>
             ))}
           </AnimatePresence>

@@ -108,7 +108,8 @@ test('Local HTTP contracts with simulated Auth, Gemini, Telegram and workout sou
         ...meal,
         components: [{ name: 'Яблоко', grams: 100, per100: { ...macros, calories: 52 } }],
         confidence: 0.8,
-        health_tip: 'Пример',
+        portionBasis: 'Видно целое яблоко.',
+        uncertainty: 'Размер сложно оценить без масштаба.',
       },
     ],
     ['generate-recipe', { targetCalories: 52 }, recipe],
@@ -155,7 +156,10 @@ test('Local HTTP contracts with simulated Auth, Gemini, Telegram and workout sou
     if (name === 'parse-text-voice') {
       assert.equal(result.meal.calories, 52);
     }
-    if (name === 'analyze-food') assert.equal(result.title, 'Яблоко');
+    if (name === 'analyze-food') {
+      assert.equal(result.title, 'Яблоко');
+      assert.equal(result.health_tip, 'Видно целое яблоко.\nРазмер сложно оценить без масштаба.');
+    }
   }
   assert.equal(calls, 9);
   answer = { nutrition, workout_plan: { ...workout_plan, schedule: Array(7).fill(day) } };

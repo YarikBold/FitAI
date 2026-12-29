@@ -1,10 +1,12 @@
+import { MealNote } from './MealNote';
+import { mainContribution } from '../lib/mealComment';
 import { mealTotals, scalePortion } from '../lib/mealTotals';
 import { DiaryEditor } from './DiaryEditor';
 import { preparePhoto } from '../lib/photo';
 import { MealEstimate } from './MealEstimate';
 import { useRecognition } from '../hooks/useRecognition';
 import React, { useState, useRef } from 'react';
-import { Lightbulb, Camera, Images, X, Sparkles, Check, ScanLine, AlertCircle } from 'lucide-react';
+import { Camera, Images, X, Sparkles, Check, ScanLine, AlertCircle } from 'lucide-react';
 import { MealLog, GeminiFoodAnalysis } from '../types';
 
 function ScannerArt({ gallery }: { gallery: boolean }) {
@@ -211,6 +213,7 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
       fiber_g: Number(analysisResult.macros?.fiber_g) || 0,
       photo_url: imagesPreview[0] || undefined,
       ai_comment: analysisResult.health_tip || undefined,
+      ai_contribution: mainContribution(analysisResult),
       ingredients_g: analysisResult.components
         ?.filter((c) => c.grams > 0)
         .map(({ name, grams }) => ({ name, grams })),
@@ -434,11 +437,11 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
               macros={analysisResult.macros}
               onChange={(calories, macros) => setAnalysisResult({ ...analysisResult, calories, macros })}
             />
-            {analysisResult.health_tip && (
-              <p className="scan-comment">
-                <Lightbulb size={15} className="inline" aria-hidden="true" /> {analysisResult.health_tip}
-              </p>
-            )}
+            <MealNote
+              comment={analysisResult.health_tip}
+              contribution={mainContribution(analysisResult)}
+              confidence={analysisResult.confidence}
+            />
             <button
               className="editor-action"
               type="button"

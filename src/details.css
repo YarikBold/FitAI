@@ -297,36 +297,6 @@ html.dark .fitai-frame .bg-slate-900 {
 .fit-fasting {
   margin-top: 14px;
 }
-#fasting-banner-card {
-  background: #12362e;
-}
-#fasting-banner-card button {
-  min-height: 44px;
-}
-.fit-fast-menu {
-  z-index: 9999;
-  position: fixed;
-  inset: var(--fit-top, 0px) var(--fit-right, 0px) calc(var(--fit-offset, 0px) + var(--fit-bottom, 0px))
-    var(--fit-left, 0px);
-  height: fit-content;
-  max-height: calc(var(--fit-content, 100dvh) - 24px);
-  width: min(340px, calc(100% - var(--fit-left, 0px) - var(--fit-right, 0px) - 24px));
-  margin: auto;
-  overflow: auto;
-  overscroll-behavior: contain;
-  background: #192825;
-  color: #edf8ee;
-  border: 0;
-}
-.fit-fast-menu::backdrop {
-  background: #04151180;
-}
-.fit-fast-menu button {
-  min-height: 40px;
-}
-.fit-fast-menu input {
-  min-width: 0;
-}
 .fit-stat .fit-square {
   flex: none;
 }
@@ -336,20 +306,6 @@ html.dark .fitai-frame .bg-slate-900 {
 }
 html[data-telegram] .fit-bot {
   display: none;
-}
-@media (max-width: 380px) {
-  #fasting-banner-card > div:first-child > div:first-child > div:first-child {
-    display: none;
-  }
-  #fasting-banner-card {
-    padding: 10px;
-  }
-  #fasting-banner-card > div:first-child {
-    flex-wrap: wrap;
-  }
-  #fasting-banner-card > div:first-child > div:first-child {
-    flex: 1;
-  }
 }
 @media (min-width: 760px) {
   :where(html:not([data-telegram='desktop'])) {

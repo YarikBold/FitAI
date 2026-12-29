@@ -113,6 +113,8 @@ export function useFastingTimer(
   const [activeFast, setActiveFast] = useState<FastingLog | null>(() => loadActiveFastingLog(activeEmail));
 
   const [timeLeftMs, setTimeLeftMs] = useState<number>(0);
+  const [windowPlan, setWindowPlan] = useState('');
+  const [phaseEnd, setPhaseEnd] = useState<number>(0);
   const [elapsedMs, setElapsedMs] = useState<number>(0);
   const [progressPercent, setProgressPercent] = useState<number>(0);
   const [isGoalReached, setIsGoalReached] = useState<boolean>(false);
@@ -134,7 +136,7 @@ export function useFastingTimer(
     setFastingLogs(localLogs);
     const active = localLogs.find((l) => l.status === 'active') || null;
     setActiveFast(active);
-  }, [activeEmail, currentPlan, onSaveProfileField]);
+  }, [activeEmail]);
 
   // Initial and reactive sync
   useEffect(() => {
@@ -178,7 +180,6 @@ export function useFastingTimer(
 
     const handleVisibilityOrFocus = () => {
       if (document.visibilityState === 'visible') {
-        syncServerTime().catch(() => {});
         refreshFromStorageAndDb();
       }
     };
@@ -228,6 +229,7 @@ export function useFastingTimer(
 
         const progress = Math.min(100, Math.max(0, (elapsed / targetDuration) * 100));
 
+        setPhaseEnd(targetEndTime);
         setElapsedMs(elapsed);
         setTimeLeftMs(remaining);
         setProgressPercent(progress);
@@ -246,7 +248,11 @@ export function useFastingTimer(
         if (lastFinished && lastFinished.end_time) {
           const rawEndTime = safeParseTimeMs(lastFinished.end_time);
           const endTime = Math.min(rawEndTime, now);
-          const eatingWindowDuration = eatingHours * 3600 * 1000;
+          // A new plan applies at the next start. Keep the current window tied to its own session.
+          const windowHours = lastFinished.target_hours
+            ? Math.max(0, 24 - lastFinished.target_hours)
+            : eatingHours;
+          const eatingWindowDuration = windowHours * 3600 * 1000;
           const targetEatingEnd = rawEndTime + eatingWindowDuration;
           const elapsedEating = Math.max(0, now - endTime);
 
@@ -254,6 +260,8 @@ export function useFastingTimer(
             const remainingEating = Math.max(0, targetEatingEnd - now);
             const progress = Math.min(100, Math.max(0, (elapsedEating / eatingWindowDuration) * 100));
 
+            setWindowPlan(24 - windowHours + ':' + windowHours);
+            setPhaseEnd(targetEatingEnd);
             setElapsedMs(elapsedEating);
             setEatingWindowLeftMs(remainingEating);
             setTimeLeftMs(remainingEating);
@@ -265,6 +273,7 @@ export function useFastingTimer(
         }
 
         // Idle state
+        setPhaseEnd(0);
         setTimeLeftMs(0);
         setElapsedMs(0);
         setProgressPercent(0);
@@ -356,13 +365,12 @@ export function useFastingTimer(
     setFastingLogs(updatedLogs);
     setActiveFast(null);
     saveFastingLogs(updatedLogs, activeEmail);
-    sendNotification('fasting_open');
+    if (notifiedGoalFastIdRef.current !== activeFast.id) sendNotification('fasting_open');
   }, [activeFast, activeEmail, fastingHours, fastingLogs]);
 
   // Delete a fasting log
   const deleteFastingLog = useCallback(
     async (logId: string) => {
-      const target = fastingLogs.find((l) => l.id === logId);
       const updatedLogs = fastingLogs.filter((l) => l.id !== logId);
       setFastingLogs(updatedLogs);
       if (activeFast?.id === logId) {
@@ -405,6 +413,8 @@ export function useFastingTimer(
     currentPlan,
     fastingHours,
     eatingHours,
+    windowPlan,
+    phaseEnd,
     timeLeftMs,
     elapsedMs,
     eatingWindowLeftMs,

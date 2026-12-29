@@ -1,3 +1,5 @@
+import { FastingPlan, planLabel } from './FastingPlan';
+import { parsePlanHours } from '../hooks/useFastingTimer';
 import { macroTargets } from '../lib/nutrition';
 import { Choice } from './Choice';
 import { NotificationBanner } from './NotificationBanner';
@@ -16,8 +18,6 @@ import {
   RefreshCw,
   Check,
   Timer,
-  Minus,
-  Plus,
 } from 'lucide-react';
 import { UserProfile } from '../types';
 import { calculateKbzhu, saveProfile } from '../lib/storage';
@@ -850,81 +850,10 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               Интервальное голодание
             </h3>
 
-            {/* Presets Row */}
-            <div className="grid grid-cols-4 gap-1.5">
-              {[
-                { id: '16:8', label: '16:8' },
-                { id: '14:10', label: '14:10' },
-                { id: '18:6', label: '18:6' },
-                { id: '20:4', label: '20:4' },
-              ].map((preset) => {
-                const isSelected = (formData.preferred_fasting_plan || '16:8') === preset.id;
-                return (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    onClick={() => setFormData((prev) => ({ ...prev, preferred_fasting_plan: preset.id }))}
-                    aria-pressed={isSelected}
-                    className="fit-place"
-                  >
-                    {preset.label}
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Target Hours Custom Adjustment Slider & Stepper */}
-            {(() => {
-              const planVal = formData.preferred_fasting_plan || '16:8';
-              const parts = planVal.split(':').map((n: string) => parseInt(n.trim(), 10));
-              const currentHours = parts[0] || parseInt(planVal.replace(/\D/g, ''), 10) || 16;
-
-              const setHours = (newH: number) => {
-                const clamped = Math.max(8, Math.min(24, newH));
-                const eating = Math.max(0, 24 - clamped);
-                setFormData((prev) => ({ ...prev, preferred_fasting_plan: `${clamped}:${eating}` }));
-              };
-
-              return (
-                <div>
-                  <p>
-                    Голодание {currentHours} ч · питание {Math.max(0, 24 - currentHours)} ч
-                  </p>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setHours(currentHours - 1)}
-                      className="fit-quiet"
-                      disabled={currentHours <= 8}
-                      title="Уменьшить на 1 час"
-                    >
-                      <Minus className="w-3.5 h-3.5" />
-                    </button>
-
-                    <input
-                      type="range"
-                      min={8}
-                      max={24}
-                      step={1}
-                      value={currentHours}
-                      onChange={(e) => setHours(parseInt(e.target.value, 10))}
-                      className="min-w-0 flex-1"
-                      aria-label="Часы голодания"
-                    />
-
-                    <button
-                      type="button"
-                      onClick={() => setHours(currentHours + 1)}
-                      className="fit-quiet"
-                      disabled={currentHours >= 24}
-                      title="Увеличить на 1 час"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
-              );
-            })()}
+            <FastingPlan
+              hours={parsePlanHours(formData.preferred_fasting_plan).fastingHours}
+              onChange={(h) => setFormData((prev) => ({ ...prev, preferred_fasting_plan: planLabel(h) }))}
+            />
           </div>
 
           {!inMiniApp && <NotificationBanner />}

@@ -2787,6 +2787,7 @@ test('Scanner result keeps ingredients, calories, macros and the save action rea
   await page.getByText(/Проанализировать еду/).click();
   const panel = page.locator('.scan-editor');
   await expect(panel.locator('.scan-comment')).toBeVisible();
+  await expect(panel.locator('.meal-contribution')).toContainText('80% калорий');
   for (const width of [320, 375, 448]) {
     await page.setViewportSize({ width, height: 812 });
     const sizes = await panel.evaluate((el) =>
@@ -2874,5 +2875,157 @@ test('Meal card fits on small screens and scales saved macros', async ({ page, b
   await card.getByText('Отмена').click();
   await page.evaluate(() => window.dispatchEvent(new Event('tg-back')));
   await expect(card).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+test('Fasting timer separates active goals from future plans and displays the actual week', async ({
+  page,
+  browserName,
+}) => {
+  const { getRow, errors } = await openDiary(page);
+  const shots = process.env.FITAI_SCREENSHOTS;
+  const capture = async (name: string, locator = '.fit-fasting') => {
+    if (shots && browserName === 'chromium') {
+      if (locator === '.fit-fasting')
+        await page
+          .locator(locator)
+          .evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+      await page.locator(locator).screenshot({ path: shots + '/' + name + '.png', animations: 'disabled' });
+    }
+  };
+  await page.setViewportSize({ width: 390, height: 812 });
+  await page.getByTitle('Тёмная тема').click();
+  const banner = page.locator('#fasting-banner-card');
+  const menu = page.getByRole('dialog', { name: 'Схема голодания' });
+  await capture('timer-idle');
+  await page.locator('#fasting-plan-selector-btn').click();
+  await menu.getByRole('button', { name: '14:10' }).click();
+  await menu.getByLabel('Уменьшить на 1 час').click();
+  await expect(menu.getByRole('slider')).toHaveValue('13');
+  await capture('timer-plan', '.fast-dialog');
+  await menu.getByText('Сохранить 13:11').click();
+  await expect.poll(() => getRow()?.payload.profile.preferred_fasting_plan).toBe('13:11');
+  await page.locator('#start-fasting-btn').click();
+  await expect(banner.getByRole('timer')).toBeVisible();
+  await expect.poll(() => getRow()?.payload.fasting_logs[0]?.status).toBe('active');
+  await page.locator('#fasting-plan-selector-btn').click();
+  await menu.getByRole('button', { name: '16:8' }).click();
+  await menu.getByText('Сохранить 16:8').click();
+  await expect(banner).toContainText('Далее · 16:8');
+  await expect(page.locator('#fasting-plan-selector-btn')).toHaveText('13:11');
+  await page.locator('#end-fasting-btn').click();
+  await expect(banner).toContainText('Окно питания');
+  await expect.poll(() => getRow()?.payload.fasting_logs[0]?.status).toBe('failed');
+  await expect(banner.getByRole('timer')).toHaveText(/^(10|11):/);
+  await expect(page.locator('#fasting-plan-selector-btn')).toHaveText('13:11');
+  await capture('timer-eating');
+  const history = async (elapsed: number) => {
+    await page.evaluate((elapsed) => {
+      const hour = 3600000;
+      const logs = [elapsed, 14, 9, 16, 12, 15, 14].map((h, i) => {
+        const start = Date.now() - (24 * i + h) * hour - (i ? 7 : 0) * hour;
+        return {
+          id: 'session' + i,
+          target_hours: 14,
+          start_time: new Date(start).toISOString(),
+          end_time: new Date(start + (i ? h : 14) * hour).toISOString(),
+          status: !i ? 'active' : h >= 14 ? 'completed' : 'failed',
+        };
+      });
+      window.dispatchEvent(new CustomEvent('calzen_fasting_updated', { detail: { logs } }));
+    }, elapsed);
+  };
+  await history(6.7);
+  await expect(banner.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '47');
+  await capture('timer-active');
+  await page.getByTitle('История голодания').click();
+  const dialog = page.getByRole('dialog', { name: 'История голодания' });
+  await expect(dialog.locator('li')).toHaveCount(7);
+  await capture('timer-week', '.fast-dialog');
+  await dialog.getByText('Цель достигнута', { exact: true }).first().click();
+  await expect(dialog.locator('.fast-log')).toHaveCount(4);
+  await dialog.getByLabel('Закрыть', { exact: true }).click();
+  await history(15.5);
+  await expect(banner).toContainText('Цель достигнута');
+  await capture('timer-done');
+  await page.setViewportSize({ width: 320, height: 480 });
+  await capture('timer-small');
+  await page.locator('#fasting-plan-selector-btn').click();
+  expect(await menu.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+  await menu.getByText('История за 7 дней').click();
+  await expect(dialog).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new Event('tg-back')));
+  await expect(menu).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('Diary weight compares only earlier measurements and asks before deleting', async ({
+  page,
+  browserName,
+}) => {
+  const { getRow, errors, write } = await openDiary(page);
+  await page.getByTitle('Тёмная тема').click();
+  await expect.poll(() => getRow()?.payload.profile.is_dark_mode).toBe(true);
+  const row = getRow();
+  const weights = [84.7, 85.1, 84.8, 85.5, 85.7, 85, 86.2].map((weight_kg, i) => {
+    const date = new Date();
+    date.setDate(date.getDate() - i);
+    return {
+      weight_kg,
+      date: [
+        date.getFullYear(),
+        String(date.getMonth() + 1).padStart(2, '0'),
+        String(date.getDate()).padStart(2, '0'),
+      ].join('-'),
+      logged_at: '18:58',
+      id: 'w' + i,
+    };
+  });
+  const meals = [
+    {
+      title: 'Пельмени со сметаной',
+      meal_type: 'lunch',
+      logged_at: '18:38',
+      calories: 650,
+      proteins_g: 28,
+      fats_g: 26,
+      carbs_g: 72,
+      fiber_g: 2,
+      id: 'm1',
+      date: weights[0].date,
+      ai_comment:
+        'На тарелке около 15 пельменей, часть лежит под сметаной.\nЖирность сметаны по фото определить сложно, от неё зависит содержание жиров.',
+      ai_contribution: { name: 'Пельмени', percent: 92 },
+    },
+  ];
+  write({ ...row, version: row.version + 1, payload: { ...row.payload, weights, meals } });
+  await page.reload();
+  const weight = page.locator('.weigh-row');
+  await expect(weight).toContainText('84,7 кг');
+  await expect(weight).toContainText('−0,4 кг');
+  await expect(weight.locator('svg.weigh-trend')).toHaveCount(1);
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 812 });
+    expect(await weight.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+    if (process.env.FITAI_SCREENSHOTS && browserName === 'chromium')
+      await page.locator('.fit-feed-list').screenshot({
+        path: process.env.FITAI_SCREENSHOTS + '/weight-' + width + '.png',
+        animations: 'disabled',
+      });
+  }
+  await page.locator('.fit-product').first().click();
+  await expect(page.locator('.meal-note')).toContainText('92% калорий');
+  if (process.env.FITAI_SCREENSHOTS && browserName === 'chromium')
+    await page
+      .locator('.meal-sheet')
+      .screenshot({ path: process.env.FITAI_SCREENSHOTS + '/note.png', animations: 'disabled' });
+  await page.keyboard.press('Escape');
+  await weight.getByTitle('Удалить замер веса').click();
+  await weight.getByLabel('Отменить удаление замера').click();
+  await expect(weight).toBeVisible();
+  await weight.getByTitle('Удалить замер веса').click();
+  await weight.getByLabel('Подтвердить удаление замера').click();
+  await expect(weight).toHaveCount(0);
   expect(errors).toEqual([]);
 });

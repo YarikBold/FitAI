@@ -1,5 +1,6 @@
+import { MealNote } from './MealNote';
 import { useEffect, useRef, useState } from 'react';
-import { Check, Minus, Plus, Sparkles, Star, Trash2, X, Utensils } from 'lucide-react';
+import { Check, Minus, Plus, Star, Trash2, X, Utensils } from 'lucide-react';
 import type { MealLog, FavoriteMeal } from '../types';
 import { getFoodThumbnailUrl } from '../lib/foodImage';
 import { useTelegramBack } from '../lib/miniApp';
@@ -182,19 +183,13 @@ export function MealDetails({ meal, meta, favorite, onFavorite, onDelete, onUpda
               ))}
             </details>
           )}
-          {(meal.ai_comment || meal.health_score != null) && (
-            <section className="meal-note">
-              <h3>
-                <Sparkles size={16} />
-                Что учтено в оценке
-              </h3>
-              {meal.ai_comment && <p>{meal.ai_comment}</p>}
-              {meal.confidence != null && meal.confidence < 0.7 && (
-                <small>Низкая уверенность в распознавании</small>
-              )}
-              {meal.health_score != null && <small>Оценка ИИ · {meal.health_score}/10</small>}
-            </section>
-          )}
+          <MealNote
+            comment={meal.ai_comment}
+            contribution={meal.ai_contribution}
+            confidence={meal.confidence}
+            score={meal.health_score}
+            original={count !== 1}
+          />
         </div>
         <footer>
           {confirm ? (

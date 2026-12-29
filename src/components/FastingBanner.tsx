@@ -1,23 +1,10 @@
-import React, { useState, useRef, useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowLeft, Check, ChevronDown, History, Moon, Play, Square, Sun, Timer, X } from 'lucide-react';
+import type { UserProfile } from '../types';
 import { useTelegramBack } from '../lib/miniApp';
-import { createPortal } from 'react-dom';
-import {
-  Timer,
-  Play,
-  Square,
-  Utensils,
-  Zap,
-  Sparkles,
-  ChevronDown,
-  Check,
-  History,
-  Sliders,
-  Plus,
-  Minus,
-  RefreshCw,
-} from 'lucide-react';
-import { FASTING_PLANS, useFastingTimer, parsePlanHours } from '../hooks/useFastingTimer';
-import { UserProfile } from '../types';
+import { clockTime, hour } from '../lib/fasting';
+import { useFastingTimer } from '../hooks/useFastingTimer';
+import { FastingPlan, planLabel } from './FastingPlan';
 import { FastingHistoryModal } from './FastingHistoryModal';
 
 interface FastingBannerProps {
@@ -26,338 +13,260 @@ interface FastingBannerProps {
   onSaveProfileField?: (key: keyof UserProfile, value: any) => void;
 }
 
-export const FastingBanner: React.FC<FastingBannerProps> = ({ userEmail, profile, onSaveProfileField }) => {
+function Horizon({ night }: { night: boolean }) {
+  return (
+    <svg className="fast-horizon" viewBox="0 0 174 114" aria-hidden="true">
+      <g className="fast-stars" fill="#dcfff0">
+        <path d="M37 24l1 3 3 1-3 1-1 3-1-3-3-1 3-1zM128 46l1 3 3 1-3 1-1 3-1-3-3-1 3-1z" />
+        <circle cx="65" cy="12" r="1.5" />
+        <circle cx="49" cy="49" r="1.2" />
+        <circle cx="109" cy="17" r="1.2" />
+      </g>
+      <g className="fast-orb">
+        <circle cx="87" cy="40" r="30" fill="#eaffce" opacity=".055" />
+        <circle cx="87" cy="40" r="23" fill="#f3ffb0" opacity=".10" />
+        {night ? (
+          <path d="M86 24a16 16 0 1 0 17 20A15 15 0 0 1 86 24" fill="#fff5c3" />
+        ) : (
+          <circle cx="87" cy="40" r="15" fill="#ffd38d" />
+        )}
+      </g>
+      <path d="M0 94 49 61 62 68 87 51 98 57 115 45 148 63 174 55 V115 H0Z" fill="#528d80" />
+      <path d="M0 96 53 73 77 80 114 60 128 65 155 43 174 56 V115 H0Z" fill="#285e55" />
+      <path d="M0 97Q37 72 92 88T174 65V115H0Z" fill="#1c493f" />
+      <path d="M0 107Q43 93 98 94T174 78V115H0Z" fill="#12382f" />
+      <path
+        d="M114 87l5-8h-3l4-7h-2l4-8 4 8h-2l4 7h-3l5 8zM137 91l7-12h-4l6-10h-3l6-13 6 13h-3l6 10h-4l7 12z"
+        fill="#12382f"
+      />
+    </svg>
+  );
+}
+
+export function FastingBanner({ userEmail, profile, onSaveProfileField }: FastingBannerProps) {
+  const timer = useFastingTimer(userEmail, profile, onSaveProfileField);
   const {
-    isFasting,
     activeFast,
-    fastingLogs,
-    currentPlan,
     fastingHours,
-    eatingHours,
-    progressPercent,
+    currentPlan,
+    fastingLogs,
     isGoalReached,
-    statusText,
-    formattedTimeLeft,
-    formattedElapsed,
-    startFasting,
-    endFasting,
-    deleteFastingLog,
-    setPreferredPlan,
-    refreshFromStorageAndDb,
-  } = useFastingTimer(userEmail, profile, onSaveProfileField);
-
-  const [showPlanMenu, setShowPlanMenu] = useState(false);
-  const [showHistoryModal, setShowHistoryModal] = useState(false);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [isSyncing, setIsSyncing] = useState(false);
-  const [customHours, setCustomHours] = useState<number>(fastingHours || 16);
-  const [isCustomMode, setIsCustomMode] = useState(false);
-  useTelegramBack(showPlanMenu, () => setShowPlanMenu(false));
-  useTelegramBack(showHistoryModal, () => setShowHistoryModal(false));
-
-  const menuRef = useRef<HTMLDialogElement>(null);
-
+    isFasting,
+    eatingWindowLeftMs,
+    phaseEnd,
+  } = timer;
+  const [panel, setPanel] = useState<'plan' | 'history' | null>(null);
+  const [fromPlan, setFromPlan] = useState(false);
+  const [hours, setHours] = useState(fastingHours);
+  const [busy, setBusy] = useState(false);
+  const ref = useRef<HTMLDialogElement>(null);
+  const open = !!panel;
+  const close = () => setPanel(null);
+  const back = () => (panel === 'history' && fromPlan ? setPanel('plan') : close());
+  useTelegramBack(open, back);
   useEffect(() => {
-    setCustomHours(fastingHours || 16);
-  }, [fastingHours]);
-
-  const handleToggleMenu = () => setShowPlanMenu((prev) => !prev);
+    if (!open) return;
+    const dialog = ref.current!;
+    const before = document.documentElement.style.overflow;
+    document.documentElement.style.overflow = 'hidden';
+    dialog.showModal();
+    return () => {
+      dialog.close();
+      document.documentElement.style.overflow = before;
+    };
+  }, [open]);
   useEffect(() => {
-    if (!showPlanMenu) return;
-    const menu = menuRef.current;
-    menu?.showModal();
-    return () => menu?.close();
-  }, [showPlanMenu]);
-
-  const handleToggleFasting = async () => {
-    if (isSubmitting) return;
-    setIsSubmitting(true);
+    if (panel) ref.current?.scrollTo(0, 0);
+  }, [panel]);
+  const toggle = async () => {
+    if (busy) return;
+    setBusy(true);
     try {
-      if (isFasting) {
-        await endFasting();
-      } else {
-        await startFasting(fastingHours, currentPlan);
-      }
+      if (isFasting) await timer.endFasting();
+      else await timer.startFasting(fastingHours, currentPlan);
     } finally {
-      setIsSubmitting(false);
+      setBusy(false);
     }
   };
-
-  const handleSelectPlan = (planId: string) => {
-    const hours = parsePlanHours(planId).fastingHours;
-    setCustomHours(hours);
-    setPreferredPlan(planId);
-    setShowPlanMenu(false);
-    setIsCustomMode(false);
-  };
-
-  const handleApplyCustomHours = (hours: number) => {
-    const eating = Math.max(0, 24 - hours);
-    const planStr = `${hours}:${eating}`;
-    setCustomHours(hours);
-    setPreferredPlan(planStr);
-    setShowPlanMenu(false);
-    setIsCustomMode(false);
-  };
-
+  const eating = !isFasting && eatingWindowLeftMs > 0;
+  const active = isFasting || eating;
+  const goal = activeFast?.target_hours || fastingHours;
+  const shownPlan = isFasting ? planLabel(goal) : eating ? timer.windowPlan : currentPlan;
+  const next = active && shownPlan !== currentPlan;
+  const percent = Math.floor(timer.progressPercent);
+  const caption = isFasting
+    ? isGoalReached
+      ? 'Цель достигнута'
+      : 'Голодание'
+    : eating
+      ? 'Окно питания'
+      : 'Голодание';
+  const Icon = isGoalReached ? Check : eating ? Sun : Moon;
   return (
-    <>
-      <div className="fit-fasting">
-        <div id="fasting-banner-card" className="relative rounded-2xl overflow-hidden text-slate-100 p-3.5">
-          {/* Main Flex Row */}
-          <div className="flex items-center justify-between gap-2 relative z-10">
-            {/* Left Block: Icon + Status + Time */}
-            <div className="flex items-center gap-3 min-w-0">
-              {/* Status Icon Indicator */}
-              <div
-                className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 border transition-all duration-300 ${
-                  isFasting
-                    ? 'bg-indigo-950/90 border-indigo-500/50 text-indigo-400 shadow-[0_0_12px_rgba(99,102,241,0.3)]'
-                    : 'bg-emerald-950/90 border-emerald-500/50 text-emerald-400 shadow-[0_0_12px_rgba(16,185,129,0.25)]'
-                }`}
-              >
-                {isFasting ? <Timer className="w-4 h-4" /> : <Utensils className="w-4 h-4" />}
-              </div>
-
-              {/* Status Details */}
-              <div className="flex flex-col min-w-0">
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  <span className="text-sm font-bold text-slate-200 flex items-center gap-1.5">
-                    <span
-                      className={`w-2.5 h-2.5 rounded-full shrink-0 inline-block ${
-                        isFasting
-                          ? 'bg-indigo-400 shadow-[0_0_6px_rgba(129,140,248,0.8)]'
-                          : 'bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.8)]'
-                      }`}
-                    />
-                    <span>{statusText}</span>
-                  </span>
-
-                  {/* Plan Badge / Selector button */}
-                  <div className="relative">
-                    <button
-                      type="button"
-                      id="fasting-plan-selector-btn"
-                      onClick={handleToggleMenu}
-                      aria-expanded={showPlanMenu}
-                      className="flex items-center gap-1 px-2 rounded-xl bg-white/10 min-h-9 text-sm"
-                      title="Настроить часы и схему голодания"
-                    >
-                      <span>{currentPlan}</span>
-                      <ChevronDown className="w-2.5 h-2.5 text-slate-400" />
-                    </button>
-
-                    {/* Keep the plan selector outside the animated panel */}
-                    {showPlanMenu &&
-                      typeof document !== 'undefined' &&
-                      createPortal(
-                        <dialog
-                          ref={menuRef}
-                          onCancel={() => setShowPlanMenu(false)}
-                          onClick={(e) => {
-                            if (e.target !== e.currentTarget) return;
-                            const box = e.currentTarget.getBoundingClientRect();
-                            if (
-                              e.clientX < box.left ||
-                              e.clientX > box.right ||
-                              e.clientY < box.top ||
-                              e.clientY > box.bottom
-                            )
-                              setShowPlanMenu(false);
-                          }}
-                          aria-label="Схема голодания"
-                          className="fit-fast-menu rounded-2xl shadow-2xl p-3 text-left"
-                        >
-                          <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 px-2 py-1 border-b border-slate-800 flex items-center justify-between">
-                            <span>Схема и цель</span>
-                            <span className="text-[9px] text-indigo-400 font-semibold lowercase">
-                              цель: {fastingHours}ч
-                            </span>
-                          </div>
-
-                          {/* Standard Presets */}
-                          <div className="space-y-0.5 mt-1.5">
-                            {FASTING_PLANS.map((plan) => (
-                              <button
-                                key={plan.id}
-                                type="button"
-                                onClick={() => handleSelectPlan(plan.id)}
-                                className={`w-full text-left px-2.5 py-1.5 rounded-xl text-xs font-medium flex items-center justify-between transition-all ${
-                                  currentPlan === plan.id
-                                    ? 'bg-indigo-600/30 text-indigo-200 font-bold border border-indigo-500/30'
-                                    : 'text-slate-300 hover:bg-slate-800 hover:text-white border border-transparent'
-                                }`}
-                              >
-                                <div className="truncate pr-1">
-                                  <div className="flex items-center gap-1.5">
-                                    <span className="font-extrabold text-white">{plan.id}</span>
-                                    <span className="text-[10px] text-slate-400 font-normal">
-                                      ({plan.fastingHours}ч / {plan.eatingHours}ч)
-                                    </span>
-                                  </div>
-                                </div>
-                                {currentPlan === plan.id && (
-                                  <Check className="w-4 h-4 text-indigo-400 shrink-0 ml-1" />
-                                )}
-                              </button>
-                            ))}
-                          </div>
-
-                          {/* Custom Target Hours Adjustment Section */}
-                          <div className="mt-2 pt-2 border-t border-slate-800/90 px-1">
-                            <div className="flex items-center justify-between text-[11px] font-bold text-slate-300 mb-1.5">
-                              <span className="flex items-center gap-1">
-                                <Sliders className="w-3 h-3 text-indigo-400" />
-                                Своя цель (часы)
-                              </span>
-                              <span className="text-xs font-mono font-black text-indigo-300">
-                                {customHours}ч
-                              </span>
-                            </div>
-
-                            <div className="flex items-center gap-2 mb-2">
-                              <button
-                                type="button"
-                                onClick={() => setCustomHours((h) => Math.max(8, h - 1))}
-                                className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 flex items-center justify-center font-bold text-xs transition-colors"
-                              >
-                                <Minus className="w-3.5 h-3.5" />
-                              </button>
-
-                              <input
-                                type="range"
-                                min={8}
-                                max={24}
-                                step={1}
-                                value={customHours}
-                                onChange={(e) => setCustomHours(parseInt(e.target.value, 10))}
-                                className="flex-1 accent-indigo-500 cursor-pointer h-1.5 bg-slate-800 rounded-lg"
-                              />
-
-                              <button
-                                type="button"
-                                onClick={() => setCustomHours((h) => Math.min(24, h + 1))}
-                                className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 flex items-center justify-center font-bold text-xs transition-colors"
-                              >
-                                <Plus className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-
-                            <button
-                              type="button"
-                              onClick={() => handleApplyCustomHours(customHours)}
-                              className="w-full py-1.5 rounded-xl bg-indigo-600/80 hover:bg-indigo-600 text-white font-bold text-xs transition-colors shadow-sm"
-                            >
-                              Установить {customHours}ч ({customHours}:{Math.max(0, 24 - customHours)})
-                            </button>
-                          </div>
-
-                          {/* History shortcut in dropdown menu */}
-                          <div className="mt-2 pt-2 border-t border-slate-800/90">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setShowPlanMenu(false);
-                                setShowHistoryModal(true);
-                              }}
-                              className="w-full py-1.5 px-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
-                            >
-                              <History className="w-3.5 h-3.5 text-indigo-400" />
-                              <span>История за 7 дней</span>
-                            </button>
-                          </div>
-                        </dialog>,
-                        document.body,
-                      )}
-                  </div>
-                </div>
-
-                {/* Time display */}
-                <div className="mt-0.5">
-                  {isFasting ? (
-                    <div className="text-xs text-slate-300 flex flex-wrap items-center gap-1">
-                      <span className="text-slate-400 font-medium text-[11px]">
-                        {isGoalReached ? 'Сверх цели:' : 'Осталось:'}
-                      </span>
-                      <span className="font-semibold text-sm text-white">{formattedTimeLeft}</span>
-                      {isGoalReached && (
-                        <span className="text-[10px] text-emerald-400 font-bold bg-emerald-950/80 border border-emerald-700/60 px-1.5 py-0.5 rounded-full ml-1">
-                          Цель выполнена!
-                        </span>
-                      )}
-                    </div>
-                  ) : (
-                    <div className="text-xs text-slate-300 flex flex-wrap items-center gap-1">
-                      <span className="text-slate-400 font-medium text-[11px]">
-                        {statusText === 'Окно питания' && formattedTimeLeft !== '00:00:00'
-                          ? 'Окно закроется:'
-                          : 'Статус:'}
-                      </span>
-                      <span className="font-semibold text-sm text-white">
-                        {statusText === 'Окно питания' && formattedTimeLeft !== '00:00:00'
-                          ? formattedTimeLeft
-                          : 'Готов к старту'}
-                      </span>
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            {/* Right Block: Action Toggle Button (Start / End) */}
-            <div className="shrink-0">
-              {isFasting ? (
-                <button
-                  type="button"
-                  id="end-fasting-btn"
-                  onClick={handleToggleFasting}
-                  disabled={isSubmitting}
-                  className="px-3.5 py-1.5 rounded-full text-xs font-bold border border-rose-500/40 text-rose-300 hover:bg-rose-500/15 hover:border-rose-400 active:scale-95 transition-all flex items-center gap-1.5 shadow-sm cursor-pointer"
-                >
-                  <Square className="w-3.5 h-3.5 fill-rose-400/30 text-rose-400" />
-                  <span>Завершить</span>
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  id="start-fasting-btn"
-                  onClick={handleToggleFasting}
-                  disabled={isSubmitting}
-                  className="fit-quiet"
-                >
-                  <Play className="w-3.5 h-3.5 fill-indigo-400/40 text-indigo-300" />
-                  <span>Начать</span>
-                </button>
-              )}
-            </div>
-          </div>
-
-          {/* Bottom Progress Bar */}
-          <div className="absolute bottom-0 left-0 right-0 h-1 bg-slate-800 rounded-b-2xl overflow-hidden pointer-events-none">
-            <div
-              id="fasting-progress-bar"
-              style={{ width: `${Math.min(100, Math.max(0, progressPercent))}%` }}
-              className={`h-full transition-all duration-1000 ease-linear ${
-                isFasting
-                  ? 'bg-gradient-to-r from-cyan-400 via-indigo-500 to-purple-500 shadow-[0_0_8px_rgba(99,102,241,0.8)]'
-                  : 'bg-gradient-to-r from-amber-400 via-emerald-400 to-teal-400 shadow-[0_0_8px_rgba(52,211,153,0.7)]'
-              }`}
-            />
-          </div>
+    <div className="fit-fasting">
+      <section
+        id="fasting-banner-card"
+        className="fast-banner"
+        aria-label="Интервальное голодание"
+        data-phase={isGoalReached ? 'done' : isFasting ? 'fast' : eating ? 'meal' : 'idle'}
+      >
+        <Horizon night={!eating && !isGoalReached} />
+        <div className="fast-top">
+          <strong>
+            <Icon size={16} />
+            {caption}
+          </strong>
+          <button
+            id="fasting-plan-selector-btn"
+            title="Настроить часы и схему голодания"
+            aria-expanded={panel === 'plan'}
+            onClick={() => {
+              setHours(fastingHours);
+              setPanel('plan');
+            }}
+          >
+            {shownPlan}
+            <ChevronDown size={14} />
+          </button>
+          <button
+            title="История голодания"
+            onClick={() => {
+              setFromPlan(false);
+              setPanel('history');
+            }}
+          >
+            <History size={18} />
+          </button>
         </div>
-      </div>
-
-      {/* Fasting History & Analytics Modal */}
-      <FastingHistoryModal
-        isOpen={showHistoryModal}
-        onClose={() => setShowHistoryModal(false)}
-        fastingLogs={fastingLogs}
-        activeFast={activeFast}
-        onDeleteLog={deleteFastingLog}
-        onStartFasting={() => startFasting(fastingHours, currentPlan)}
-        onEndFasting={endFasting}
-        currentPlan={currentPlan}
-      />
-    </>
+        <div className="fast-time">
+          <b role={active ? 'timer' : undefined}>
+            {active
+              ? isGoalReached
+                ? timer.formattedElapsed
+                : timer.formattedTimeLeft
+              : fastingHours + ' ч'}
+          </b>
+          <span>
+            {isGoalReached ? 'прошло с начала' : isFasting ? 'до цели' : eating ? 'до конца окна' : 'без еды'}
+          </span>
+        </div>
+        {active && (
+          <div
+            className="fast-track"
+            role="progressbar"
+            aria-label={caption}
+            aria-valuenow={percent}
+            aria-valuemin={0}
+            aria-valuemax={100}
+          >
+            <i id="fasting-progress-bar" style={{ width: timer.progressPercent + '%' }} />
+          </div>
+        )}
+        <div className="fast-bottom">
+          <div>
+            {isFasting ? (
+              <>
+                <span>
+                  Старт <b>{clockTime(phaseEnd - goal * hour)}</b> · Цель <b>{clockTime(phaseEnd)}</b>
+                </span>
+                <small>
+                  {isGoalReached
+                    ? 'Сверх цели +' + timer.formattedTimeLeft
+                    : 'Прошло ' + timer.formattedElapsed + ' · ' + percent + '%'}
+                </small>
+              </>
+            ) : eating ? (
+              <>
+                <span>
+                  Окно до <b>{clockTime(phaseEnd)}</b>
+                </span>
+                <small>Прошло {timer.formattedElapsed}</small>
+              </>
+            ) : (
+              <>
+                <span>
+                  <Sun size={14} /> Питание · {24 - fastingHours} ч
+                </span>
+                <small>Таймер не запущен</small>
+              </>
+            )}
+            {next && <small>Далее · {currentPlan}</small>}
+          </div>
+          <button id={isFasting ? 'end-fasting-btn' : 'start-fasting-btn'} onClick={toggle} disabled={busy}>
+            {isFasting ? <Square size={13} fill="currentColor" /> : <Play size={14} fill="currentColor" />}
+            {isFasting ? 'Завершить' : 'Начать'}
+          </button>
+        </div>
+      </section>
+      {panel && (
+        <dialog
+          ref={ref}
+          className="fast-dialog"
+          data-no-swipe
+          aria-label={panel === 'plan' ? 'Схема голодания' : 'История голодания'}
+          onCancel={(e) => {
+            e.preventDefault();
+            back();
+          }}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) close();
+          }}
+        >
+          <div className="fast-sheet">
+            <header>
+              {panel === 'history' && fromPlan ? (
+                <button onClick={back} aria-label="Вернуться к схеме">
+                  <ArrowLeft size={20} />
+                </button>
+              ) : panel === 'plan' ? (
+                <Timer size={21} />
+              ) : (
+                <History size={21} />
+              )}
+              <h2>{panel === 'plan' ? 'Схема голодания' : 'История голодания'}</h2>
+              <button onClick={close} aria-label="Закрыть">
+                <X size={20} />
+              </button>
+            </header>
+            {panel === 'plan' ? (
+              <>
+                <FastingPlan hours={hours} onChange={setHours} />
+                {active && (
+                  <p className="fast-hint">
+                    Новая схема начнёт действовать при следующем запуске. Текущий таймер сохранится.
+                  </p>
+                )}
+                <button
+                  className="fast-apply"
+                  onClick={() => {
+                    if (hours !== fastingHours) timer.setPreferredPlan(planLabel(hours));
+                    close();
+                  }}
+                >
+                  <Check size={18} /> {hours === fastingHours ? 'Готово' : 'Сохранить ' + planLabel(hours)}
+                </button>
+                <button
+                  className="fast-link"
+                  onClick={() => {
+                    setFromPlan(true);
+                    setPanel('history');
+                  }}
+                >
+                  <History size={17} /> История за 7 дней
+                </button>
+              </>
+            ) : (
+              <FastingHistoryModal
+                fastingLogs={fastingLogs}
+                active={isFasting}
+                busy={busy}
+                onToggle={toggle}
+                onDeleteLog={timer.deleteFastingLog}
+              />
+            )}
+          </div>
+        </dialog>
+      )}
+    </div>
   );
-};
+}

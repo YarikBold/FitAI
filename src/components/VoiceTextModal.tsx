@@ -1,3 +1,4 @@
+import { MealNote } from './MealNote';
 import { DiaryEditor } from './DiaryEditor';
 import { MealEstimate } from './MealEstimate';
 import { useRecognition } from '../hooks/useRecognition';
@@ -223,10 +224,13 @@ export const VoiceTextModal: React.FC<VoiceTextModalProps> = ({
               {parseResult.type === 'workout' && 'Тренировка'}
               {parseResult.type === 'weight' && 'Замер веса'}
             </span>
-            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-              {parseResult.explanation}
-            </span>
+            {parseResult.type !== 'food' && (
+              <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                {parseResult.explanation}
+              </span>
+            )}
           </div>
+          {parseResult.type === 'food' && <MealNote comment={parseResult.explanation} />}
 
           {/* Food details */}
           {parseResult.type === 'food' && parseResult.meal && (
