@@ -36,8 +36,8 @@ const portion = z
     }),
   })
   .transform(({ method, quantity, gramsPerUnit, ...item }) => {
-    // A second cue may be missing, confused with a per-100 g value or use the wrong units.
     if (method === 'known') return { ...item, known: true };
+    // A second cue may be missing, confused with a per-100 g value or use the wrong units.
     // Never extrapolate it across an order of magnitude or adjust a known weight.
     if ((method !== 'volume' && method !== 'pieces') || !quantity || !gramsPerUnit) return item;
     if (method === 'volume' && gramsPerUnit > 2) return item;
@@ -50,39 +50,28 @@ const portion = z
       grams: Math.max(0.1, Math.round((item.grams * (1 - weight) + check * weight) * 10) / 10),
     };
   });
-// A coarse independent estimate for a single photographed plate. Discard unusable
-// dimensions; bound the adjustment because depth is ambiguous from one view.
-const geometry = z.object({
-  shape: z.enum(['round', 'square']),
-  widthCm: z.number().min(10).max(38),
-  coveragePct: z.number().min(1).max(100),
-  meanDepthCm: z.number().min(0.2).max(10),
-  density: z.number().min(0.05).max(1.5),
-});
+// Rounded 25th, 50th, 75th and 90th percentiles of grams / foreground area
+// from 133 eligible Nutrition5k overhead photos. See docs/portion-scale.md.
+const massPerArea = { light: 456, single: 686, mound: 933, heaped: 1201 };
 export const analysis = meal
   .omit({ calories: true })
   .extend({
-    comparisonGrams: grams.positive().max(5000).optional().catch(undefined),
-    geometry: geometry.optional().catch(undefined),
+    plateArea: grams.min(0.025).max(0.85).optional().catch(undefined),
+    layer: z.enum(['light', 'single', 'mound', 'heaped']).optional().catch(undefined),
     components: z.array(portion).min(1).max(30),
     confidence: grams.max(1),
     health_tip: z.string(),
   })
-  .transform(({ geometry: g, comparisonGrams, components: items, ...value }) => {
+  .transform(({ plateArea, layer, components: items, ...value }) => {
     let components = items.map(({ name, grams, per100 }) => ({ name, grams, per100 }));
-    if (g && !items.some((item) => 'known' in item)) {
-      const area = g.widthCm ** 2 * (g.shape === 'round' ? Math.PI / 4 : 1);
-      const volumeMass = ((area * g.coveragePct) / 100) * g.meanDepthCm * g.density;
+    if (plateArea && layer && !items.some((c) => 'known' in c)) {
       const total = components.reduce((sum, c) => sum + c.grams, 0);
-      const ratio = volumeMass / total;
-      if (ratio >= 0.2 && ratio <= 5) {
-        // With a comparable plate, require agreement of two cues to change the
-        // component estimate. One extreme depth or scale guess cannot dominate.
-        const factor = comparisonGrams
-          ? [1, ratio, comparisonGrams / total].sort((a, b) => a - b)[1]
-          : Math.sqrt(ratio);
-        const scale = Math.min(1.65, Math.max(0.55, factor));
-        components = scalePortion(components, total * scale);
+      const ratio = (plateArea * massPerArea[layer]) / total;
+      // Discard incompatible scales. Keep some weight on the ingredient
+      // estimate and bound the correction in case the foreground includes props.
+      if (ratio >= 0.25 && ratio <= 4) {
+        const factor = Math.min(1.8, Math.max(0.45, ratio ** 0.8));
+        components = scalePortion(components, total * factor);
       }
     }
     return { ...value, components, ...mealTotals(components) };

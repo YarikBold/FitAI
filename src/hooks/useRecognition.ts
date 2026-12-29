@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { apiFetch } from '../lib/supabase';
+import { measurePlate } from '../lib/plateArea';
 
 const messages: Record<number, string> = {
   401: 'Сессия истекла. Войдите в FitAI заново.',
@@ -38,6 +39,8 @@ export function useRecognition<T>(
     setBusy(true);
     const timer = window.setTimeout(() => controller.abort(), 45000);
     try {
+      if (route === 'analyze-food') body = await measurePlate(body);
+      if (controller.signal.aborted) return;
       const response = await apiFetch('/api/gemini/' + route, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

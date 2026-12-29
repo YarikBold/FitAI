@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { calculateKbzhu } from '../src/lib/nutrition';
 import { analysis } from '../server/geminiValidation';
-import { portionExamples } from '../server/portionExamples';
 import { foodArt } from '../src/lib/foodArt';
+import { plateArea, measurePlate } from '../src/lib/plateArea';
 
 test('Adult maintenance follows activity and sex, zero rate keeps maintenance', () => {
   const levels = ['sedentary', 'light', 'moderate', 'high', 'extreme'] as const;
@@ -106,35 +106,45 @@ test('Photo mass uses a bounded second measure and respects explicit weights', (
   assert.equal(mass('volume', 2, 100), 200);
 });
 
-test('Single plate geometry checks mass without altering known weights', () => {
-  const geometry = { shape: 'square', widthCm: 20, coveragePct: 50, meanDepthCm: 2, density: 1 };
+test('Overhead measurement ignores flat surfaces, peripheral clutter, notes and multiple views', async () => {
+  const image = new Uint8ClampedArray(160 * 120 * 4).fill(230);
+  assert.equal(plateArea(image, 160, 120), undefined);
+  for (let y = 40; y < 80; y++) {
+    for (let x = 60; x < 100; x++) image.set([y % 2 ? 160 : 90, 70, 20, 255], (y * 160 + x) * 4);
+    image.set([160, 70, 20, 255], (y * 160 + 2) * 4);
+  }
+  assert.equal(plateArea(image, 160, 120), 1600 / 14400);
+  image.fill(40);
+  assert.equal(plateArea(image, 160, 120), undefined);
+  for (const body of [{ imagesBase64: ['a', 'b'] }, { imagesBase64: ['a'], userNotes: '150 г' }]) {
+    assert.equal(await measurePlate(body), body);
+  }
+});
+
+test('Plate adjustment is bounded, preserves proportions and never overrides explicit weights', () => {
   const food = {
     name: 'Продукт',
     grams: 100,
-    per100: { calories: 100, proteins_g: 10, carbs_g: 15, fats_g: 0, fiber_g: 2 },
+    per100: { calories: 100, proteins_g: 10, carbs_g: 15, fats_g: 0 },
   };
-  const value = { title: 'Порция', health_tip: '', confidence: 0.6, components: [food], geometry };
-  assert.equal(analysis.parse(value).calories, 165);
-  assert.equal(analysis.parse({ ...value, geometry: { ...geometry, density: 0 } }).calories, 100);
+  const value = {
+    title: 'Порция',
+    health_tip: '',
+    confidence: 0.6,
+    components: [food],
+    layer: 'single',
+    plateArea: 0.1,
+  };
+  const result = analysis.parse(value);
+  assert.equal(result.calories, 74);
+  assert.equal(result.macros.proteins_g, 7.4);
+  assert.equal('plateArea' in result, false);
+  assert.equal(analysis.parse({ ...value, plateArea: 0.5 }).calories, 180);
+  assert.equal(analysis.parse({ ...value, plateArea: 0.04 }).calories, 45);
+  assert.equal(analysis.parse({ ...value, plateArea: 0.8 }).calories, 100);
+  assert.equal(analysis.parse({ ...value, layer: 'unknown' }).calories, 100);
+  assert.equal(analysis.parse({ ...value, plateArea: undefined }).calories, 100);
   assert.equal(analysis.parse({ ...value, components: [{ ...food, method: 'known' }] }).calories, 100);
-  assert.equal(analysis.parse({ ...value, comparisonGrams: 130 }).calories, 130);
-  assert.equal(analysis.parse({ ...value, comparisonGrams: 65 }).calories, 100);
-  assert.equal(analysis.parse({ ...value, comparisonGrams: 0 }).calories, 165);
-  assert.equal(
-    analysis.parse({ ...value, comparisonGrams: 140, components: [{ ...food, method: 'known' }] }).calories,
-    100,
-  );
-});
-
-test('Visual scale examples are separate from the target image and contain only public reference photos', () => {
-  const [images, answers] = portionExamples();
-  assert.equal(images.role, 'user');
-  assert.equal(answers.role, 'model');
-  const photos = images.parts.filter((p) => p.inlineData);
-  assert.equal(photos.length, 5);
-  assert.equal(answers.parts[0].text.split('\n').length, photos.length);
-  for (const p of photos) {
-    assert.equal(p.inlineData.mimeType, 'image/jpeg');
-    assert.ok(p.inlineData.data.startsWith('/9j/'));
-  }
+  const pair = analysis.parse({ ...value, components: [food, { ...food, grams: 50 }] }).components;
+  assert.ok(Math.abs(pair[0].grams - 2 * pair[1].grams) < 0.2);
 });
