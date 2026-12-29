@@ -27,14 +27,7 @@ import {
   ChartNoAxesColumn,
   ChevronLeft,
 } from 'lucide-react';
-import {
-  type MotionValue,
-  motion,
-  AnimatePresence,
-  useDragControls,
-  usePresence,
-  useReducedMotion,
-} from 'motion/react';
+import { type MotionValue, motion, AnimatePresence, usePresence, useReducedMotion } from 'motion/react';
 import type { MealLog } from '../types';
 import type { LiquidLens } from '../hooks/useLiquidLens';
 import { MealEstimate } from './MealEstimate';
@@ -347,10 +340,10 @@ function EntryCard({
   complete: () => void;
 }) {
   const { panel, timeline } = useEntryMorph(selection.source, closing, complete, morphDuration);
-  const pull = useGlassPull(timeline, close);
+  useGlassPull(panel, close, timeline, !closing);
   const action = selection.key;
   return (
-    <div {...pull} ref={panel} tabIndex={-1} className="fit-entry-card" data-action={action} inert={closing}>
+    <div ref={panel} tabIndex={-1} className="fit-entry-card" data-action={action} inert={closing}>
       <div className="fit-grab">
         <i />
       </div>
@@ -383,7 +376,7 @@ function EntryCard({
 
 function Sheet({ page, onClose, renderEditor, selectedDate, steps, stepTarget, onSteps, onMeal }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
-  const controls = useDragControls();
+  const sheet = useRef<HTMLDivElement>(null);
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const menu = page === 'menu';
   const [selection, select] = useState<Selection | null>(null);
@@ -413,7 +406,7 @@ function Sheet({ page, onClose, renderEditor, selectedDate, steps, stepTarget, o
     };
   }, []);
   const { present, timeline } = useAddMorph(ref, menu, reduce);
-  const pull = useGlassPull(timeline, onClose);
+  useGlassPull(sheet, onClose, menu ? timeline : undefined, present);
   const heading = menu ? 'Добавить в дневник' : 'Записать шаги';
   return (
     <motion.dialog
@@ -451,32 +444,17 @@ function Sheet({ page, onClose, renderEditor, selectedDate, steps, stepTarget, o
         </>
       )}
       <motion.div
+        ref={sheet}
         className="fit-sheet"
-        {...(menu && present && !selection ? pull : {})}
         inert={!!selection}
-        drag={menu ? false : 'y'}
-        dragListener={false}
-        dragControls={controls}
-        dragConstraints={{ top: 0, bottom: 0 }}
-        dragElastic={{ top: 0, bottom: 0.6 }}
-        dragMomentum={false}
-        onDragEnd={(_, info) => {
-          if (info.offset.y > 90 || info.velocity.y > 650) onClose();
-        }}
         initial={reduce || menu ? false : { y: 110, scale: 0.92 }}
         animate={{ y: 0, scale: 1 }}
         exit={reduce || menu ? {} : { y: 75, scale: 0.95 }}
         transition={{ type: 'spring', stiffness: 380, damping: 32 }}
       >
-        {menu ? (
-          <div className="fit-grab">
-            <i />
-          </div>
-        ) : (
-          <div className="fit-grab" onPointerDown={(e) => controls.start(e)}>
-            <i />
-          </div>
-        )}
+        <div className="fit-grab">
+          <i />
+        </div>
         <div className="fit-between">
           <div className="grow">
             <h2 id="fit-sheet-name">{heading}</h2>

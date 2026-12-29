@@ -11,6 +11,7 @@ import {
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown, Search, X, Dumbbell } from 'lucide-react';
 import { useTelegramBack } from '../lib/miniApp';
+import { useGlassPull } from '../hooks/useGlassPull';
 import '../choice.css';
 
 type Props = {
@@ -57,6 +58,7 @@ export function Choice({
   const [open, toggle] = useState(false);
   const [search, query] = useState('');
   const ref = useRef<HTMLDialogElement>(null);
+  const sheet = useRef<HTMLElement>(null);
   const uid = useId();
   const list = options.filter(
     (o) =>
@@ -64,6 +66,7 @@ export function Choice({
   );
   const close = () => toggle(false);
   useTelegramBack(open, close);
+  useGlassPull(sheet, close, undefined, open);
   useEffect(() => {
     if (!open) return;
     const dialog = ref.current!;
@@ -138,7 +141,7 @@ export function Choice({
             }}
             data-no-swipe
           >
-            <section>
+            <section ref={sheet}>
               <div className="fp-grab" />
               <header>
                 <h2>{label}</h2>

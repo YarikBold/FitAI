@@ -1037,13 +1037,13 @@
 .fit-menu-layer .fit-sheet > .fit-between,
 .fit-entry-content > .fixed > div > div:first-child,
 .fit-grab {
-  touch-action: none;
   -webkit-user-select: none;
   user-select: none;
   -webkit-touch-callout: none;
   cursor: grab;
 }
 .fit-grab {
+  touch-action: none;
   min-height: 27px;
 }
 .fit-grab i {

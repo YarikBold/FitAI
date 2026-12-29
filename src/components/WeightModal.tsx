@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { Scale, Minus, Plus, Check, Trash2 } from 'lucide-react';
 import { WeightLog } from '../types';
 import { recentWeights } from '../lib/progress';
+import { dragAxis } from '../lib/dragAxis';
 
 interface WeightModalProps {
   isOpen: boolean;
@@ -23,7 +24,9 @@ export const WeightModal: React.FC<WeightModalProps> = ({
   onSaveWeight,
   onDeleteWeight,
 }) => {
-  const drag = React.useRef<{ id: number; start: number; weight: number } | null>(null);
+  const drag = React.useRef<{ id: number; x: number; y: number; weight: number; moving: boolean } | null>(
+    null,
+  );
   const [draft, setDraft] = useState<string>();
 
   if (!isOpen) return null;
@@ -101,11 +104,21 @@ export const WeightModal: React.FC<WeightModalProps> = ({
             onPointerDown={(e) => {
               if (!e.isPrimary || e.button !== 0) return;
               e.currentTarget.setPointerCapture(e.pointerId);
-              drag.current = { id: e.pointerId, start: e.clientX, weight };
+              drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, weight, moving: false };
             }}
             onPointerMove={(e) => {
               const d = drag.current;
-              if (d?.id === e.pointerId) adjust(d.weight + Math.round((d.start - e.clientX) / 9) / 10);
+              if (!d || d.id !== e.pointerId) return;
+              if (!d.moving) {
+                const axis = dragAxis(e.clientX - d.x, e.clientY - d.y);
+                if (!axis) return;
+                if (axis === 'vertical') {
+                  drag.current = null;
+                  return;
+                }
+                d.moving = true;
+              }
+              adjust(d.weight + Math.round((d.x - e.clientX) / 9) / 10);
             }}
             onLostPointerCapture={() => {
               drag.current = null;

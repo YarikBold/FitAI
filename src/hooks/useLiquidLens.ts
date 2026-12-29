@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from 'react';
 import { animate, useTransform, useSpring, useVelocity, type MotionValue } from 'motion/react';
+import { dragAxis } from '../lib/dragAxis';
 export const spring = { type: 'spring', stiffness: 395, damping: 32, mass: 0.82 } as const;
 export const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -23,6 +24,7 @@ export function useDockDrag(
     const nav = dock.current;
     if (!nav || disabled) return;
     const items = Array.from(nav.querySelectorAll<HTMLElement>('[data-glass-item]'));
+    const inEditor = !!nav.closest('.diary-editor');
     const end = stops[stops.length - 1];
     let reduce = false;
     let drag:
@@ -70,10 +72,13 @@ export function useDockDrag(
       const d = drag;
       if (!d || e.pointerId !== d.id) return;
       if (!d.moving) {
-        // A thumb naturally arcs up a little before travelling across the bar.
-        if (Math.abs(e.clientX - d.x) < 5 && Math.abs(e.clientY - d.y) < 20) return;
+        const dx = Math.abs(e.clientX - d.x);
+        const dy = Math.abs(e.clientY - d.y);
+        // The bottom dock allows a wider arc than a switch inside a sheet.
+        const axis = dragAxis(dx, dy);
+        if (inEditor ? !axis : dx < 5 && dy < 20) return;
         swallow.current = true;
-        if (Math.abs(e.clientY - d.y) > Math.max(19, Math.abs(e.clientX - d.x) * 1.6)) {
+        if (inEditor ? axis === 'vertical' : dy > Math.max(19, dx * 1.6)) {
           finish();
           return;
         }

@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
+import { useGlassPull } from '../hooks/useGlassPull';
 import { X, type LucideIcon } from 'lucide-react';
 
 interface Props {
@@ -11,9 +12,11 @@ interface Props {
 }
 
 export function DiaryEditor({ title, subtitle, icon: Icon, closeLabel, onClose, children }: Props) {
+  const panel = useRef<HTMLDivElement>(null);
+  useGlassPull(panel, onClose);
   return (
     <div className="fixed inset-0 z-50 backdrop-blur-sm flex items-end sm:items-center justify-center">
-      <div className="diary-editor fit-food-panel bg-white w-full max-w-md overflow-y-auto">
+      <div ref={panel} className="diary-editor fit-food-panel bg-white w-full max-w-md overflow-y-auto">
         <div className="editor-header">
           <span className="editor-badge">
             <Icon size={22} strokeWidth={1.85} aria-hidden="true" />

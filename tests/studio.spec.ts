@@ -1284,6 +1284,144 @@ test('Glass follows a short pull, rebounds past rest and can be pulled again wit
   expect(errors).toEqual([]);
 });
 
+test('Pulling menu tiles and editor actions never taps them or saves a draft', async ({ page }) => {
+  const { getRow, errors } = await openDiary(page);
+  const drag = async (selector: string, distance: number) => {
+    const target = page.locator(selector);
+    await target.hover();
+    const rect = (await target.boundingBox())!;
+    await page.mouse.down();
+    await page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height / 2 + distance, { steps: 10 });
+    await page.mouse.up();
+  };
+  await page.getByTitle('Добавить запись').click();
+  const menu = page.locator('.fit-menu-layer');
+  const card = page.locator('.fit-entry-card');
+  const tile = '[data-entry-key="water"]';
+  await drag(tile, 16);
+  await expect(card).toHaveCount(0);
+  await expect
+    .poll(() =>
+      menu.locator('.fit-sheet').evaluate((el) => el.getAnimations().some((a) => a.id === 'glass-pull')),
+    )
+    .toBe(false);
+  await page.locator(tile).click();
+  await card.getByLabel('Добавить 500 мл').click();
+  await drag('.fit-entry-card .editor-action', 14);
+  await expect(card.getByLabel('Выпито за день, мл')).toHaveValue('500');
+  await drag('.meter-caption', 130);
+  await expect(card).toHaveCount(0);
+  await expect(page.locator(tile)).toBeFocused();
+  await page.locator('[data-entry-key=manual]').click();
+  await card.locator('.fit-choice').click();
+  await drag('.fit-picker [role=option]:nth-child(2)', 124);
+  await expect(page.locator('.fit-picker')).toHaveCount(0);
+  await expect(card.locator('.fit-choice')).toHaveText('Завтрак');
+  await drag('.fit-entry-card .editor-badge', 130);
+  await expect(card).toHaveCount(0);
+  await drag('[data-entry-key="camera"]', 130);
+  await expect(menu).toHaveCount(0);
+  await page.locator('.fit-stat').getByText('Вода', { exact: true }).click();
+  await drag('.meter-caption', 130);
+  await expect(page.locator('.meter-caption')).toHaveCount(0);
+  await page.getByTitle('Записать шаги').click();
+  await drag('.step-dial p', 130);
+  await expect(page.locator('.fit-sheet')).toHaveCount(0);
+  expect(getRow()).toBeNull();
+  expect(errors).toEqual([]);
+});
+
+test('Finger scrolls stay native until a fresh downward pull at the top', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'Native touch injection uses Chromium');
+  const { getRow, errors } = await openDiary(page);
+  const input = await page.context().newCDPSession(page);
+  async function swipe(x: number, y: number, dy: number, dx = 0, cancel = false) {
+    const send = (type: 'touchStart' | 'touchMove' | 'touchEnd' | 'touchCancel', x: number, y: number) =>
+      input.send('Input.dispatchTouchEvent', {
+        type,
+        touchPoints: type === 'touchEnd' || type === 'touchCancel' ? [] : [{ x, y, id: 1 }],
+      });
+    await send('touchStart', x, y);
+    for (let n = 1; n <= 10; n++) await send('touchMove', x + (dx * n) / 10, y + (dy * n) / 10);
+    await send(cancel ? 'touchCancel' : 'touchEnd', x + dx, y + dy);
+  }
+  await page.setViewportSize({ width: 320, height: 500 });
+  await page.getByTitle('Добавить запись').click();
+  const menu = page.locator('.fit-menu-layer');
+  const card = page.locator('.fit-entry-card');
+  const checkScroll = async (selector: string) => {
+    const area = page.locator(selector);
+    const rect = (await area.boundingBox())!;
+    const top = () => area.evaluate((el) => el.scrollTop);
+    await swipe(rect.x + 58, rect.y + rect.height - 35, -130);
+    await expect.poll(top).toBeGreaterThan(15);
+    await area.evaluate((el) => (el.scrollTop = 42));
+    await swipe(rect.x + 58, rect.y + 56, 149);
+    await expect.poll(top).toBeLessThan(1);
+    await expect(area).toBeVisible();
+    await expect(page.locator('[data-pull-ready]')).toHaveCount(0);
+  };
+  await menu
+    .locator('.fit-sheet')
+    .evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)).then(() => {}));
+  await checkScroll('.fit-sheet-scroll');
+  await page.locator('[data-entry-key=manual]').click();
+  await card.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)).then(() => {}));
+  await checkScroll('.fit-entry-content');
+  const title = card.getByLabel('Название блюда');
+  await title.fill('Проверка');
+  const field = (await title.boundingBox())!;
+  await swipe(field.x + 30, field.y + 16, 128);
+  await expect(title).toHaveValue('Проверка');
+  await title.blur();
+  await expect(title).not.toBeFocused();
+  await swipe(field.x + 30, field.y + 16, 125);
+  await expect(card).toHaveCount(0);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const settled = async () => {
+    await expect
+      .poll(() => card.evaluate((el) => el.getAnimations().every((a) => a.playState === 'finished')))
+      .toBe(true);
+  };
+  await page.locator('[data-entry-key=weight]').click();
+  await settled();
+  const weight = card.getByLabel('Вес за выбранный день (кг)');
+  const original = await weight.inputValue();
+  const ruler = (await card.locator('.weight-ruler').boundingBox())!;
+  await swipe(ruler.x + 180, ruler.y + 12, 45, -20);
+  await settled();
+  await expect(weight).toHaveValue(original);
+  await swipe(ruler.x + 180, ruler.y + 12, 3, -90);
+  await expect(weight).toHaveValue((Number(original) + 1).toFixed(1));
+  await swipe(ruler.x + 180, ruler.y + 12, 120, 10, true);
+  await settled();
+  await expect(weight).toHaveValue((Number(original) + 1).toFixed(1));
+  await swipe(ruler.x + 180, ruler.y + 12, 120, 10);
+  await expect(card).toHaveCount(0);
+
+  await page.locator('[data-entry-key=recipe]').click();
+  await settled();
+  const recipes = (await card.locator('.glass-switch').boundingBox())!;
+  await swipe(recipes.x + recipes.width * 0.75, recipes.y + 22, 43, -15);
+  await settled();
+  await expect(card.getByLabel('Калории на порцию')).toBeVisible();
+  await swipe(recipes.x + recipes.width * 0.25, recipes.y + 22, 2, recipes.width * 0.5);
+  await expect(card.getByLabel('Калории на порцию')).toHaveCount(0);
+  await swipe(recipes.x + 40, (await card.locator('.glass-switch').boundingBox())!.y + 22, 119);
+  await expect(card).toHaveCount(0);
+
+  await page.locator('[data-entry-key=water]').click();
+  await card.getByLabel('Добавить 500 мл').click();
+  const save = (await card.locator('.editor-action').boundingBox())!;
+  await swipe(save.x + 35, save.y + 8, 112);
+  await expect(card).toHaveCount(0);
+  const tile = (await page.locator('[data-entry-key=camera]').boundingBox())!;
+  await swipe(tile.x + 30, tile.y + 30, 130);
+  await expect(menu).toHaveCount(0);
+  expect(getRow()).toBeNull();
+  expect(errors).toEqual([]);
+});
+
 test('A quick back or downward drag returns just the editor to the menu', async ({ page }) => {
   const { errors } = await openDiary(page);
   await page.getByTitle('Добавить запись').click();
