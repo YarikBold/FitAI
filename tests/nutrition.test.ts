@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { calculateKbzhu } from '../src/lib/nutrition';
 import { analysis } from '../server/geminiValidation';
+import { portionExamples } from '../server/portionExamples';
 import { foodArt } from '../src/lib/foodArt';
 
 test('Adult maintenance follows activity and sex, zero rate keeps maintenance', () => {
@@ -116,4 +117,24 @@ test('Single plate geometry checks mass without altering known weights', () => {
   assert.equal(analysis.parse(value).calories, 165);
   assert.equal(analysis.parse({ ...value, geometry: { ...geometry, density: 0 } }).calories, 100);
   assert.equal(analysis.parse({ ...value, components: [{ ...food, method: 'known' }] }).calories, 100);
+  assert.equal(analysis.parse({ ...value, comparisonGrams: 130 }).calories, 130);
+  assert.equal(analysis.parse({ ...value, comparisonGrams: 65 }).calories, 100);
+  assert.equal(analysis.parse({ ...value, comparisonGrams: 0 }).calories, 165);
+  assert.equal(
+    analysis.parse({ ...value, comparisonGrams: 140, components: [{ ...food, method: 'known' }] }).calories,
+    100,
+  );
+});
+
+test('Visual scale examples are separate from the target image and contain only public reference photos', () => {
+  const [images, answers] = portionExamples();
+  assert.equal(images.role, 'user');
+  assert.equal(answers.role, 'model');
+  const photos = images.parts.filter((p) => p.inlineData);
+  assert.equal(photos.length, 5);
+  assert.equal(answers.parts[0].text.split('\n').length, photos.length);
+  for (const p of photos) {
+    assert.equal(p.inlineData.mimeType, 'image/jpeg');
+    assert.ok(p.inlineData.data.startsWith('/9j/'));
+  }
 });

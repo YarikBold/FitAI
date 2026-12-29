@@ -62,12 +62,13 @@ const geometry = z.object({
 export const analysis = meal
   .omit({ calories: true })
   .extend({
+    comparisonGrams: grams.positive().max(5000).optional().catch(undefined),
     geometry: geometry.optional().catch(undefined),
     components: z.array(portion).min(1).max(30),
     confidence: grams.max(1),
     health_tip: z.string(),
   })
-  .transform(({ geometry: g, components: items, ...value }) => {
+  .transform(({ geometry: g, comparisonGrams, components: items, ...value }) => {
     let components = items.map(({ name, grams, per100 }) => ({ name, grams, per100 }));
     if (g && !items.some((item) => 'known' in item)) {
       const area = g.widthCm ** 2 * (g.shape === 'round' ? Math.PI / 4 : 1);
@@ -75,7 +76,12 @@ export const analysis = meal
       const total = components.reduce((sum, c) => sum + c.grams, 0);
       const ratio = volumeMass / total;
       if (ratio >= 0.2 && ratio <= 5) {
-        const scale = Math.min(1.65, Math.max(0.55, Math.sqrt(ratio)));
+        // With a comparable plate, require agreement of two cues to change the
+        // component estimate. One extreme depth or scale guess cannot dominate.
+        const factor = comparisonGrams
+          ? [1, ratio, comparisonGrams / total].sort((a, b) => a - b)[1]
+          : Math.sqrt(ratio);
+        const scale = Math.min(1.65, Math.max(0.55, factor));
         components = scalePortion(components, total * scale);
       }
     }
