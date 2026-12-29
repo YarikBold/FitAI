@@ -352,48 +352,50 @@ html[data-telegram] .fit-bot {
   }
 }
 @media (min-width: 760px) {
-  .fitai-scroll {
-    max-width: 984px;
-    --gutter: 24px;
-  }
-  .fit-diary,
-  .fit-schedule {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-template-rows: auto auto 1fr;
-    column-gap: 22px;
-    align-items: start;
-  }
-  .fit-diary > .fit-feed {
-    grid-column: 2;
-    grid-row: 1/4;
-    margin: 0;
-  }
-  .fit-summary,
-  .fit-fasting {
-    grid-column: 1;
-  }
-  .fit-schedule > .fit-import {
-    width: 100%;
-    max-width: none;
-    grid-column: 1;
-  }
-  .fit-schedule > div.max-w-md {
-    display: contents;
-  }
-  .fit-schedule .fit-workout {
-    grid-area: 1/2/6/3;
-    margin: 0;
-  }
-  .fit-schedule .fit-training,
-  .fit-schedule-days {
-    grid-column: 1;
-  }
-  .fit-schedule {
-    grid-template-rows: repeat(4, auto) 1fr;
-  }
-  .fit-profile {
-    max-width: 540px;
+  :where(html:not([data-telegram='desktop'])) {
+    .fitai-scroll {
+      max-width: 984px;
+      --gutter: 24px;
+    }
+    .fit-diary,
+    .fit-schedule {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-rows: auto auto 1fr;
+      column-gap: 22px;
+      align-items: start;
+    }
+    .fit-diary > .fit-feed {
+      grid-column: 2;
+      grid-row: 1/4;
+      margin: 0;
+    }
+    .fit-summary,
+    .fit-fasting {
+      grid-column: 1;
+    }
+    .fit-schedule > .fit-import {
+      width: 100%;
+      max-width: none;
+      grid-column: 1;
+    }
+    .fit-schedule > div.max-w-md {
+      display: contents;
+    }
+    .fit-schedule .fit-workout {
+      grid-area: 1/2/6/3;
+      margin: 0;
+    }
+    .fit-schedule .fit-training,
+    .fit-schedule-days {
+      grid-column: 1;
+    }
+    .fit-schedule {
+      grid-template-rows: repeat(4, auto) 1fr;
+    }
+    .fit-profile {
+      max-width: 540px;
+    }
   }
 }
 

@@ -36,6 +36,11 @@ let app: WebApp | undefined;
 const backHandlers = new Set<() => void>();
 const back = () => Array.from(backHandlers).at(-1)?.();
 
+export function miniAppLink() {
+  const url = 'https://t.me/fitai_67Bot/fitai';
+  return matchMedia('(pointer: fine)').matches ? url + '?mode=compact' : url;
+}
+
 function syncBackButton() {
   if (!app?.isVersionAtLeast('6.1')) return;
   if (backHandlers.size) app.BackButton.show();
@@ -93,7 +98,8 @@ export function useTelegram() {
       app = sdk;
       // The early splash may already have set this before React mounted.
       if (sdk.isVerticalSwipesEnabled !== false) keepHeaderSwipeOnly();
-      document.documentElement.dataset.telegram = 'true';
+      const windowed = script?.dataset.windowed === 'true';
+      root.dataset.telegram = windowed ? 'desktop' : 'true';
       if (sdk.isVersionAtLeast('6.1')) sdk.BackButton.onClick(back);
       for (const [name, handler] of Object.entries(events)) sdk.onEvent?.(name, handler);
       events.themeChanged();
@@ -105,7 +111,7 @@ export function useTelegram() {
         sdk.ready();
         script.dataset.ready = 'true';
       }
-      sdk.expand();
+      if (!windowed) sdk.expand();
     }
     // Older clients may only signal resuming with document visibility.
     const onVisibility = () => {

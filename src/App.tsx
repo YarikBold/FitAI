@@ -31,7 +31,7 @@ import { recentWeights } from './lib/progress';
 
 import { useNotificationScheduler } from './hooks/useNotificationScheduler';
 import { WorkoutProvider } from './context/WorkoutContext';
-import { useTelegram, useTelegramBack } from './lib/miniApp';
+import { miniAppLink, useTelegram, useTelegramBack } from './lib/miniApp';
 import { ImportWorkouts } from './components/ImportWorkouts';
 
 import {
@@ -937,7 +937,7 @@ function Diary({
     />
   );
   const botLink = (
-    <a className="fit-bot" href="https://t.me/fitai_67Bot/fitai" target="_blank" rel="noopener noreferrer">
+    <a className="fit-bot" href={miniAppLink()} target="_blank" rel="noopener noreferrer">
       Открыть FitAI в Telegram
     </a>
   );

@@ -22,6 +22,7 @@ import { UserProfile } from '../types';
 import { calculateKbzhu, saveProfile } from '../lib/storage';
 import { generateScheduleForProfile } from '../lib/workoutSchedule';
 import { getSupabaseConfig } from '../lib/supabase';
+import { miniAppLink } from '../lib/miniApp';
 
 interface ProfileModalProps {
   isOpen: boolean;
@@ -874,7 +875,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               <>
                 <p>Откройте FitAI из Telegram, чтобы настроить напоминания.</p>
                 <a
-                  href="https://t.me/fitai_67Bot/fitai"
+                  href={miniAppLink()}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="fit-quiet"

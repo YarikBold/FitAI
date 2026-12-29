@@ -52,8 +52,19 @@
           sdk.src = 'https://telegram.org/js/telegram-web-app.js';
           // Let Telegram reveal the actual splash even on a slow bundle download.
           sdk.addEventListener('load', () => {
+            // Choose the initial window once, before ready(). Never override a
+            // later manual resize when the user returns to the Mini App.
+            const app = window.Telegram?.WebApp;
+            const platform = app?.platform || launch.get('tgWebAppPlatform');
+            const desktop =
+              ['tdesktop', 'macos', 'unigram', 'desktop'].includes(platform) ||
+              (['web', 'weba', 'webk', 'webz', 'unknown'].includes(platform) &&
+                matchMedia('(pointer: fine)').matches);
+            if (desktop) {
+              sdk.dataset.windowed = 'true';
+              if (app?.isFullscreen && app.isVersionAtLeast('8.0')) app.exitFullscreen?.();
+            }
             const reveal = () => {
-              const app = window.Telegram?.WebApp;
               if (!app || sdk.dataset.ready || !document.querySelector('#root:empty + #fit-launch')) return;
               if (app.isVersionAtLeast('7.7')) app.disableVerticalSwipes?.();
               const paper = document.documentElement.classList.contains('dark') ? '#0e1917' : '#f4f6f1';

@@ -41,6 +41,18 @@
     color 0.28s;
   padding: 0 var(--gutter);
 }
+/* Telegram owns the outer window. Keep a single readable column even if
+   the host restores a maximized window or embeds the app in a wide tab. */
+@media (min-width: 520px) {
+  html[data-telegram='desktop'] .fitai-frame {
+    background: color-mix(in srgb, var(--paper), var(--pine) 6%);
+  }
+  html[data-telegram='desktop'] .fitai-scroll {
+    box-shadow:
+      0 0 0 1px var(--hair),
+      0 0 42px #082a1d0c;
+  }
+}
 .fit-main {
   overflow-anchor: none;
   padding-bottom: calc(116px + var(--bottom));
@@ -1342,7 +1354,7 @@
   letter-spacing: -0.5px;
 }
 @media (min-width: 760px) {
-  .fit-progress-grid {
+  :where(html:not([data-telegram='desktop'])) .fit-progress-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 22px;
   }

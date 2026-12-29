@@ -128,6 +128,87 @@ setHeaderColor(c){document.documentElement.dataset.header=c},setBottomBarColor(c
   };
 }
 
+test('Desktop Telegram opens windowed once, keeps the diary compact and leaves phones expanded', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (err) => errors.push(err.message));
+  await page.route('**/*', async (route) => {
+    const url = new URL(route.request().url());
+    if (url.hostname === 'telegram.org')
+      return route.fulfill({
+        contentType: 'text/javascript',
+        body: `
+        const params = new URLSearchParams(location.hash.slice(1));
+        const root = document.documentElement;
+        const log = name => root.dataset.calls = (root.dataset.calls || '') + name;
+        window.Telegram = { WebApp: {
+          platform: params.get('tgWebAppPlatform'),
+          isFullscreen: params.has('tgWebAppFullscreen'),
+          isVersionAtLeast: v => Number(params.get('tgWebAppVersion')) >= Number(v),
+          exitFullscreen(){ log('exit '); },
+          ready(){ log('ready '); },
+          expand(){ log('expand '); },
+          BackButton:{show(){},hide(){},onClick(){},offClick(){}},
+          onEvent(name,f){window.addEventListener('tg-'+name,f)},
+          offEvent(name,f){window.removeEventListener('tg-'+name,f)}
+        }};
+      `,
+      });
+    if (url.hostname !== '127.0.0.1') return route.abort();
+    if (url.pathname.startsWith('/api/')) return route.fulfill({ json: {} });
+    return route.continue();
+  });
+  const root = page.locator('html');
+  const open = async (platform: string, full: boolean, version = '8.0') => {
+    await page.goto(
+      '/?launch=' +
+        platform +
+        '#tgWebAppPlatform=' +
+        platform +
+        '&tgWebAppVersion=' +
+        version +
+        (full ? '&tgWebAppFullscreen=1' : ''),
+    );
+    await expect(root).toHaveAttribute('data-telegram', /desktop|true/);
+  };
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await open('tdesktop', true);
+  await expect(root).toHaveAttribute('data-calls', 'exit ready ');
+  await page.getByText('Открыть демо без входа').click();
+  const column = page.locator('.fitai-scroll');
+  await expect(column).toHaveCSS('max-width', '480px');
+  for (const width of [1366, 440]) {
+    await page.setViewportSize({ width, height: 680 });
+    const box = (await column.boundingBox())!;
+    expect(box.width).toBeLessThanOrEqual(480);
+    expect(Math.abs(box.x + box.width / 2 - width / 2)).toBeLessThan(12);
+    expect(await column.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    await page.getByTitle('Добавить запись').click();
+    await expect(page.locator('.fit-sheet')).toBeVisible();
+    await closeAddMenu(page);
+  }
+  await page.evaluate(() => window.dispatchEvent(new Event('tg-activated')));
+  await expect(root).toHaveAttribute('data-calls', 'exit ready ');
+  await open('macos', false);
+  await expect(root).toHaveAttribute('data-calls', 'ready ');
+  await open('tdesktop', true, '7.7');
+  await expect(root).toHaveAttribute('data-calls', 'ready ');
+  for (const platform of ['ios', 'android']) {
+    await open(platform, true);
+    await expect(root).toHaveAttribute('data-calls', /^ready (expand )+$/);
+  }
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.goto('/');
+  await page.getByText('Открыть демо без входа').click();
+  await expect(column).toHaveCSS('max-width', '984px');
+  await expect(page.locator('.fit-bot').first()).toHaveAttribute(
+    'href',
+    'https://t.me/fitai_67Bot/fitai?mode=compact',
+  );
+  expect(errors).toEqual([]);
+});
+
 test('Launch logo paints before the app and honours Telegram colours and reduced motion', async ({
   page,
 }) => {

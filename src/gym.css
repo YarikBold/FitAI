@@ -395,18 +395,20 @@
   background-size: 230%;
 }
 @media (min-width: 760px) {
-  .gym-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 18px;
-  }
-  .gym-card,
-  .gym-hero {
-    padding: 20px;
-  }
-  .gym-view > .gym-stack:not(:has(.gym-grid)) {
-    width: 100%;
-    max-width: 650px;
-    justify-self: center;
+  :where(html:not([data-telegram='desktop'])) {
+    .gym-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 18px;
+    }
+    .gym-card,
+    .gym-hero {
+      padding: 20px;
+    }
+    .gym-view > .gym-stack:not(:has(.gym-grid)) {
+      width: 100%;
+      max-width: 650px;
+      justify-self: center;
+    }
   }
 }
 @media (max-width: 361px) {
