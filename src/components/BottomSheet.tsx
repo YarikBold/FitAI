@@ -28,7 +28,14 @@ import {
   ChartNoAxesColumn,
   ChevronLeft,
 } from 'lucide-react';
-import { type MotionValue, motion, AnimatePresence, usePresence, useReducedMotion } from 'motion/react';
+import {
+  type MotionValue,
+  motion,
+  AnimatePresence,
+  usePresence,
+  useReducedMotion,
+  useTransform,
+} from 'motion/react';
 import type { MealLog } from '../types';
 import type { LiquidLens } from '../hooks/useLiquidLens';
 import { MealEstimate } from './MealEstimate';
@@ -522,6 +529,9 @@ interface NavProps {
 
 export function DiaryNav({ tab, onTab, onAdd, future, highlight, dock, lens }: NavProps) {
   const reduce = useReducedMotion();
+  // When the glass moves beyond an end button, only its magnified copy should show.
+  const leftOpacity = useTransform(lens.edge, [-0.45, -0.08], [0, 1]);
+  const rightOpacity = useTransform(lens.edge, [0.08, 0.45], [1, 0]);
   const items = [
     { id: 'diary', label: 'Дневник', title: 'Дневник', Icon: BookOpen, action: () => onTab('diary') },
     {
@@ -547,7 +557,7 @@ export function DiaryNav({ tab, onTab, onAdd, future, highlight, dock, lens }: N
     { id: 'coach', label: 'Тренер', title: 'ИИ-Тренер', Icon: Sparkles, action: () => onTab('coach') },
   ] as const;
   return (
-    <nav ref={dock} aria-label="Разделы FitAI" className="fit-nav">
+    <motion.nav ref={dock} aria-label="Разделы FitAI" className="fit-nav" style={{ x: lens.drift }}>
       <motion.span aria-hidden="true" className="fit-nav-track" style={{ x: highlight }}>
         <span className="fit-nav-highlight">
           <span className="fit-nav-glass" />
@@ -570,9 +580,12 @@ export function DiaryNav({ tab, onTab, onAdd, future, highlight, dock, lens }: N
             <item.Icon aria-hidden="true" size={future ? 23 : 32} strokeWidth={2.5} />
           </motion.button>
         ) : (
-          <button
+          <motion.button
             key={item.id}
             className="fit-nav-item"
+            style={{
+              opacity: item.id === 'diary' ? leftOpacity : item.id === 'coach' ? rightOpacity : undefined,
+            }}
             data-glass-item
             data-tab={item.id}
             aria-current={tab === item.id ? 'page' : undefined}
@@ -582,9 +595,9 @@ export function DiaryNav({ tab, onTab, onAdd, future, highlight, dock, lens }: N
           >
             <item.Icon aria-hidden="true" />
             <span aria-hidden="true">{item.label}</span>
-          </button>
+          </motion.button>
         ),
       )}
-    </nav>
+    </motion.nav>
   );
 }

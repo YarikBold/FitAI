@@ -16,7 +16,15 @@ export function useTabSwipe(
   const position = useMotionValue(stops[index]);
   const highlight = useTransform(position, (n) => n * 20 + '%');
   const lens = useLiquidLens(position, 5);
-  const dock = useDockDrag(index, position, lens.lift, (i) => select(diaryTabs[i]), stops, disabled);
+  const dock = useDockDrag(
+    index,
+    position,
+    lens.lift,
+    (i) => select(diaryTabs[i]),
+    stops,
+    disabled,
+    lens.edge,
+  );
   const latest = useRef(select);
   const previous = useRef(index);
   const landed = useRef<DiaryTab | undefined>(undefined);

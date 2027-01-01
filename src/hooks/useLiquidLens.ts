@@ -11,6 +11,7 @@ export function useDockDrag(
   select: (next: number) => void,
   stops: readonly number[],
   disabled: boolean,
+  edge?: MotionValue<number>,
 ) {
   const dock = useRef<HTMLElement>(null);
   const swallow = useRef(false);
@@ -49,7 +50,7 @@ export function useDockDrag(
       const step = (last.left + last.width / 2 - first.left - first.width / 2) / end;
       if (step <= 0) return;
       const button = e.target instanceof Element ? e.target.closest('button') : null;
-      button?.setPointerCapture(e.pointerId);
+      (button ?? nav!).setPointerCapture(e.pointerId);
       clearTimeout(release.current);
       delete nav!.dataset.lifted;
       if (!reduce && button?.matches('[data-glass-item]')) {
@@ -88,7 +89,10 @@ export function useDockDrag(
         nav!.dataset.dragging = 'true';
         if (!reduce) nav!.dataset.lifted = 'true';
       }
-      const slot = Math.min(end, Math.max(0, (e.clientX - d.origin) / d.step));
+      const raw = (e.clientX - d.origin) / d.step;
+      const slot = Math.min(end, Math.max(0, raw));
+      // Only the dock stretches. Hit testing and the selection stay on real tabs.
+      if (!reduce) edge?.set(Math.tanh((raw - slot) * 1.55));
       const target = stops.reduce(
         (best, slotAt, i) => (Math.abs(slot - slotAt) < Math.abs(slot - stops[best]) ? i : best),
         0,
@@ -108,6 +112,7 @@ export function useDockDrag(
       if (d.moving && e?.type === 'pointerup') track(e);
       drag = undefined;
       lift.set(0);
+      edge?.set(0);
       // Keep the first rebound visible after release. A new press takes over immediately.
       const elapsed = performance.now() - d.started;
       const hold = nav!.hasAttribute('data-count') ? 105 - elapsed : d.moving ? 165 : 145 - elapsed;
@@ -159,26 +164,34 @@ export function useDockDrag(
       window.removeEventListener('blur', cancel);
       window.removeEventListener('resize', cancel);
     };
-  }, [index, position, lift, disabled, stops]);
+  }, [index, position, lift, disabled, stops, edge]);
   return dock;
 }
 
 // Keep hit testing on the finger. Only the glass has inertia: its trailing edge
 // lags, catches up and carries past the finger when the direction reverses.
 export function useLiquidLens(position: MotionValue<number>, count: number) {
+  const edge = useSpring(0, { stiffness: 540, damping: 24, mass: 0.48 });
+  const tension = useTransform(edge, Math.abs);
   const tail = useSpring(position, { stiffness: 255, damping: 12, mass: 0.72 });
   const bend = useTransform(() => Math.tanh((position.get() - tail.get()) * 1.45));
-  const centre = useTransform(() => position.get() - bend.get() * 0.19);
+  const centre = useTransform(() => position.get() - bend.get() * 0.19 + edge.get() * 0.17);
   const speed = useVelocity(position);
   const impulse = useTransform(speed, (v) => Math.min(Math.abs(v) / 10, 1));
   const ripple = useSpring(impulse, { stiffness: 340, damping: 10, mass: 0.59 });
   const lift = useSpring(0, { stiffness: 325, damping: 14, mass: 0.58 });
   return {
+    edge,
+    drift: useTransform(edge, (n) => n * 5.5),
     x: useTransform(centre, (n) => n * (100 / count) + '%'),
     lift,
-    refraction: useTransform(centre, (n) => -(n + 0.5) * (100 / count) + '%'),
-    width: useTransform(() => 1 + 0.22 * ripple.get() + Math.abs(bend.get()) * 0.09),
-    height: useTransform(ripple, (n) => 1 - n * 0.19),
+    // Let the magnified icon follow most of the pull so it stays inside the glass.
+    refraction: useTransform(() => -(centre.get() + 0.5 - edge.get() * 0.11) * (100 / count) + '%'),
+    width: useTransform(
+      () =>
+        1 + (0.22 * ripple.get() + Math.abs(bend.get()) * 0.09) * (1 - tension.get()) - 0.19 * tension.get(),
+    ),
+    height: useTransform(() => 1 - ripple.get() * 0.19 - tension.get() * 0.065),
     tilt: useTransform(bend, (n) => -5 * n),
     curve: useTransform(bend, (n) => {
       const a = 48 + n * 11;

@@ -2456,10 +2456,19 @@ test('Phone touch events drag the indicator continuously and allow native vertic
   await expect(main).toHaveAttribute('data-tab', 'schedule');
   const bar = (await page.locator('.fit-nav').boundingBox())!;
   const y = bar.y + bar.height / 2;
+  const glass = page.locator('.fit-nav .fit-lens-window');
   await touch('touchStart', 120, y);
   for (const x of [140, 180, 210, 265, 325]) await touch('touchMove', x, y);
   await expect.poll(left).toBeGreaterThan(3.6);
-  await touch('touchEnd', 325, y);
+  const rightEdge = page.viewportSize()!.width - 1;
+  await touch('touchMove', rightEdge, y);
+  await expect.poll(async () => (await glass.boundingBox())!.x).toBeGreaterThan(bar.x + bar.width - 74);
+  for (const x of [240, 150, 40, 1]) await touch('touchMove', x, y);
+  await expect.poll(left).toBeCloseTo(0, 1);
+  await expect.poll(async () => (await glass.boundingBox())!.x).toBeLessThan(bar.x - 4);
+  await expect(main).toHaveAttribute('data-tab', 'schedule');
+  for (const x of [120, 263, rightEdge]) await touch('touchMove', x, y);
+  await touch('touchEnd', rightEdge, y);
   await expect(main).toHaveAttribute('data-tab', 'coach');
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
@@ -3338,5 +3347,82 @@ test('Arc dials capture touch around the curve without dismissing the sheet or s
     .toBeLessThan(0.001);
   await dialog.getByText('Сохранить 9:15').click();
   await expect.poll(() => getRow()?.payload.profile.preferred_fasting_plan).toBe('9:15');
+  expect(errors).toEqual([]);
+});
+
+test('Dock stretches past both end tabs, resists pulling farther and settles on release', async ({
+  page,
+  browserName,
+}) => {
+  const { errors } = await openDiary(page);
+  const dock = page.locator('.fit-nav');
+  const lens = dock.locator('.fit-lens-window');
+  const main = page.locator('main.fit-main');
+  const shot = async (label: string) => {
+    if (!process.env.FITAI_SCREENSHOTS) return;
+    const { width, height } = page.viewportSize()!;
+    await page.screenshot({
+      path: process.env.FITAI_SCREENSHOTS + '/pull-' + browserName + '-' + width + '-' + label + '.png',
+      clip: { x: 0, y: height - 120, width, height: 120 },
+    });
+  };
+  for (const width of [320, 375, 430, 768]) {
+    await page.setViewportSize({ width, height: 760 });
+    if (width === 375) await page.getByTitle('Тёмная тема').click();
+    const first = (await dock.locator('[data-tab=diary]').boundingBox())!;
+    const bar = (await dock.boundingBox())!;
+    const y = first.y + first.height / 2;
+    const cx = first.x + first.width / 2;
+    const last = cx + 4 * first.width;
+    await page.mouse.move(cx, y);
+    await page.mouse.down();
+    await expect(dock).toHaveAttribute('data-lifted', 'true');
+    const check = async (right: boolean) => {
+      const sign = right ? 1 : -1;
+      const base = right ? last : cx;
+      await page.mouse.move(base, y, { steps: 10 });
+      await page.waitForTimeout(500);
+      const rest = (await lens.boundingBox())!;
+      const centre = rest.x + rest.width / 2;
+      const to = right ? width - 1 : 1;
+      await page.mouse.move(to, y, { steps: 8 });
+      await page.waitForTimeout(450);
+      const pulled = (await lens.boundingBox())!;
+      const distance = sign * (pulled.x + pulled.width / 2 - centre);
+      const rim = (await dock.boundingBox())!;
+      await shot(right ? 'right' : 'left');
+      expect(distance).toBeGreaterThan(7);
+      expect(distance).toBeLessThan(23);
+      expect(sign * (rim.x - bar.x)).toBeGreaterThan(0.5);
+      expect(pulled.width).toBeLessThan(rest.width - 4);
+      expect(pulled.x).toBeGreaterThanOrEqual(-1);
+      expect(pulled.x + pulled.width).toBeLessThanOrEqual(width + 1);
+      expect(right ? pulled.x + pulled.width - bar.x - bar.width : bar.x - pulled.x).toBeGreaterThan(3);
+      await expect(dock.locator('[data-hovered]')).toHaveCSS('opacity', '0');
+      await expect(dock.locator('[data-hovered]')).toHaveAttribute('data-tab', right ? 'coach' : 'diary');
+      await expect(main).toHaveAttribute('data-tab', 'diary');
+      expect(await indicatorPosition(page)).toBeCloseTo(right ? 4 : 0, 1);
+    };
+    await check(false);
+    await check(true);
+    await page.mouse.up();
+    await expect(main).toHaveAttribute('data-tab', 'coach');
+    await expect(lens).toBeHidden();
+    await expect.poll(async () => Math.abs((await dock.boundingBox())!.x - bar.x)).toBeLessThan(0.5);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await dock.getByTitle('Дневник').click();
+    await expect(main).toHaveAttribute('data-tab', 'diary');
+    await expect.poll(() => indicatorPosition(page)).toBeCloseTo(0, 1);
+    await page.waitForTimeout(400);
+  }
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const bar = (await dock.boundingBox())!;
+  await page.mouse.move(bar.x + 40, bar.y + 25);
+  await page.mouse.down();
+  await page.mouse.move(bar.x + bar.width + 50, bar.y + 25, { steps: 5 });
+  await expect(lens).toBeHidden();
+  expect((await dock.boundingBox())!.x).toBeCloseTo(bar.x, 1);
+  await page.mouse.up();
+  await expect(main).toHaveAttribute('data-tab', 'coach');
   expect(errors).toEqual([]);
 });

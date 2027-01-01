@@ -770,6 +770,11 @@
   .fit-nav[data-lifted] {
     scale: 1.026;
   }
+  @media (max-width: 387px) {
+    .fit-nav[data-lifted] {
+      scale: 1.01;
+    }
+  }
   .fitai-frame .fit-nav .fit-add {
     transition:
       scale 0.23s ease,
