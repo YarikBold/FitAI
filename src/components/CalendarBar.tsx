@@ -1,5 +1,6 @@
-import React from 'react';
-import { ChevronLeft, ChevronRight, Calendar as CalendarIcon, Lock } from 'lucide-react';
+import React, { useState } from 'react';
+import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
+import { ChevronLeft, ChevronRight, ChevronDown } from 'lucide-react';
 import { getTodayString, getLocalDateString } from '../lib/storage';
 
 interface CalendarBarProps {
@@ -19,7 +20,7 @@ function parseLocalDateStr(str: string): Date {
 export const CalendarBar: React.FC<CalendarBarProps> = ({
   selectedDate,
   onSelectDate,
-  activeDatesWithData = new Set()
+  activeDatesWithData = new Set(),
 }) => {
   const todayStr = getTodayString();
 
@@ -27,8 +28,8 @@ export const CalendarBar: React.FC<CalendarBarProps> = ({
   const getWeekDays = () => {
     const current = parseLocalDateStr(selectedDate);
     const dayOfWeek = current.getDay(); // 0 is Sun, 1 is Mon
-    const distanceToMon = (dayOfWeek === 0 ? -6 : 1 - dayOfWeek);
-    
+    const distanceToMon = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+
     const monday = new Date(current.getFullYear(), current.getMonth(), current.getDate() + distanceToMon);
 
     const days = [];
@@ -45,7 +46,7 @@ export const CalendarBar: React.FC<CalendarBarProps> = ({
         isToday: isoDate === todayStr,
         isSelected: isoDate === selectedDate,
         isFuture,
-        hasData: activeDatesWithData.has(isoDate)
+        hasData: activeDatesWithData.has(isoDate),
       });
     }
     return days;
@@ -67,100 +68,102 @@ export const CalendarBar: React.FC<CalendarBarProps> = ({
   };
 
   // Format header month year in Russian
-  const formatMonthYear = () => {
-    const d = parseLocalDateStr(selectedDate);
-    return d.toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' });
-  };
 
-  const handleDateClick = (dateStr: string, isFuture: boolean) => {
-    if (isFuture) {
-      alert('🔒 Запись и выбор будущих дат заблокированы. Выберите сегодняшний или прошедший день.');
-      return;
-    }
-    onSelectDate(dateStr);
-  };
-
+  const [expanded, setExpanded] = useState(false);
+  const reduce = useReducedMotion();
+  const chosen = parseLocalDateStr(selectedDate);
+  const yesterday = parseLocalDateStr(todayStr);
+  yesterday.setDate(yesterday.getDate() - 1);
+  const name =
+    selectedDate === todayStr
+      ? 'Сегодня'
+      : selectedDate === getLocalDateString(yesterday)
+        ? 'Вчера'
+        : chosen.toLocaleDateString('ru-RU', { weekday: 'long' });
   return (
-    <div className="bg-white border-b border-slate-100 px-4 py-2.5">
-      <div className="max-w-md mx-auto">
-        {/* Month Navigation Row */}
-        <div className="flex items-center justify-between mb-2 px-1">
-          <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-800 capitalize">
-            <CalendarIcon className="w-3.5 h-3.5 text-orange-500" />
-            <span>{formatMonthYear()}</span>
-            {selectedDate !== todayStr && (
+    <div className="fit-date">
+      <div className="fit-between">
+        <button className="fit-square" title="Предыдущий день" onClick={() => shiftWeek(-1)}>
+          <ChevronLeft />
+        </button>
+        <button
+          className="fit-selected"
+          aria-expanded={expanded}
+          title="Выбрать дату"
+          onClick={() => setExpanded(!expanded)}
+        >
+          <motion.span
+            key={selectedDate}
+            initial={reduce ? false : { opacity: 0, y: 4 }}
+            animate={{ opacity: 1, y: 0 }}
+          >
+            <strong>
+              {name} <ChevronDown size={15} />
+            </strong>
+            <small>
+              {chosen.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })}
+            </small>
+          </motion.span>
+        </button>
+        <button
+          className="fit-square"
+          title="Следующий день"
+          disabled={selectedDate >= todayStr}
+          onClick={() => shiftWeek(1)}
+        >
+          <ChevronRight />
+        </button>
+      </div>
+      <AnimatePresence>
+        {expanded && (
+          <motion.div
+            className="overflow-hidden"
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: reduce ? 0 : 0.22 }}
+          >
+            <div className="fit-between">
+              <button className="fit-square" title="Предыдущая неделя" onClick={() => shiftWeek(-7)}>
+                <ChevronLeft />
+              </button>
               <button
-                onClick={() => onSelectDate(todayStr)}
-                className="ml-2 text-[10px] bg-orange-50 text-orange-600 px-2 py-0.5 rounded-full font-medium border border-orange-200 hover:bg-orange-100"
+                onClick={() => {
+                  onSelectDate(todayStr);
+                  setExpanded(false);
+                }}
               >
                 Сегодня
               </button>
-            )}
-          </div>
-
-          <div className="flex items-center gap-1">
-            <button
-              onClick={() => shiftWeek(-7)}
-              className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
-              title="Предыдущая неделя"
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-            <button
-              onClick={() => shiftWeek(7)}
-              className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors disabled:opacity-30"
-              title="Следующая неделя"
-              disabled={selectedDate >= todayStr}
-            >
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-
-        {/* Days Scroll Ribbon */}
-        <div className="grid grid-cols-7 gap-1">
-          {days.map((item) => (
-            <button
-              key={item.dateStr}
-              onClick={() => handleDateClick(item.dateStr, item.isFuture)}
-              disabled={item.isFuture}
-              title={item.isFuture ? 'Будущий день заблокирован' : item.dateStr}
-              className={`flex flex-col items-center justify-center py-2 px-1 rounded-2xl transition-all relative ${
-                item.isFuture
-                  ? 'bg-slate-100/50 text-slate-300 cursor-not-allowed opacity-50 border border-dashed border-slate-200'
-                  : item.isSelected
-                  ? 'bg-gradient-to-b from-orange-500 to-amber-500 text-white shadow-md shadow-orange-500/25 scale-[1.03]'
-                  : item.isToday
-                  ? 'bg-orange-50 text-orange-700 border border-orange-200'
-                  : 'bg-slate-50 text-slate-600 hover:bg-slate-100'
-              }`}
-            >
-              <span className={`text-[10px] font-medium tracking-tight ${item.isSelected ? 'text-white/80' : 'text-slate-400'}`}>
-                {item.dayName}
-              </span>
-
-              <div className="flex items-center justify-center gap-0.5 mt-0.5">
-                {item.isFuture ? (
-                  <Lock className="w-3 h-3 text-slate-300" />
-                ) : (
-                  <span className="text-sm font-bold leading-none">
-                    {item.dayNum}
-                  </span>
-                )}
-              </div>
-
-              {/* Indicator dot */}
-              {item.hasData && !item.isFuture && (
-                <span
-                  className={`w-1 h-1 rounded-full mt-1 ${
-                    item.isSelected ? 'bg-white' : 'bg-orange-500'
-                  }`}
-                />
-              )}
-            </button>
-          ))}
-        </div>
-      </div>
+              <button
+                className="fit-square"
+                title="Следующая неделя"
+                onClick={() => shiftWeek(7)}
+                disabled={selectedDate >= todayStr}
+              >
+                <ChevronRight />
+              </button>
+            </div>
+            <div className="fit-days">
+              {days.map((d) => (
+                <button
+                  key={d.dateStr}
+                  aria-pressed={d.isSelected}
+                  onClick={() => {
+                    onSelectDate(d.dateStr);
+                    setExpanded(false);
+                  }}
+                  disabled={d.isFuture}
+                >
+                  <small>{d.dayName}</small>
+                  <b>{d.dayNum}</b>
+                  {d.hasData && <i />}
+                </button>
+              ))}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 };

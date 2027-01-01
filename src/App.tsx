@@ -1,15 +1,26 @@
+import { Gym } from './components/Gym';
+import type { GymLaunch } from './lib/gymDay';
+import { LinkedWorkouts, useLinkedWorkouts } from './components/LinkedWorkouts';
+import { useTabSwipe } from './hooks/useTabSwipe';
+import { apiFetch } from './lib/supabase';
 import React, { useState, useEffect, useRef } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
-import { X } from 'lucide-react';
+import { motion, AnimatePresence, MotionConfig } from 'motion/react';
+import { Droplet, Trophy, Lock, X, Camera, Mic } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { Header } from './components/Header';
 import { CalendarBar } from './components/CalendarBar';
+import { FastingBanner } from './components/FastingBanner';
 import { CalorieWidget } from './components/CalorieWidget';
 import { ActivityGrid } from './components/ActivityGrid';
-import { WeatherWidget } from './components/WeatherWidget';
 import { DailyFeed } from './components/DailyFeed';
 import { WorkoutScheduleTab } from './components/WorkoutScheduleTab';
-import { BottomSheet, CentralFAB } from './components/BottomSheet';
+import {
+  BottomSheet,
+  DiaryNav,
+  type DiaryTab,
+  type SheetPage,
+  type EntryEditor,
+} from './components/BottomSheet';
 
 import { LoginScreen } from './components/LoginScreen';
 import { FoodScannerModal } from './components/FoodScannerModal';
@@ -20,8 +31,14 @@ import { FavoritesModal } from './components/FavoritesModal';
 import { ProfileModal } from './components/ProfileModal';
 import { WaterModal } from './components/WaterModal';
 import { SupabaseModal } from './components/SupabaseModal';
-import { AiCoachModal } from './components/AiCoachModal';
+import { CoachTab } from './components/CoachTab';
 import { RecipeGeneratorModal } from './components/RecipeGeneratorModal';
+import { recentWeights } from './lib/progress';
+
+import { useNotificationScheduler } from './hooks/useNotificationScheduler';
+import { WorkoutProvider } from './context/WorkoutContext';
+import { miniAppLink, useTelegram, useTelegramBack } from './lib/miniApp';
+import { ImportWorkouts } from './components/ImportWorkouts';
 
 import {
   UserProfile,
@@ -31,14 +48,17 @@ import {
   FavoriteMeal,
   WorkoutPlan,
   MacroNutrients,
-  NoteItem
+  NoteItem,
 } from './types';
 
 import {
   getTodayString,
+  hasUnsavedChanges,
   loadActiveUserEmail,
+  loadActiveUserId,
   saveActiveUserEmail,
   clearActiveUserEmail,
+  performCompleteSignOut,
   loadProfile,
   saveProfile,
   loadMealLogs,
@@ -55,34 +75,165 @@ import {
   saveFavorites,
   loadNotes,
   saveNotes,
-  getDailyTargetForDate,
+  safeLocalStorage,
+  safeSessionStorage,
+  type DiaryConflict,
   fetchAndApplyCloudData,
-  pushLocalDataToCloud
+  pushLocalDataToCloud,
 } from './lib/storage';
 
+import { watchTelegram } from './lib/telegram';
 import { initSupabase } from './lib/supabase';
 
 export default function App() {
-  const [currentUserEmail, setCurrentUserEmail] = useState<string | null>(() => {
-    return loadActiveUserEmail();
-  });
+  useTelegram();
+  const [demo, setDemo] = useState(false);
+  const [account, setAccount] = useState<{ id: string; email: string } | null>();
+  useEffect(() => {
+    const sb = initSupabase();
+    if (!sb) {
+      setAccount(null);
+      return;
+    }
+    let generation = 0;
+    const {
+      data: { subscription },
+    } = sb.auth.onAuthStateChange((_event, session) => {
+      const current = ++generation;
+      if (!session) {
+        clearActiveUserEmail();
+        setAccount(null);
+        return;
+      }
+      // Do not keep one diary mounted while a different session is verified.
+      setAccount((previous) => (previous?.id === session.user.id ? previous : undefined));
+      setTimeout(async () => {
+        if (current !== generation) return;
+        try {
+          const {
+            data: { user },
+          } = await sb.auth.getUser(session.access_token);
+          if (current !== generation) return;
+          if (!user?.email || !user.email_confirmed_at || user.id !== session.user.id) {
+            clearActiveUserEmail();
+            setAccount(null);
+            return;
+          }
+          const email = user.email.toLowerCase();
+          saveActiveUserEmail(email, true, user.id);
+          // Display only. Ownership is always determined by the verified UUID.
+          const name = user.user_metadata?.display_name;
+          if (typeof name === 'string' && name.trim())
+            safeSessionStorage.setItem('fitai_display_' + user.id, name.trim().slice(0, 80));
+          setDemo(false);
+          setAccount({ id: user.id, email });
+        } catch {
+          if (current === generation) {
+            clearActiveUserEmail();
+            setAccount(null);
+          }
+        }
+      }, 0);
+    });
+    return () => {
+      ++generation;
+      subscription.unsubscribe();
+    };
+  }, []);
+  useEffect(() => {
+    const sb = initSupabase();
+    if (!sb || !account) return;
+    let active = true;
+    async function resume() {
+      if (!navigator.onLine || !sb || !account) return;
+      try {
+        const { data, error } = await sb.auth.getUser();
+        if (!active) return;
+        if (error && (!error.status || error.status >= 500)) return;
+        if (error || data.user?.id !== account.id || !data.user?.email_confirmed_at) {
+          clearActiveUserEmail();
+          setAccount(null);
+          return;
+        }
+        window.dispatchEvent(new Event('fitai-verified'));
+      } catch {
+        // A transport failure is not proof of logout. Keep local edits pending.
+      }
+    }
+    window.addEventListener('fitai-activated', resume);
+    return () => {
+      active = false;
+      window.removeEventListener('fitai-activated', resume);
+    };
+  }, [account]);
+  // Keep the first-paint logo in index.html running until the verified screen mounts.
+  if (account === undefined) return null;
+  if (!account && demo)
+    return <Diary currentUserEmail="demo" currentUserId="demo" endDemo={() => setDemo(false)} />;
+  if (!account) return <LoginScreen onDemo={() => setDemo(true)} />;
+  return <Diary key={account.id} currentUserEmail={account.email} currentUserId={account.id} />;
+}
+function Diary({
+  currentUserEmail,
+  currentUserId,
+  endDemo,
+}: {
+  currentUserEmail: string;
+  currentUserId: string;
+  endDemo?: () => void;
+}) {
+  useEffect(() => watchTelegram(currentUserId), [currentUserId]);
+  const [temporary, setTemporary] = useState(() => hasUnsavedChanges(currentUserEmail));
+  useEffect(() => {
+    const update = () => setTemporary(hasUnsavedChanges(currentUserEmail));
+    window.addEventListener('fitai-storage', update);
+    update();
+    return () => window.removeEventListener('fitai-storage', update);
+  }, [currentUserEmail]);
   const [selectedDate, setSelectedDate] = useState<string>(getTodayString());
 
-  // Active Main Navigation Tab ('diary' | 'schedule')
-  const [activeTab, setActiveTab] = useState<'diary' | 'schedule'>('diary');
+  const [activeTab, setActiveTab] = useState<DiaryTab>('diary');
+  const [coachView, setCoachView] = useState<'chat' | 'notes'>('chat');
+  function selectTab(tab: DiaryTab) {
+    if (tab !== activeTab) {
+      setActiveTab(tab);
+      const sdk = window.Telegram?.WebApp;
+      if (!reduce && sdk?.isVersionAtLeast('6.1')) sdk.HapticFeedback?.selectionChanged();
+    }
+    window.scrollTo({ top: 0, behavior: tab === activeTab && !reduce ? 'smooth' : 'instant' });
+  }
 
-  // Core Application State
+  // Core Application State (strictly scoped per user)
   const [profile, setProfile] = useState<UserProfile>(() => loadProfile(currentUserEmail || undefined));
   const [meals, setMeals] = useState<MealLog[]>(() => loadMealLogs(currentUserEmail || undefined));
-  const [workouts, setWorkouts] = useState<WorkoutLog[]>(() => loadWorkoutLogs(currentUserEmail || undefined));
+  const [manualWorkouts, setWorkouts] = useState<WorkoutLog[]>(() =>
+    loadWorkoutLogs(currentUserEmail || undefined),
+  );
+  const linkedFeed = useLinkedWorkouts(!endDemo, activeTab === 'schedule');
+  const [gymLaunch, setGymLaunch] = useState<GymLaunch | null>(null);
+  const fromSource = new Set(linkedFeed.rows.map((w) => w.id));
+  const workouts = [...linkedFeed.rows, ...manualWorkouts.filter((w) => !fromSource.has(w.id))];
   const [weights, setWeights] = useState<WeightLog[]>(() => loadWeightLogs(currentUserEmail || undefined));
-  const [waterMl, setWaterMl] = useState<number>(() => loadWaterIntake(getTodayString(), currentUserEmail || undefined));
-  const [stepsCount, setStepsCount] = useState<number>(() => loadSteps(getTodayString(), currentUserEmail || undefined));
-  const [favorites, setFavorites] = useState<FavoriteMeal[]>(() => loadFavorites(currentUserEmail || undefined));
+  const [waterMl, setWaterMl] = useState<number>(() =>
+    loadWaterIntake(getTodayString(), currentUserEmail || undefined),
+  );
+  const [stepsCount, setStepsCount] = useState<number>(() =>
+    loadSteps(getTodayString(), currentUserEmail || undefined),
+  );
+  const [favorites, setFavorites] = useState<FavoriteMeal[]>(() =>
+    loadFavorites(currentUserEmail || undefined),
+  );
   const [notes, setNotes] = useState<NoteItem[]>(() => loadNotes(currentUserEmail || undefined));
 
+  // Smart Push Notification scheduler (14:00, 19:00, 21:00, 2-day reactivation & timers)
+  useNotificationScheduler({
+    foodLogs: meals,
+    userEmail: currentUserEmail || undefined,
+  });
+
   // Reload data when active user changes
-  const reloadUserData = (email: string) => {
+  const reloadUserData = (email: string, userId?: string) => {
+    if (!email) return;
     setProfile(loadProfile(email));
     setMeals(loadMealLogs(email));
     setWorkouts(loadWorkoutLogs(email));
@@ -93,47 +244,43 @@ export default function App() {
     setNotes(loadNotes(email));
   };
 
-  // Sync with cloud database on load & when user changes
+  // Modals Visibility States
+  const [sheet, setSheet] = useState<SheetPage | null>(null);
+  const [directEntry, setDirectEntry] = useState<'camera' | 'voice' | 'water' | 'weight' | null>(null);
+  const [reduce, setReduce] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
   useEffect(() => {
-    if (currentUserEmail) {
-      fetchAndApplyCloudData(currentUserEmail).then(() => {
-        reloadUserData(currentUserEmail);
-      });
-    }
-  }, [currentUserEmail]);
-
-  const handleLoginSuccess = async (email: string) => {
-    setCurrentUserEmail(email);
-    await fetchAndApplyCloudData(email);
-    reloadUserData(email);
-  };
-
-  const handleLogout = () => {
-    clearActiveUserEmail();
-    setCurrentUserEmail(null);
-  };
-
-  // Modals Visibility
-  const [isBottomSheetOpen, setIsBottomSheetOpen] = useState(false);
-  const [foodScannerModal, setFoodScannerModal] = useState<{ isOpen: boolean; mode: 'camera' | 'gallery' }>({
-    isOpen: false,
-    mode: 'camera'
-  });
-  const [isVoiceTextOpen, setIsVoiceTextOpen] = useState(false);
-  const [isWorkoutModalOpen, setIsWorkoutModalOpen] = useState(false);
-  const [isWeightModalOpen, setIsWeightModalOpen] = useState(false);
-  const [isWaterModalOpen, setIsWaterModalOpen] = useState(false);
-  const [isFavoritesModalOpen, setIsFavoritesModalOpen] = useState(false);
-  const [recipeModal, setRecipeModal] = useState<{ isOpen: boolean; initialTab: 'recipe' | 'fridge' }>({
-    isOpen: false,
-    initialTab: 'recipe'
-  });
+    const preference = matchMedia('(prefers-reduced-motion: reduce)');
+    const update = () => setReduce(preference.matches);
+    preference.addEventListener('change', update);
+    return () => preference.removeEventListener('change', update);
+  }, []);
+  const [dark, setDark] = useState(document.documentElement.classList.contains('dark'));
+  function openSheet(page: SheetPage) {
+    if (selectedDate > getTodayString()) return;
+    setSheet(page);
+  }
+  const [Charts, setCharts] = useState<typeof import('./components/ProgressTab').ProgressTab>();
+  const [chartFailed, setChartFailed] = useState(false);
+  const [preview, setPreview] = useState<DiaryTab>();
+  const showStats = activeTab === 'stats' || preview === 'stats';
+  useEffect(() => {
+    if (!showStats || Charts) return;
+    let active = true;
+    setChartFailed(false);
+    import('./components/ProgressTab').then(
+      ({ ProgressTab }) => {
+        if (active) setCharts(() => ProgressTab);
+      },
+      () => {
+        if (active) setChartFailed(true);
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [showStats, Charts]);
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
   const [isSupabaseModalOpen, setIsSupabaseModalOpen] = useState(false);
-  const [aiCoachModal, setAiCoachModal] = useState<{ isOpen: boolean; tab: 'chat' | 'notes' }>({
-    isOpen: false,
-    tab: 'chat'
-  });
 
   const handleSaveNotes = (updatedNotes: NoteItem[]) => {
     setNotes(updatedNotes);
@@ -141,11 +288,131 @@ export default function App() {
   };
 
   // AI loading flags
+  const [planError, setPlanError] = useState(false);
+  const planRequest = useRef<AbortController | null>(null);
+  useEffect(() => () => planRequest.current?.abort(), []);
   const [isGeneratingAiPlan, setIsGeneratingAiPlan] = useState(false);
   const [isSyncingSupabase, setIsSyncingSupabase] = useState(false);
 
-  // Telegram Mini App frame simulator toggle
-  const [isTelegramFrame, setIsTelegramFrame] = useState(true);
+  useTelegramBack(activeTab !== 'diary', () => selectTab('diary'));
+  const closeOverlay = [
+    sheet && (() => setSheet(null)),
+    directEntry && (() => setDirectEntry(null)),
+    isSupabaseModalOpen && (() => setIsSupabaseModalOpen(false)),
+    isProfileModalOpen && (() => setIsProfileModalOpen(false)),
+  ].find((close): close is () => void => typeof close === 'function');
+  // Notification buttons navigate only. Logging always requires a second, explicit action.
+  useEffect(() => {
+    const url = new URL(location.href);
+    const target = url.searchParams.get('fitai');
+    if (!target) return;
+    url.searchParams.delete('fitai');
+    history.replaceState(history.state, '', url);
+    if (target === 'water') setDirectEntry('water');
+    else if (target === 'steps') openSheet('steps');
+    else if (target === 'add') openSheet('menu');
+    else if (target === 'stats' || target === 'schedule' || target === 'coach') setActiveTab(target);
+  }, []);
+  const swipe = useTabSwipe(activeTab, selectTab, setPreview, !!closeOverlay);
+  useTelegramBack(!!closeOverlay, () => closeOverlay?.());
+
+  // The explicit profile preference takes precedence over the host theme.
+  useEffect(() => {
+    if (isProfileModalOpen) return;
+    function applyTheme() {
+      const dark = profile.is_dark_mode ?? window.Telegram?.WebApp?.colorScheme === 'dark';
+      document.documentElement.classList.toggle('dark', dark);
+      if (profile.is_dark_mode == null) safeLocalStorage.removeItem('fitai_launch_theme');
+      else safeLocalStorage.setItem('fitai_launch_theme', dark ? 'dark' : 'light');
+      setDark(dark);
+    }
+    applyTheme();
+    window.addEventListener('fitai-theme', applyTheme);
+    return () => window.removeEventListener('fitai-theme', applyTheme);
+  }, [profile.is_dark_mode, isProfileModalOpen]);
+
+  // Sync with cloud database on load, tab focus, mobile visibility change & periodic background sync
+  const isProfileModalOpenRef = useRef(isProfileModalOpen);
+  useEffect(() => {
+    isProfileModalOpenRef.current = isProfileModalOpen;
+  }, [isProfileModalOpen]);
+
+  useEffect(() => {
+    if (!currentUserEmail) return;
+
+    let isMounted = true;
+    const performSync = async () => {
+      await fetchAndApplyCloudData(currentUserEmail, currentUserId || undefined);
+      if (isMounted && currentUserEmail && !isProfileModalOpenRef.current) {
+        reloadUserData(currentUserEmail, currentUserId || undefined);
+      }
+    };
+
+    // Initial fetch on user change or mount
+    performSync();
+
+    // Auto-sync when user switches back to this browser tab, app window, or Telegram Mini App on mobile
+    const handleSyncTrigger = () => {
+      if (document.visibilityState === 'visible' && currentUserEmail && !isProfileModalOpenRef.current) {
+        performSync();
+      }
+    };
+
+    window.addEventListener('fitai-verified', handleSyncTrigger);
+    window.addEventListener('online', handleSyncTrigger);
+    window.addEventListener('focus', handleSyncTrigger);
+    window.addEventListener('pageshow', handleSyncTrigger);
+    document.addEventListener('visibilitychange', handleSyncTrigger);
+
+    // Periodic background sync every 10 seconds across devices
+    const intervalId = setInterval(() => {
+      if (currentUserEmail && !isProfileModalOpenRef.current) {
+        performSync();
+      }
+    }, 10000);
+
+    return () => {
+      isMounted = false;
+      window.removeEventListener('fitai-verified', handleSyncTrigger);
+      window.removeEventListener('online', handleSyncTrigger);
+      window.removeEventListener('focus', handleSyncTrigger);
+      window.removeEventListener('pageshow', handleSyncTrigger);
+      document.removeEventListener('visibilitychange', handleSyncTrigger);
+      clearInterval(intervalId);
+    };
+  }, [currentUserEmail, currentUserId, selectedDate]);
+
+  const [conflict, setConflict] = useState<DiaryConflict | null>(null);
+  useEffect(() => {
+    const onConflict = (event: Event) => {
+      const detail = (event as CustomEvent<DiaryConflict>).detail;
+      if (detail.uid === currentUserId) setConflict(detail);
+    };
+    window.addEventListener('fitai-conflict', onConflict);
+    return () => window.removeEventListener('fitai-conflict', onConflict);
+  }, [currentUserId]);
+  async function resolve(keep: 'local' | 'remote') {
+    if (!conflict || !window.confirm('Заменить другую версию дневника целиком?')) return;
+    if (await pushLocalDataToCloud(currentUserEmail, currentUserId, { ...conflict, keep })) {
+      reloadUserData(currentUserEmail, currentUserId);
+      setConflict(null);
+    }
+  }
+
+  const handleManualSync = async () => {
+    const ok = await fetchAndApplyCloudData(currentUserEmail, currentUserId);
+    if (ok) reloadUserData(currentUserEmail, currentUserId);
+    return ok;
+  };
+
+  const handleLogout = async () => {
+    if (endDemo) {
+      endDemo();
+      return;
+    }
+    await pushLocalDataToCloud(currentUserEmail);
+    await performCompleteSignOut();
+  };
 
   // Celebration Achievement Toast State
   const [achievementToast, setAchievementToast] = useState<{
@@ -160,16 +427,18 @@ export default function App() {
       setAchievementToast(null);
     }, 4500);
 
-    const colors = type === 'water'
-      ? ['#3b82f6', '#60a5fa', '#93c5fd', '#38bdf8', '#0ea5e9', '#ffffff']
-      : ['#f97316', '#eab308', '#f59e0b', '#10b981', '#3b82f6', '#ffffff'];
+    if (reduce) return;
+    const colors =
+      type === 'water'
+        ? ['#3b82f6', '#60a5fa', '#93c5fd', '#38bdf8', '#0ea5e9', '#ffffff']
+        : ['#f97316', '#eab308', '#f59e0b', '#10b981', '#3b82f6', '#ffffff'];
 
     // Initial center fireworks burst
     confetti({
       particleCount: 85,
       spread: 110,
       origin: { y: 0.55 },
-      colors
+      colors,
     });
 
     // Secondary side cannons burst after 250ms
@@ -179,14 +448,14 @@ export default function App() {
         angle: 60,
         spread: 65,
         origin: { x: 0.05, y: 0.65 },
-        colors
+        colors,
       });
       confetti({
         particleCount: 55,
         angle: 120,
         spread: 65,
         origin: { x: 0.95, y: 0.65 },
-        colors
+        colors,
       });
     }, 250);
   };
@@ -215,8 +484,8 @@ export default function App() {
     if (prevWater < targetWater && waterMl >= targetWater && waterMl > 0) {
       triggerGoalCelebration(
         'water',
-        '💦 Дневная норма воды выполнена!',
-        `Вы выпили ${waterMl} мл из ${targetWater} мл. Отличный водный баланс!`
+        'Дневная норма воды выполнена!',
+        `Вы выпили ${waterMl} мл из ${targetWater} мл. Отличный водный баланс!`,
       );
     }
     prevWaterRef.current = waterMl;
@@ -228,44 +497,23 @@ export default function App() {
       isInitialLoadRef.current = false;
       return;
     }
-    const targetSteps = profile.steps_target || 10000;
+    const targetSteps = profile.daily_steps || profile.steps_target || 10000;
     const prevSteps = prevStepsRef.current;
     if (prevSteps < targetSteps && stepsCount >= targetSteps && stepsCount > 0) {
       triggerGoalCelebration(
         'steps',
-        '🏃 Цель по шагам достигнута!',
-        `Вы прошли ${stepsCount.toLocaleString('ru-RU')} из ${targetSteps.toLocaleString('ru-RU')} шагов. Прекрасный активный результат!`
+        'Цель по шагам достигнута!',
+        `Вы прошли ${stepsCount.toLocaleString('ru-RU')} из ${targetSteps.toLocaleString('ru-RU')} шагов. Прекрасный активный результат!`,
       );
     }
     prevStepsRef.current = stepsCount;
-  }, [stepsCount, profile.steps_target]);
-
-  // Sync state changes to local storage
-  useEffect(() => {
-    if (currentUserEmail) saveProfile(profile, currentUserEmail);
-  }, [profile, currentUserEmail]);
-
-  useEffect(() => {
-    if (currentUserEmail) saveMealLogs(meals, currentUserEmail);
-  }, [meals, currentUserEmail]);
-
-  useEffect(() => {
-    if (currentUserEmail) saveWorkoutLogs(workouts, currentUserEmail);
-  }, [workouts, currentUserEmail]);
-
-  useEffect(() => {
-    if (currentUserEmail) saveWeightLogs(weights, currentUserEmail);
-  }, [weights, currentUserEmail]);
-
-  useEffect(() => {
-    if (currentUserEmail) saveFavorites(favorites, currentUserEmail);
-  }, [favorites, currentUserEmail]);
+  }, [stepsCount, profile.steps_target, profile.daily_steps]);
 
   // Dates with logged activity for calendar ribbon indicators
   const activeDatesWithData = new Set<string>([
     ...meals.map((m) => m.date),
     ...workouts.map((w) => w.date),
-    ...weights.map((wt) => wt.date)
+    ...weights.map((wt) => wt.date),
   ]);
 
   // Today's Filtered Logs
@@ -281,87 +529,92 @@ export default function App() {
   const burnedCalories = dailyWorkouts.reduce((acc, w) => acc + (w.calories_burned || 0), 0);
   // Estimate calories burned from steps (approx ~0.04 kcal per step)
   const stepsBurnedCalories = Math.round((stepsCount || 0) * 0.04);
-  const totalActiveBurned = burnedCalories + stepsBurnedCalories;
-
-  // Dynamic per-day calorie wave target (Zig-zag cycling)
-  const dayTargetInfo = getDailyTargetForDate(
-    selectedDate,
-    profile.target_calories || 2000,
-    profile.macros || { proteins_g: 150, fats_g: 70, carbs_g: 250, fiber_g: 25 }
-  );
-  const baseDayCalories = dayTargetInfo.targetCalories;
-  const baseDayMacros = dayTargetInfo.macros;
-
-  // Additional active workout/steps adjustment
-  const extraProteins = Math.round((totalActiveBurned * 0.25) / 4);
-  const extraCarbs = Math.round((totalActiveBurned * 0.55) / 4);
-  const extraFats = Math.round((totalActiveBurned * 0.20) / 9);
-
-  const dynamicMacrosTarget: MacroNutrients = {
-    proteins_g: Math.round(baseDayMacros.proteins_g + extraProteins),
-    fats_g: Math.round(baseDayMacros.fats_g + extraFats),
-    carbs_g: Math.round(baseDayMacros.carbs_g + extraCarbs),
-    fiber_g: baseDayMacros.fiber_g
-  };
+  const baseDayCalories = profile.target_calories || 2000;
+  const dailyMacrosTarget = profile.macros || { proteins_g: 150, fats_g: 70, carbs_g: 250, fiber_g: 25 };
 
   const macrosLogged: MacroNutrients = dailyMeals.reduce(
     (acc, m) => ({
       proteins_g: acc.proteins_g + (m.proteins_g || 0),
       fats_g: acc.fats_g + (m.fats_g || 0),
       carbs_g: acc.carbs_g + (m.carbs_g || 0),
-      fiber_g: acc.fiber_g + (m.fiber_g || 0)
+      fiber_g: acc.fiber_g + (m.fiber_g || 0),
     }),
-    { proteins_g: 0, fats_g: 0, carbs_g: 0, fiber_g: 0 }
+    { proteins_g: 0, fats_g: 0, carbs_g: 0, fiber_g: 0 },
   );
 
   // Handlers with strict Future Date Lock Guard
   const handleSaveMeal = (mealData: Omit<MealLog, 'id'>) => {
     if (selectedDate > getTodayString()) {
-      alert('🔒 Запись приёмов пищи на будущие дни заблокирована!');
+      alert('Запись приёмов пищи на будущие дни заблокирована!');
       return;
     }
     const newMeal: MealLog = {
       ...mealData,
-      id: `meal_${Date.now()}`
+      id: `meal_${Date.now()}`,
     };
-    setMeals((prev) => [newMeal, ...prev]);
+    setMeals((prev) => {
+      const updated = [newMeal, ...prev];
+      saveMealLogs(updated, currentUserEmail || undefined);
+      return updated;
+    });
   };
 
   const handleDeleteMeal = (id: string) => {
-    setMeals((prev) => prev.filter((m) => m.id !== id));
+    setMeals((prev) => {
+      const updated = prev.filter((m) => m.id !== id);
+      saveMealLogs(updated, currentUserEmail || undefined);
+      return updated;
+    });
   };
 
   const handleUpdateMeal = (updatedMeal: MealLog) => {
-    setMeals((prev) => prev.map((m) => (m.id === updatedMeal.id ? updatedMeal : m)));
+    setMeals((prev) => {
+      const updated = prev.map((m) => (m.id === updatedMeal.id ? updatedMeal : m));
+      saveMealLogs(updated, currentUserEmail || undefined);
+      return updated;
+    });
   };
 
   const handleSaveWorkout = (workoutData: Omit<WorkoutLog, 'id'>) => {
     if (selectedDate > getTodayString()) {
-      alert('🔒 Запись тренировок на будущие дни заблокирована!');
+      alert('Запись тренировок на будущие дни заблокирована!');
       return;
     }
     const newWorkout: WorkoutLog = {
       ...workoutData,
-      id: `workout_${Date.now()}`
+      id: `workout_${Date.now()}`,
     };
-    setWorkouts((prev) => [newWorkout, ...prev]);
+    setWorkouts((prev) => {
+      const updated = [newWorkout, ...prev];
+      saveWorkoutLogs(updated, currentUserEmail || undefined);
+      return updated;
+    });
   };
 
   const handleDeleteWorkout = (id: string) => {
-    setWorkouts((prev) => prev.filter((w) => w.id !== id));
+    setWorkouts((prev) => {
+      const updated = prev.filter((w) => w.id !== id);
+      saveWorkoutLogs(updated, currentUserEmail || undefined);
+      return updated;
+    });
   };
 
   const handleSaveProfile = (updatedProfile: UserProfile) => {
     setProfile(updatedProfile);
     saveProfile(updatedProfile, currentUserEmail || undefined);
-    if (currentUserEmail) {
-      pushLocalDataToCloud(currentUserEmail);
-    }
+  };
+
+  const handleSaveProfileField = (key: keyof UserProfile, value: any) => {
+    setProfile((prev) => {
+      const updated = { ...prev, [key]: value };
+      saveProfile(updated, currentUserEmail || undefined);
+      return updated;
+    });
   };
 
   const handleLogWorkoutFromSchedule = (title: string, calories: number, duration: number) => {
     if (selectedDate > getTodayString()) {
-      alert('🔒 Запись тренировок на будущие дни заблокирована!');
+      alert('Запись тренировок на будущие дни заблокирована!');
       return;
     }
     const newWorkout: WorkoutLog = {
@@ -371,35 +624,46 @@ export default function App() {
       title,
       calories_burned: calories,
       duration_minutes: duration,
-      logged_at: new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
+      logged_at: new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }),
     };
-    const updated = [newWorkout, ...workouts];
+    const updated = [newWorkout, ...manualWorkouts];
     setWorkouts(updated);
     saveWorkoutLogs(updated, currentUserEmail || undefined);
-    if (currentUserEmail) {
-      pushLocalDataToCloud(currentUserEmail);
+    alert(`Тренировка "${title}" записана в дневник на ${selectedDate}!`);
+  };
+
+  const updateMeasurements = (updated: WeightLog[]) => {
+    setWeights(updated);
+    saveWeightLogs(updated, currentUserEmail);
+    const latest = recentWeights(updated)[0];
+    if (latest && latest.id !== recentWeights(weights)[0]?.id && latest.weight_kg !== profile.weight_kg) {
+      const next = { ...profile, weight_kg: latest.weight_kg };
+      setProfile(next);
+      saveProfile(next, currentUserEmail);
     }
-    alert(`✅ Тренировка "${title}" записана в дневник на ${selectedDate}!`);
   };
 
   const handleSaveWeight = (weightKg: number) => {
     if (selectedDate > getTodayString()) {
-      alert('🔒 Запись веса на будущие дни заблокирована!');
+      alert('Запись веса на будущие дни заблокирована!');
       return;
     }
     const newWeight: WeightLog = {
       id: `weight_${Date.now()}`,
       date: selectedDate,
       weight_kg: weightKg,
-      logged_at: selectedDate
+      logged_at: new Date().toISOString(),
     };
-    setWeights((prev) => [newWeight, ...prev]);
-    setProfile((prev) => ({ ...prev, weight_kg: weightKg }));
+    updateMeasurements([newWeight, ...weights]);
+  };
+
+  const handleDeleteWeight = (id: string) => {
+    updateMeasurements(weights.filter((w) => w.id !== id));
   };
 
   const handleAddWater = (amountMl: number) => {
     if (selectedDate > getTodayString()) {
-      alert('🔒 Запись воды на будущие дни заблокирована!');
+      alert('Запись воды на будущие дни заблокирована!');
       return;
     }
     const updated = waterMl + amountMl;
@@ -409,7 +673,7 @@ export default function App() {
 
   const handleUpdateWater = (newAmountMl: number) => {
     if (selectedDate > getTodayString()) {
-      alert('🔒 Запись воды на будущие дни заблокирована!');
+      alert('Запись воды на будущие дни заблокирована!');
       return;
     }
     setWaterMl(newAmountMl);
@@ -418,7 +682,7 @@ export default function App() {
 
   const handleUpdateSteps = (newSteps: number) => {
     if (selectedDate > getTodayString()) {
-      alert('🔒 Запись шагов на будущие дни заблокирована!');
+      alert('Запись шагов на будущие дни заблокирована!');
       return;
     }
     setStepsCount(newSteps);
@@ -435,39 +699,72 @@ export default function App() {
       fats_g: fav.fats_g,
       carbs_g: fav.carbs_g,
       fiber_g: fav.fiber_g || 0,
-      logged_at: new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
+      logged_at: new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }),
     });
   };
 
+  const handleToggleFavorite = (favData: Omit<FavoriteMeal, 'id'>) => {
+    const cleanTitle = (favData.title || '').trim().toLowerCase();
+    const existingIndex = favorites.findIndex((f) => (f.title || '').trim().toLowerCase() === cleanTitle);
+    let updated: FavoriteMeal[];
+    if (existingIndex >= 0) {
+      updated = favorites.filter((_, idx) => idx !== existingIndex);
+    } else {
+      const newFav: FavoriteMeal = {
+        ...favData,
+        id: `fav_${Date.now()}`,
+      };
+      updated = [newFav, ...favorites];
+    }
+    setFavorites(updated);
+    saveFavorites(updated, currentUserEmail || undefined);
+  };
+
   const handleSaveNewFavorite = (newFavData: Omit<FavoriteMeal, 'id'>) => {
+    const cleanTitle = (newFavData.title || '').trim().toLowerCase();
+    const existingIndex = favorites.findIndex((f) => (f.title || '').trim().toLowerCase() === cleanTitle);
+    if (existingIndex >= 0) {
+      alert(`Блюдо "${newFavData.title}" уже добавлено в список избранных!`);
+      return;
+    }
     const newFav: FavoriteMeal = {
       ...newFavData,
-      id: `fav_${Date.now()}`
+      id: `fav_${Date.now()}`,
     };
     const updated = [newFav, ...favorites];
     setFavorites(updated);
     saveFavorites(updated, currentUserEmail || undefined);
-    if (currentUserEmail) {
-      pushLocalDataToCloud(currentUserEmail);
-    }
   };
 
   const handleDeleteFavorite = (id: string) => {
     const updated = favorites.filter((f) => f.id !== id);
     setFavorites(updated);
     saveFavorites(updated, currentUserEmail || undefined);
-    if (currentUserEmail) {
-      pushLocalDataToCloud(currentUserEmail);
-    }
   };
 
-  // AI Generation of Workout & KBZhU Plan
-  const handleGenerateAiPlan = async (userProf?: UserProfile) => {
+  // AI Generation of Workout & KBZhU Plan (Elite Coach Prompting)
+  const handleGenerateAiPlan = async (
+    userProf?: UserProfile,
+    customVenue?: 'home' | 'outdoor' | 'gym',
+    customFocus?: string,
+  ) => {
     const targetProf = userProf || profile;
+    planRequest.current?.abort();
+    const controller = new AbortController();
+    planRequest.current = controller;
+    setPlanError(false);
     setIsGeneratingAiPlan(true);
 
     try {
-      const res = await fetch('/api/gemini/generate-workout', {
+      const chosenVenue = customVenue || targetProf.workout_venue || 'gym';
+      const chosenFocus =
+        customFocus ||
+        targetProf.target_muscle_focus ||
+        targetProf.workout_plan?.focus ||
+        (targetProf.gender === 'female' ? 'Ягодицы и рельеф' : 'Базовая сила и грудь');
+
+      const res = await apiFetch('/api/gemini/generate-workout', {
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(45000)]),
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -477,8 +774,18 @@ export default function App() {
           height_cm: targetProf.height_cm,
           activity_level: targetProf.activity_level,
           goal: targetProf.goal,
-          frequency: targetProf.workout_plan?.weekly_frequency || 3
-        })
+          venue: chosenVenue,
+          focus: chosenFocus,
+          frequency:
+            targetProf.workout_plan?.weekly_frequency ||
+            (targetProf.activity_level === 'sedentary'
+              ? 3
+              : targetProf.activity_level === 'light'
+                ? 3
+                : targetProf.activity_level === 'moderate'
+                  ? 4
+                  : 5),
+        }),
       });
 
       if (!res.ok) {
@@ -487,424 +794,483 @@ export default function App() {
 
       const data = await res.json();
 
-      if (data.nutrition && data.workout_plan) {
-        const updatedProf: UserProfile = {
-          ...targetProf,
-          target_calories: data.nutrition.target_calories || 2400,
-          macros: {
-            proteins_g: data.nutrition.macros?.proteins_g || 160,
-            fats_g: data.nutrition.macros?.fats_g || 80,
-            carbs_g: data.nutrition.macros?.carbs_g || 260,
-            fiber_g: data.nutrition.macros?.fiber_g || 30
-          },
-          water_ml: data.nutrition.water_ml || 2500,
-          daily_steps: data.nutrition.daily_steps || 8000,
-          workout_plan: data.workout_plan
-        };
-        setProfile(updatedProf);
-      }
-    } catch (err) {
-      console.error('Error generating AI plan:', err);
+      if (controller.signal.aborted) return;
+      if (!data.nutrition || data.workout_plan?.schedule?.length !== 7) throw Error();
+      handleSaveProfile({
+        ...targetProf,
+        workout_venue: chosenVenue,
+        target_muscle_focus: chosenFocus,
+        workout_plan: data.workout_plan,
+        updated_at: new Date().toISOString(),
+      });
+    } catch {
+      if (!controller.signal.aborted) setPlanError(true);
     } finally {
-      setIsGeneratingAiPlan(false);
+      if (planRequest.current === controller) setIsGeneratingAiPlan(false);
     }
   };
 
-  // Supabase Manual Sync
   const handleSyncSupabase = async () => {
     setIsSyncingSupabase(true);
     try {
-      const sb = initSupabase();
-      if (!sb) {
-        alert('Supabase не настроен. Укажите URL и Anon Key в окне настроек.');
-        return;
-      }
-
-      // Upsert profile
-      await sb.from('profiles').upsert({
-        user_id: profile.user_id || 'default_user',
-        name: profile.name,
-        target_calories: profile.target_calories,
-        proteins_g: profile.macros.proteins_g,
-        fats_g: profile.macros.fats_g,
-        carbs_g: profile.macros.carbs_g,
-        fiber_g: profile.macros.fiber_g,
-        water_ml: profile.water_ml,
-        daily_steps: profile.daily_steps,
-        workout_plan: profile.workout_plan
-      });
-
-      // Upsert daily log summary
-      await sb.from('daily_logs').upsert({
-        user_id: profile.user_id || 'default_user',
-        date: selectedDate,
-        target_calories: profile.target_calories,
-        eaten_calories: eatenCalories,
-        burned_calories: burnedCalories,
-        water_ml: waterMl,
-        water_target_ml: profile.water_ml,
-        steps_count: stepsCount,
-        steps_target: profile.daily_steps
-      });
-
-      alert('Синхронизация с Supabase прошла успешно! Данные обновлены в PostgreSQL.');
-    } catch (err) {
-      console.error('Supabase sync error:', err);
-      alert('Ошибка при синхронизации с Supabase.');
+      await handleManualSync();
     } finally {
       setIsSyncingSupabase(false);
     }
   };
 
-  // Bottom Sheet Action Dispatcher
-  const handleSelectBottomSheetAction = (key: string) => {
-    switch (key) {
+  // Direct diary shortcuts bypass the add menu. Menu entries share the same editors.
+  function renderEditor(action: EntryEditor, onClose: () => void) {
+    switch (action) {
       case 'camera':
-        setFoodScannerModal({ isOpen: true, mode: 'camera' });
-        break;
       case 'gallery':
-        setFoodScannerModal({ isOpen: true, mode: 'gallery' });
-        break;
-      case 'recipe':
-        setRecipeModal({ isOpen: true, initialTab: 'recipe' });
-        break;
+        return (
+          <FoodScannerModal
+            isOpen
+            initialMode={action}
+            onClose={onClose}
+            onSaveMeal={handleSaveMeal}
+            selectedDate={selectedDate}
+          />
+        );
       case 'fridge':
-        setRecipeModal({ isOpen: true, initialTab: 'fridge' });
-        break;
+      case 'recipe':
+        return (
+          <RecipeGeneratorModal
+            isOpen
+            initialTab={action}
+            onClose={onClose}
+            onSaveMeal={handleSaveMeal}
+            onSaveFavorite={handleSaveNewFavorite}
+            userGoal={profile.goal}
+            selectedDate={selectedDate}
+          />
+        );
       case 'voice':
-        setIsVoiceTextOpen(true);
-        break;
-      case 'favorites':
-        setIsFavoritesModalOpen(true);
-        break;
+        return (
+          <VoiceTextModal
+            isOpen
+            onClose={onClose}
+            onSaveMeal={handleSaveMeal}
+            onSaveWorkout={handleSaveWorkout}
+            onSaveWeight={handleSaveWeight}
+            selectedDate={selectedDate}
+          />
+        );
       case 'workout':
-        setIsWorkoutModalOpen(true);
-        break;
+        return (
+          <WorkoutModal
+            linked={linkedFeed.linked}
+            uid={currentUserId}
+            onLaunch={(session) => {
+              setGymLaunch(session);
+              setSheet(null);
+              selectTab('schedule');
+            }}
+            onClose={onClose}
+            onRegeneratePlan={handleGenerateAiPlan}
+            onLogWorkout={handleSaveWorkout}
+            selectedDate={selectedDate}
+            isRegenerating={isGeneratingAiPlan}
+          />
+        );
+      case 'favorites':
+        return (
+          <FavoritesModal
+            isOpen
+            onClose={onClose}
+            favorites={favorites}
+            onAddFavoriteToLog={handleAddFavoriteToLog}
+            onSaveNewFavorite={handleSaveNewFavorite}
+            onDeleteFavorite={handleDeleteFavorite}
+          />
+        );
       case 'weight':
-        setIsWeightModalOpen(true);
-        break;
-      default:
-        break;
+        return (
+          <WeightModal
+            selectedDate={selectedDate}
+            isOpen
+            onClose={onClose}
+            currentWeight={profile.weight_kg}
+            targetWeight={profile.target_weight_kg}
+            weightHistory={weights}
+            onSaveWeight={handleSaveWeight}
+            onDeleteWeight={handleDeleteWeight}
+          />
+        );
+      case 'water':
+        return (
+          <WaterModal
+            isOpen
+            onClose={onClose}
+            currentWaterMl={waterMl}
+            waterTargetMl={profile.water_ml || 2500}
+            onUpdateWater={handleUpdateWater}
+          />
+        );
     }
-  };
-
-  if (!currentUserEmail) {
-    return <LoginScreen onLoginSuccess={handleLoginSuccess} />;
   }
 
+  const calendar = (
+    <CalendarBar
+      selectedDate={selectedDate}
+      onSelectDate={setSelectedDate}
+      activeDatesWithData={activeDatesWithData}
+    />
+  );
+  const botLink = (
+    <a className="fit-bot" href={miniAppLink()} target="_blank" rel="noopener noreferrer">
+      Открыть FitAI в Telegram
+    </a>
+  );
   return (
-    <div className="min-h-screen bg-slate-100/70 text-slate-900 font-sans selection:bg-orange-500 selection:text-white flex flex-col items-center justify-start antialiased">
-      {/* Container wrapper for PWA / Telegram Mini App mobile viewport */}
-      <div
-        className={`w-full min-h-screen bg-slate-50 relative flex flex-col transition-all duration-300 ${
-          isTelegramFrame
-            ? 'max-w-[430px] shadow-2xl border-x border-slate-200/80 my-0 sm:my-3 sm:rounded-[40px] sm:overflow-hidden sm:min-h-[880px]'
-            : 'max-w-xl'
-        }`}
+    <MotionConfig reducedMotion="user">
+      <WorkoutProvider
+        profile={profile}
+        selectedDate={selectedDate}
+        onSelectDate={setSelectedDate}
+        onSaveProfile={handleSaveProfile}
+        onLogWorkout={handleSaveWorkout}
+        onGenerateAiPlan={handleGenerateAiPlan}
+        isGeneratingAi={isGeneratingAiPlan}
+        currentUserEmail={currentUserEmail || undefined}
       >
-        {/* Telegram Header Simulation Bar */}
-        {isTelegramFrame && (
-          <div className="bg-white border-b border-slate-100 px-4 py-1.5 flex items-center justify-between text-[11px] font-semibold text-slate-400 select-none">
-            <span className="text-sky-600">‹ Telegram</span>
-            <span>CalZen Mini App</span>
-            <span>•••</span>
-          </div>
-        )}
-
-        {/* Celebratory Goal Achievement Toast Popup */}
-        <AnimatePresence>
-          {achievementToast && (
-            <motion.div
-              initial={{ opacity: 0, y: -40, scale: 0.9 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: -20, scale: 0.95 }}
-              transition={{ type: 'spring', stiffness: 400, damping: 25 }}
-              className="fixed top-14 left-1/2 -translate-x-1/2 z-50 w-11/12 max-w-sm pointer-events-auto"
-            >
+        <div className="fitai-frame min-h-screen bg-slate-100 dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-sans selection:bg-orange-500 selection:text-white flex flex-col items-center justify-start antialiased transition-colors">
+          {/* Container wrapper for PWA / Telegram Mini App mobile viewport */}
+          <div className="fitai-scroll w-full min-h-screen relative flex flex-col">
+            {temporary && (
+              <section role="alert" className="sticky top-0 z-50 p-3 bg-amber-100 text-amber-950 text-sm">
+                Не удалось сохранить изменения на устройстве.{' '}
+                {endDemo
+                  ? 'После закрытия демо они могут пропасть.'
+                  : 'Не закрывайте FitAI до синхронизации с облаком.'}
+              </section>
+            )}
+            {planError && (
               <div
-                className={`p-3.5 rounded-3xl border shadow-2xl backdrop-blur-xl flex items-start gap-3 ${
-                  achievementToast.type === 'water'
-                    ? 'bg-gradient-to-r from-blue-600/95 via-sky-600/95 to-cyan-500/95 border-sky-300/50 text-white shadow-sky-500/30'
-                    : 'bg-gradient-to-r from-orange-500/95 via-amber-500/95 to-yellow-500/95 border-amber-300/50 text-white shadow-orange-500/30'
-                }`}
+                role="alert"
+                className="fixed top-12 z-[150] mx-3 p-3 rounded-xl text-sm bg-amber-100 text-amber-950"
               >
-                <div className="w-10 h-10 rounded-2xl bg-white/20 backdrop-blur-md flex items-center justify-center shrink-0 text-xl shadow-inner">
-                  {achievementToast.type === 'water' ? '💧' : '🏆'}
-                </div>
-                <div className="flex-1 pr-1">
-                  <h4 className="text-xs font-extrabold tracking-tight leading-snug">
-                    {achievementToast.title}
-                  </h4>
-                  <p className="text-[11px] font-medium text-white/95 mt-0.5 leading-relaxed">
-                    {achievementToast.message}
-                  </p>
-                </div>
-                <button
-                  onClick={() => setAchievementToast(null)}
-                  className="w-6 h-6 rounded-full bg-black/15 hover:bg-black/30 text-white flex items-center justify-center shrink-0 transition-colors"
-                >
-                  <X className="w-3.5 h-3.5" />
+                Не удалось составить план. Текущий план сохранён.{' '}
+                <button className="font-bold" onClick={() => setPlanError(false)}>
+                  Закрыть
                 </button>
               </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-
-        {/* Top Sticky Header */}
-        <Header
-          currentUserEmail={currentUserEmail}
-          onLogout={handleLogout}
-          onOpenProfile={() => setIsProfileModalOpen(true)}
-          onOpenSupabase={() => setIsSupabaseModalOpen(true)}
-          onOpenAiAssistant={(tab) => setAiCoachModal({ isOpen: true, tab: tab || 'chat' })}
-          isTelegramFrame={isTelegramFrame}
-          onToggleTelegramFrame={() => setIsTelegramFrame(!isTelegramFrame)}
-        />
-
-        {/* Calendar Ribbon */}
-        <CalendarBar
-          selectedDate={selectedDate}
-          onSelectDate={setSelectedDate}
-          activeDatesWithData={activeDatesWithData}
-        />
-
-        {/* Main Navigation Tabs */}
-        <div className="max-w-md mx-auto px-2 pt-2 pb-1">
-          <div className="bg-slate-200/90 p-1 rounded-2xl flex items-center justify-between gap-1 border border-slate-300/60 shadow-inner">
-            <button
-              onClick={() => setActiveTab('diary')}
-              className={`flex-1 py-2 px-3 rounded-xl font-extrabold text-xs transition-all flex items-center justify-center gap-1.5 ${
-                activeTab === 'diary'
-                  ? 'bg-white text-slate-900 shadow-md scale-[1.01]'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <span>📊 Дневник питания</span>
-            </button>
-
-            <button
-              onClick={() => setActiveTab('schedule')}
-              className={`flex-1 py-2 px-3 rounded-xl font-extrabold text-xs transition-all flex items-center justify-center gap-1.5 ${
-                activeTab === 'schedule'
-                  ? 'bg-gradient-to-r from-orange-500 to-amber-500 text-white shadow-md scale-[1.01]'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <span className="flex items-center gap-1">
-                <span>📅 График тренировок</span>
-                <span className="bg-amber-100 text-amber-800 text-[9px] px-1.5 py-0.2 rounded-full font-black">
-                  NEW
-                </span>
-              </span>
-            </button>
-          </div>
-        </div>
-
-        {/* Dashboard Content */}
-        <main className="flex-1 overflow-y-auto px-2 pt-1 pb-20 space-y-1">
-          {activeTab === 'schedule' ? (
-            <WorkoutScheduleTab
-              profile={profile}
-              selectedDate={selectedDate}
-              onSelectDate={setSelectedDate}
-              onSaveProfile={handleSaveProfile}
-              onLogWorkout={handleLogWorkoutFromSchedule}
-              onGenerateAiPlan={handleGenerateAiPlan}
-              isGeneratingAi={isGeneratingAiPlan}
-            />
-          ) : (
-            <>
-              {/* Future Date Lock Banner */}
-              {isFutureDate && (
-                <div className="max-w-md mx-auto my-2 p-3 bg-red-500/10 border border-red-200 rounded-2xl flex items-center justify-between text-xs text-red-700 font-semibold shadow-sm">
-                  <span className="flex items-center gap-1.5">
-                    <span>🔒</span>
-                    <span>Выбран будущий день ({selectedDate}). Запись заблокирована.</span>
-                  </span>
-                  <button
-                    onClick={() => setSelectedDate(getTodayString())}
-                    className="bg-red-600 text-white text-[10px] px-2.5 py-1 rounded-xl shadow-sm hover:bg-red-700 transition-colors"
-                  >
-                    На сегодня
+            )}
+            {conflict && (
+              <section
+                role="alert"
+                className="sticky top-0 z-50 p-4 bg-amber-100 text-slate-950 text-sm space-y-2"
+              >
+                <strong>Две версии дневника. Синхронизация приостановлена.</strong>
+                <p>Количество записей на устройстве / в облаке (версия {conflict.version})</p>
+                <ul>
+                  {conflict.differences.map((item) => (
+                    <li key={item}>{item}</li>
+                  ))}
+                </ul>
+                <div className="flex flex-wrap gap-2">
+                  <button className="bg-white rounded-lg p-2" onClick={() => resolve('remote')}>
+                    Принять облачную
+                  </button>
+                  <button className="bg-white rounded-lg p-2" onClick={() => resolve('local')}>
+                    Оставить местную
                   </button>
                 </div>
+              </section>
+            )}
+            {/* Celebratory Goal Achievement Toast Popup */}
+            <AnimatePresence>
+              {achievementToast && (
+                <motion.div
+                  initial={{ opacity: 0, y: -40, scale: 0.9 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: -20, scale: 0.95 }}
+                  transition={{ type: 'spring', stiffness: 400, damping: 25 }}
+                  className="fixed top-14 left-1/2 -translate-x-1/2 z-50 w-11/12 max-w-sm pointer-events-auto"
+                >
+                  <div
+                    className={`p-3.5 rounded-3xl border shadow-2xl backdrop-blur-xl flex items-start gap-3 ${
+                      achievementToast.type === 'water'
+                        ? 'bg-gradient-to-r from-blue-600/95 via-sky-600/95 to-cyan-500/95 border-sky-300/50 text-white shadow-sky-500/30'
+                        : 'bg-gradient-to-r from-orange-500/95 via-amber-500/95 to-yellow-500/95 border-amber-300/50 text-white shadow-orange-500/30'
+                    }`}
+                  >
+                    <div className="w-10 h-10 rounded-2xl bg-white/20 backdrop-blur-md flex items-center justify-center shrink-0 text-xl shadow-inner">
+                      {achievementToast.type === 'water' ? (
+                        <Droplet size={22} aria-hidden />
+                      ) : (
+                        <Trophy size={22} aria-hidden />
+                      )}
+                    </div>
+                    <div className="flex-1 pr-1">
+                      <h4 className="text-xs font-extrabold tracking-tight leading-snug">
+                        {achievementToast.title}
+                      </h4>
+                      <p className="text-[11px] font-medium text-white/95 mt-0.5 leading-relaxed">
+                        {achievementToast.message}
+                      </p>
+                    </div>
+                    <button
+                      onClick={() => setAchievementToast(null)}
+                      className="w-6 h-6 rounded-full bg-black/15 hover:bg-black/30 text-white flex items-center justify-center shrink-0 transition-colors"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </motion.div>
               )}
+            </AnimatePresence>
 
-              {/* Main Calorie Balance Ring */}
-              <CalorieWidget
-                targetCalories={baseDayCalories}
-                eatenCalories={eatenCalories}
-                burnedCalories={burnedCalories}
-                stepsBurnedCalories={stepsBurnedCalories}
-                macrosLogged={macrosLogged}
-                macrosTarget={dynamicMacrosTarget}
-                hasWorkoutToday={dailyWorkouts.length > 0}
-                dayName={dayTargetInfo.dayName}
-                dayOffset={dayTargetInfo.offset}
+            <Header
+              name={profile.name}
+              dark={dark}
+              onTheme={() => handleSaveProfileField('is_dark_mode', !dark)}
+              onNotes={() => {
+                setCoachView('notes');
+                selectTab('coach');
+              }}
+              onSyncNow={handleManualSync}
+              currentUserEmail={currentUserEmail}
+              onLogout={handleLogout}
+              onOpenProfile={() => setIsProfileModalOpen(true)}
+              onOpenSupabase={() =>
+                endDemo ? alert('Для синхронизации войдите в CalZen.') : setIsSupabaseModalOpen(true)
+              }
+            />
+
+            <main ref={swipe.panel} className="fit-main" data-tab={activeTab}>
+              {(activeTab === 'schedule' || preview === 'schedule') && (
+                <div className="fit-page" inert={activeTab !== 'schedule'}>
+                  {calendar}
+                  <Gym
+                    uid={currentUserId}
+                    launch={gymLaunch}
+                    onLaunched={() => setGymLaunch(null)}
+                    date={selectedDate}
+                    linked={linkedFeed.linked}
+                    refresh={linkedFeed.refresh}
+                    choose={(date) => {
+                      setSelectedDate(date);
+                      selectTab('diary');
+                    }}
+                    source={
+                      !endDemo && (
+                        <LinkedWorkouts
+                          feed={linkedFeed}
+                          choose={(date) => {
+                            setSelectedDate(date);
+                            selectTab('diary');
+                          }}
+                        />
+                      )
+                    }
+                  >
+                    {!endDemo && (
+                      <ImportWorkouts
+                        id={currentUserId}
+                        workouts={workouts}
+                        onImport={(rows) => {
+                          const ids = new Set(workouts.map((w) => w.id));
+                          const merged = [...rows.filter((w) => !ids.has(w.id)), ...manualWorkouts];
+                          setWorkouts(merged);
+                          saveWorkoutLogs(merged, currentUserEmail);
+                        }}
+                      />
+                    )}
+                    <WorkoutScheduleTab
+                      profile={profile}
+                      selectedDate={selectedDate}
+                      onSelectDate={setSelectedDate}
+                      onSaveProfile={handleSaveProfile}
+                      onLogWorkout={handleLogWorkoutFromSchedule}
+                      onGenerateAiPlan={handleGenerateAiPlan}
+                      isGeneratingAi={isGeneratingAiPlan}
+                      notes={notes}
+                      onSaveNotes={handleSaveNotes}
+                      currentUserEmail={currentUserEmail || undefined}
+                    />
+                  </Gym>
+                  {botLink}
+                </div>
+              )}
+              {(activeTab === 'diary' || preview === 'diary') && (
+                <div className="fit-page fit-diary space-y-1" inert={activeTab !== 'diary'}>
+                  {calendar}
+                  <div className="fit-summary">
+                    {/* Future Date Lock Banner */}
+                    {isFutureDate && (
+                      <div className="max-w-md mx-auto my-2 p-3 bg-red-500/10 border border-red-200 rounded-2xl flex items-center justify-between text-xs text-red-700 font-semibold shadow-sm">
+                        <span className="flex items-center gap-1.5">
+                          <Lock size={16} aria-hidden />
+                          <span>Выбран будущий день ({selectedDate}). Запись заблокирована.</span>
+                        </span>
+                        <button
+                          onClick={() => setSelectedDate(getTodayString())}
+                          className="bg-red-600 text-white text-[10px] px-2.5 py-1 rounded-xl shadow-sm hover:bg-red-700 transition-colors"
+                        >
+                          На сегодня
+                        </button>
+                      </div>
+                    )}
+
+                    {/* Main Calorie Balance Ring */}
+                    <CalorieWidget
+                      targetCalories={baseDayCalories}
+                      eatenCalories={eatenCalories}
+                      burnedCalories={burnedCalories}
+                      stepsBurnedCalories={stepsBurnedCalories}
+                      macrosLogged={macrosLogged}
+                      macrosTarget={dailyMacrosTarget}
+                    />
+
+                    <div className="fit-pair fit-actions">
+                      <button
+                        className="fit-primary"
+                        disabled={isFutureDate}
+                        onClick={() => setDirectEntry('camera')}
+                      >
+                        <Camera size={19} />
+                        Фото еды
+                      </button>
+                      <button disabled={isFutureDate} onClick={() => setDirectEntry('voice')}>
+                        <Mic size={19} />
+                        Текст и голос
+                      </button>
+                    </div>
+                    <ActivityGrid
+                      stepsCount={stepsCount}
+                      stepsTarget={profile.daily_steps || profile.steps_target || 10000}
+                      onEditSteps={() => openSheet('steps')}
+                      waterMl={waterMl}
+                      waterTargetMl={profile.water_ml || 2500}
+                      onAddWater={handleAddWater}
+                      onOpenWaterModal={() => setDirectEntry('water')}
+                      isFutureDate={isFutureDate}
+                    />
+                  </div>
+                  {/* Daily Timeline Activity Feed */}
+                  <DailyFeed
+                    meals={dailyMeals}
+                    workouts={dailyWorkouts}
+                    weights={dailyWeights}
+                    weightHistory={weights}
+                    favorites={favorites}
+                    onDeleteMeal={handleDeleteMeal}
+                    onUpdateMeal={handleUpdateMeal}
+                    onDeleteWorkout={handleDeleteWorkout}
+                    onDeleteWeight={handleDeleteWeight}
+                    onOpenWeight={() => setDirectEntry('weight')}
+                    onSaveNewFavorite={handleSaveNewFavorite}
+                    onToggleFavorite={handleToggleFavorite}
+                    targetCalories={baseDayCalories}
+                    targetMacros={dailyMacrosTarget}
+                    selectedDate={selectedDate}
+                    onOpenFAB={() => {
+                      if (isFutureDate) {
+                        alert('Нельзя вносить записи на будущие дни!');
+                        return;
+                      }
+                      openSheet('menu');
+                    }}
+                    isFutureDate={isFutureDate}
+                  />
+                  {activeTab === 'diary' && (
+                    <>
+                      <FastingBanner
+                        userEmail={currentUserEmail || undefined}
+                        profile={profile}
+                        onSaveProfileField={handleSaveProfileField}
+                      />
+                      {botLink}
+                    </>
+                  )}
+                </div>
+              )}
+              {Charts ? (
+                <Charts
+                  active={activeTab === 'stats'}
+                  preview={preview === 'stats'}
+                  targets={[
+                    baseDayCalories,
+                    profile.water_ml || 2000,
+                    profile.daily_steps || profile.steps_target || 10000,
+                  ]}
+                  weights={weights}
+                  meals={meals}
+                  email={currentUserEmail || undefined}
+                  onDay={(date) => {
+                    setSelectedDate(date);
+                    selectTab('diary');
+                  }}
+                />
+              ) : (
+                showStats && (
+                  <section className="fit-page fit-block" role="status" inert={activeTab !== 'stats'}>
+                    <h2 className="fit-title">Прогресс</h2>
+                    {chartFailed
+                      ? 'Не удалось загрузить графики. Проверьте соединение и откройте их снова.'
+                      : 'Загружаем графики…'}
+                  </section>
+                )
+              )}
+              <CoachTab
+                active={activeTab === 'coach'}
+                preview={preview === 'coach'}
+                view={coachView}
+                onView={setCoachView}
+                profile={profile}
+                notes={notes}
+                onSaveNotes={handleSaveNotes}
               />
+            </main>
+            <DiaryNav
+              dock={swipe.dock}
+              lens={swipe.lens}
+              highlight={swipe.highlight}
+              tab={activeTab}
+              onTab={selectTab}
+              onAdd={() => openSheet('menu')}
+              future={isFutureDate}
+            />
+            <BottomSheet
+              page={sheet}
+              onClose={() => setSheet(null)}
+              renderEditor={renderEditor}
+              selectedDate={selectedDate}
+              steps={stepsCount}
+              stepTarget={profile.daily_steps || profile.steps_target || 10000}
+              onSteps={handleUpdateSteps}
+              onMeal={handleSaveMeal}
+            />
+            {directEntry && renderEditor(directEntry, () => setDirectEntry(null))}
 
-              {/* 3 Activity Cards Grid (Steps, Water, Workout) */}
-              <ActivityGrid
-                stepsCount={stepsCount}
-                stepsTarget={profile.daily_steps || 8000}
-                onUpdateSteps={handleUpdateSteps}
-                waterMl={waterMl}
-                waterTargetMl={profile.water_ml || 2500}
-                onAddWater={handleAddWater}
-                onOpenWaterModal={() => setIsWaterModalOpen(true)}
-                burnedCalories={burnedCalories}
-                onOpenWorkoutModal={() => setIsWorkoutModalOpen(true)}
-                isFutureDate={isFutureDate}
-              />
+            <ProfileModal
+              isOpen={isProfileModalOpen}
+              onClose={() => setIsProfileModalOpen(false)}
+              profile={profile}
+              currentUserEmail={currentUserEmail}
+              onSaveProfile={handleSaveProfile}
+              onGenerateAiPlan={handleGenerateAiPlan}
 
-              {/* Mini Weather Forecast & AI Activity Recommendation Widget */}
-              <WeatherWidget
-                onOpenWorkoutModal={() => setIsWorkoutModalOpen(true)}
-                userGoal={profile.fitness_goal}
-              />
+              onLogout={handleLogout}
+              onOpenSupabase={() =>
+                endDemo ? alert('Для синхронизации войдите в CalZen.') : setIsSupabaseModalOpen(true)
+              }
+              onSyncNow={endDemo ? undefined : handleManualSync}
+              isGenerating={isGeneratingAiPlan}
+            />
 
-              {/* Daily Timeline Activity Feed */}
-              <DailyFeed
-                meals={dailyMeals}
-                workouts={dailyWorkouts}
-                weights={dailyWeights}
-                onDeleteMeal={handleDeleteMeal}
-                onUpdateMeal={handleUpdateMeal}
-                onDeleteWorkout={handleDeleteWorkout}
-                onSaveNewFavorite={handleSaveNewFavorite}
-                targetCalories={baseDayCalories}
-                targetMacros={dynamicMacrosTarget}
-                selectedDate={selectedDate}
-                onOpenFAB={() => {
-                  if (isFutureDate) {
-                    alert('🔒 Нельзя вносить записи на будущие дни!');
-                    return;
-                  }
-                  setIsBottomSheetOpen(true);
-                }}
-                isFutureDate={isFutureDate}
-              />
-            </>
-          )}
-        </main>
-
-        {/* Floating Action Button (FAB) + */}
-        <CentralFAB
-          onClick={() => {
-            if (isFutureDate) {
-              alert('🔒 Нельзя вносить записи на будущие дни!');
-              return;
-            }
-            setIsBottomSheetOpen(true);
-          }}
-          isFutureDate={isFutureDate}
-        />
-
-        {/* Bottom Sheet Modal Menu */}
-        <BottomSheet
-          isOpen={isBottomSheetOpen}
-          onClose={() => setIsBottomSheetOpen(false)}
-          onSelectAction={handleSelectBottomSheetAction}
-          isFutureDate={isFutureDate}
-          selectedDate={selectedDate}
-        />
-
-        {/* All Interactive Modals */}
-        <FoodScannerModal
-          isOpen={foodScannerModal.isOpen}
-          initialMode={foodScannerModal.mode}
-          onClose={() => setFoodScannerModal({ isOpen: false, mode: 'camera' })}
-          onSaveMeal={handleSaveMeal}
-          selectedDate={selectedDate}
-        />
-
-        <RecipeGeneratorModal
-          isOpen={recipeModal.isOpen}
-          initialTab={recipeModal.initialTab}
-          onClose={() => setRecipeModal({ ...recipeModal, isOpen: false })}
-          onSaveMeal={handleSaveMeal}
-          onSaveFavorite={handleSaveNewFavorite}
-          userGoal={profile.goal}
-          selectedDate={selectedDate}
-        />
-
-        <VoiceTextModal
-          isOpen={isVoiceTextOpen}
-          onClose={() => setIsVoiceTextOpen(false)}
-          onSaveMeal={handleSaveMeal}
-          onSaveWorkout={handleSaveWorkout}
-          onSaveWeight={handleSaveWeight}
-          selectedDate={selectedDate}
-        />
-
-        <WorkoutModal
-          isOpen={isWorkoutModalOpen}
-          onClose={() => setIsWorkoutModalOpen(false)}
-          workoutPlan={profile.workout_plan}
-          onRegeneratePlan={handleGenerateAiPlan}
-          onLogWorkout={handleSaveWorkout}
-          selectedDate={selectedDate}
-          isRegenerating={isGeneratingAiPlan}
-          profile={profile}
-        />
-
-        <FavoritesModal
-          isOpen={isFavoritesModalOpen}
-          onClose={() => setIsFavoritesModalOpen(false)}
-          favorites={favorites}
-          onAddFavoriteToLog={handleAddFavoriteToLog}
-          onSaveNewFavorite={handleSaveNewFavorite}
-          onDeleteFavorite={handleDeleteFavorite}
-        />
-
-        <WeightModal
-          isOpen={isWeightModalOpen}
-          onClose={() => setIsWeightModalOpen(false)}
-          currentWeight={profile.weight_kg}
-          weightHistory={weights}
-          onSaveWeight={handleSaveWeight}
-        />
-
-        <WaterModal
-          isOpen={isWaterModalOpen}
-          onClose={() => setIsWaterModalOpen(false)}
-          currentWaterMl={waterMl}
-          waterTargetMl={profile.water_ml || 2500}
-          onUpdateWater={handleUpdateWater}
-        />
-
-        <ProfileModal
-          isOpen={isProfileModalOpen}
-          onClose={() => setIsProfileModalOpen(false)}
-          profile={profile}
-          currentUserEmail={currentUserEmail}
-          onSaveProfile={handleSaveProfile}
-          onGenerateAiPlan={handleGenerateAiPlan}
-          onSwitchAccount={(newEmail) => {
-            saveActiveUserEmail(newEmail);
-            setCurrentUserEmail(newEmail);
-            reloadUserData(newEmail);
-          }}
-          onLogout={handleLogout}
-          isGenerating={isGeneratingAiPlan}
-        />
-
-        <SupabaseModal
-          isOpen={isSupabaseModalOpen}
-          onClose={() => setIsSupabaseModalOpen(false)}
-          onSyncNow={handleSyncSupabase}
-          isSyncing={isSyncingSupabase}
-        />
-
-        <AiCoachModal
-          isOpen={aiCoachModal.isOpen}
-          onClose={() => setAiCoachModal({ ...aiCoachModal, isOpen: false })}
-          profile={profile}
-          notes={notes}
-          onSaveNotes={handleSaveNotes}
-          initialTab={aiCoachModal.tab}
-        />
-      </div>
-    </div>
+            <SupabaseModal
+              temporary={temporary}
+              isOpen={isSupabaseModalOpen}
+              onClose={() => setIsSupabaseModalOpen(false)}
+              onSyncNow={handleSyncSupabase}
+              isSyncing={isSyncingSupabase}
+            />
+          </div>
+        </div>
+      </WorkoutProvider>
+    </MotionConfig>
   );
 }

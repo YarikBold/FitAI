@@ -1,0 +1,1653 @@
+/* Same moving, magnifying lens as the dock, without the centre action. */
+.glass-switch {
+  container-type: inline-size;
+  --spread: 420ms cubic-bezier(0.19, 1.18, 0.29, 1);
+  overflow: clip;
+  overflow-clip-margin: 12px;
+  --glass: #d3efe5f7;
+  --shine: #fff;
+  --lens-tint: #a7f3d9b3;
+  --rim: #e5f4ed;
+  --cell: calc(100% / var(--segments));
+  --row: 44px;
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: repeat(var(--segments), minmax(0, 1fr));
+  grid-template-rows: var(--row);
+  flex: none;
+  padding: 4px;
+  background: color-mix(in srgb, var(--surface) 72%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ink) 12%, transparent);
+  border-radius: 99px;
+  box-shadow:
+    inset 0 1px 3px #02251c0b,
+    0 1px 1px #fff2;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.dark .glass-switch {
+  --glass: #193c34f7;
+  --rim: #183a32;
+  --shine: #d4fff8cc;
+  --lens-tint: #6bcfaa42;
+  background: #061b186b;
+  box-shadow:
+    inset 0 1px 4px #0002,
+    0 1px #fff1;
+}
+.glass-switch[data-count='4'] {
+  --row: 52px;
+}
+.glass-selection {
+  display: block;
+  margin-left: calc(var(--cell) / 2);
+  transform: translateX(-50%);
+  width: var(--cell);
+  height: 100%;
+  border-radius: 100px;
+  background: linear-gradient(150deg, #ffffff61, transparent 58%), #d3eee2;
+  box-shadow:
+    inset 0 1px 1px #fff,
+    inset 0 0 0 1px #1464451a,
+    0 2px 6px #0f433b21;
+  transition:
+    width var(--spread),
+    opacity 120ms;
+}
+.dark .glass-selection {
+  background: linear-gradient(150deg, #96efcf40, #488f7552 54%, #5bbea34d);
+  box-shadow:
+    inset 0 1px 1px #ddfff84d,
+    inset 0 0 0 1px #acffdb24,
+    inset 0 -3px 4px -3px #abffe65e,
+    0 3px 6px #0002;
+}
+.fitai-frame .glass-switch button,
+.glass-switch .fit-lens-item {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: clamp(12px, 3.54vw, 14px);
+  letter-spacing: -0.25px;
+  font-weight: 650;
+  white-space: nowrap;
+  line-height: 1.2;
+}
+.fitai-frame .glass-switch button {
+  position: relative;
+  touch-action: pan-y;
+  border-radius: 99px;
+  color: var(--dim);
+  -webkit-tap-highlight-color: transparent;
+}
+.fitai-frame .glass-switch button:is([aria-pressed='true'], [data-hovered]) {
+  color: var(--pine);
+}
+.fitai-frame .glass-switch button:active {
+  scale: 1;
+  transform: none;
+}
+.glass-switch .fit-lens-item span {
+  position: static;
+  font: inherit;
+}
+.glass-switch:is([data-count='3'], [data-count='4']) :is(button[data-glass-item], .fit-lens-item) {
+  flex-direction: column;
+  gap: 3px;
+  font-size: clamp(10px, 2.95vw, 12px);
+}
+.glass-switch :is(.fit-lens-item, button) svg {
+  transform: none;
+  width: 18px;
+  height: 18px;
+  flex: none;
+  stroke-width: 2;
+}
+.glass-switch .fit-lens-cell {
+  width: var(--cell);
+}
+.glass-switch .fit-lens-window {
+  width: 100%;
+  height: var(--row);
+  transform: translate(-50%, -50%);
+  transition:
+    width var(--spread),
+    height var(--spread);
+}
+.glass-switch .fit-lens-zoom {
+  inset: 0;
+  transform: none;
+}
+.glass-switch .fit-lens-strip {
+  /* The refracted row stays registered with the buttons as the aperture shrinks. */
+  width: 100cqw;
+  grid-template-columns: repeat(var(--segments), 1fr);
+}
+.glass-switch .fit-lens {
+  transition:
+    opacity 175ms 60ms,
+    visibility 0s 240ms;
+}
+.glass-switch[data-count='2'] :is(button, .fit-lens-item) span {
+  max-width: 42cqw;
+  overflow: hidden;
+  transition:
+    max-width 310ms cubic-bezier(0.2, 0.82, 0.3, 1),
+    opacity 155ms 105ms;
+}
+.glass-switch[data-count='2'][data-lifted] :is(button, .fit-lens-item) span {
+  max-width: 0;
+  opacity: 0;
+  transition:
+    opacity 65ms,
+    max-width 160ms ease;
+}
+.glass-switch[data-count='2'][data-lifted] :is(button, .fit-lens-item) {
+  gap: 0;
+}
+.glass-switch .fit-lens-item svg {
+  transition: scale 200ms;
+}
+.glass-switch[data-lifted] .fit-lens-item svg {
+  scale: 1.2;
+}
+.glass-switch[data-count='2'][data-lifted] .fit-lens-item svg {
+  scale: 1.42;
+}
+.glass-switch[data-lifted] .fit-lens {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 90ms;
+}
+.glass-switch[data-lifted] .fit-lens-window {
+  width: min(91%, 92px);
+  height: calc(var(--row) + 19px);
+  transition:
+    width 180ms cubic-bezier(0.27, 0.85, 0.29, 1.05),
+    height 185ms ease-out;
+}
+.glass-switch[data-lifted] .glass-selection {
+  width: min(var(--cell) * 0.91, 92px);
+  opacity: 0;
+  transition:
+    width 165ms ease-out,
+    opacity 110ms;
+}
+
+/* Common surface for the inline cards and diary shortcuts. */
+.diary-editor {
+  --field: color-mix(in srgb, var(--surface) 66%, transparent);
+  --line: color-mix(in srgb, var(--ink) 13%, transparent);
+  --tint: color-mix(in srgb, var(--pine) 9%, transparent);
+  --sea: #146c90;
+  color: var(--ink);
+  padding: 18px;
+  max-height: min(90dvh, var(--fit-height, 100dvh) - 48px);
+  font-size: 14px;
+  line-height: 1.35;
+}
+.dark .diary-editor {
+  --field: #08191680;
+  --sea: #9adefc;
+}
+.fitai-scroll .diary-editor .editor-header:first-child {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 0;
+  border: 0;
+  margin-bottom: 19px;
+}
+.editor-badge,
+.editor-header button,
+.weight-stepper button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: var(--tint);
+  color: var(--pine);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, currentColor 12%, transparent),
+    inset 0 1px #fff2;
+}
+.editor-header button {
+  margin-left: auto;
+  color: var(--dim);
+  background: transparent;
+}
+.fitai-scroll .fixed.inset-0.items-end > .diary-editor .editor-header h2 {
+  font-size: clamp(18px, 5vw, 21px);
+  line-height: 1.15;
+  letter-spacing: -0.65px;
+  font-weight: 720;
+}
+.editor-header p {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--dim);
+  line-height: 1.25;
+}
+.editor-header p svg {
+  color: var(--pine);
+}
+.diary-editor button.editor-action,
+.editor-upload {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 49px;
+  width: 100%;
+  border-radius: 18px;
+  background: linear-gradient(115deg, #ffad79, #ff905d 66%, #ff8953);
+  color: #342012;
+  box-shadow:
+    inset 0 1px #fff7,
+    inset 0 -2px 3px #8e3f151a,
+    0 5px 13px -7px #c7602b4a;
+  font-weight: 700;
+  letter-spacing: -0.25px;
+  font-size: 15px;
+  transition:
+    color 0.18s,
+    background-color 0.18s,
+    scale 0.2s;
+}
+.diary-editor button.editor-action:disabled {
+  opacity: 1;
+  background: var(--line);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--dim);
+}
+.diary-editor :is(input, textarea)::placeholder {
+  color: var(--dim);
+  opacity: 0.88;
+  font-weight: 400;
+}
+.diary-editor input[type='number'] {
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+.diary-editor input::-webkit-inner-spin-button,
+.diary-editor input::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}
+.diary-editor :is(input, textarea, button):focus-visible {
+  outline: 2px solid var(--pine);
+  outline-offset: 2px;
+}
+.meter-water {
+  background:
+    radial-gradient(ellipse at 92% 9%, #68d3ff29, transparent 71%),
+    linear-gradient(150deg, #68bce519, #66c3df08);
+  border-radius: 23px;
+  box-shadow:
+    inset 0 0 0 1px var(--line),
+    inset 0 1px #fff1;
+  margin-bottom: 14px;
+  padding: 14px 18px;
+}
+.meter-water {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 31%;
+  align-items: center;
+  gap: 18px;
+}
+.meter-glass {
+  width: 100%;
+  max-height: 112px;
+  color: var(--sea);
+}
+.water-pour,
+.meter-level span {
+  transition:
+    transform 0.47s cubic-bezier(0.15, 0.83, 0.3, 1.15),
+    width 0.4s ease;
+}
+.meter-value {
+  display: flex;
+  gap: 7px;
+  align-items: baseline;
+  color: var(--dim);
+  font-size: 17px;
+  font-weight: 600;
+  min-width: 0;
+}
+.diary-editor .meter-value input[type='number'] {
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  color: var(--ink);
+  font-size: clamp(32px, 9vw, 42px);
+  min-width: 1ch;
+  max-width: 100%;
+  line-height: 1.1;
+  padding: 0;
+  font-weight: 680;
+  letter-spacing: -1px;
+  caret-color: var(--pine);
+}
+.diary-editor .meter-value input::placeholder {
+  font-weight: 680;
+  color: var(--ink);
+  opacity: 1;
+}
+.meter-caption {
+  font-size: 13px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 3px;
+  color: var(--dim);
+  margin: 8px 0;
+}
+.meter-caption strong {
+  color: var(--sea);
+}
+.meter-level {
+  height: 6px;
+  background: var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.meter-level span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #48a9d8, #58d3d8);
+  border-radius: inherit;
+}
+.water-controls {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.water-controls button {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 3px;
+  font-size: 14px;
+  font-weight: 650;
+  min-height: 44px;
+  border-radius: 15px;
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--ink);
+  background: var(--field);
+}
+.water-controls button:nth-child(n + 5) {
+  grid-column: span 2;
+  gap: 6px;
+}
+.water-controls button[data-add='true'] {
+  background: color-mix(in srgb, var(--sea) 12%, transparent);
+  color: var(--sea);
+}
+.water-controls button:last-child {
+  color: var(--dim);
+  background: none;
+  font-weight: 550;
+}
+.water-controls button:disabled,
+.weight-stepper button:disabled {
+  opacity: 0.55;
+}
+.dictation {
+  border-radius: 21px;
+  padding: 13px;
+  background: var(--field);
+  border: 1px solid var(--line);
+  margin-bottom: 14px;
+}
+.dictation:focus-within {
+  border-color: var(--pine);
+}
+.diary-editor .dictation textarea {
+  display: block;
+  resize: vertical;
+  min-height: 84px;
+  height: 5.4em;
+  width: 100%;
+  color: var(--ink);
+  font-size: 16px;
+  line-height: 1.45;
+  outline: 0;
+  background: none;
+}
+.voice-trigger {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--pine);
+  min-height: 44px;
+}
+.voice-trigger span {
+  width: 39px;
+  height: 39px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  background: var(--mint);
+  border-radius: 50%;
+}
+.voice-trigger > svg {
+  margin-left: auto;
+  width: 40%;
+  max-width: 145px;
+  fill: currentColor;
+  opacity: 0.62;
+}
+.voice-trigger[aria-pressed='true'] {
+  color: var(--apricot);
+}
+.voice-trigger[aria-pressed='true'] span {
+  background: #ff985428;
+}
+.voice-trigger[aria-pressed='true'] > svg rect {
+  transform-origin: center;
+  animation: record-bar 0.52s ease-in-out infinite alternate;
+}
+@keyframes record-bar {
+  from {
+    transform: scaleY(0.36);
+  }
+  to {
+    transform: scaleY(1.05);
+  }
+}
+
+.recipe-fields {
+  display: grid;
+  gap: 15px;
+  margin-top: 18px;
+}
+.recipe-fields > *,
+.recipe-row > *,
+.fridge-source {
+  min-width: 0;
+}
+.recipe-row {
+  display: grid;
+  grid-template-columns: 1fr 1.08fr;
+  gap: 10px;
+}
+.recipe-fields label {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 650;
+  margin-bottom: 6px;
+}
+.recipe-fields label span {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--dim);
+}
+.recipe-fields > p {
+  font-size: 13px;
+  color: var(--dim);
+}
+.diary-editor .recipe-fields :is(input:not([type='file']), textarea, .fit-choice) {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 47px;
+  padding: 10px 12px;
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  font-size: 16px;
+  font-weight: 550;
+  color: var(--ink);
+  line-height: 1.36;
+  resize: vertical;
+}
+.diary-editor .recipe-fields textarea {
+  display: block;
+  font-weight: 400;
+}
+.editor-upload,
+.editor-photo {
+  background: var(--tint);
+  border: 1px dashed color-mix(in srgb, var(--pine) 42%, transparent);
+  color: var(--pine);
+  border-radius: 19px;
+  min-height: 84px;
+  text-align: left;
+  gap: 15px;
+  cursor: pointer;
+  box-shadow: none;
+}
+.editor-upload small {
+  display: block;
+  color: var(--dim);
+  font-size: 12px;
+  font-weight: 450;
+  letter-spacing: 0;
+}
+.fridge-source label {
+  margin-top: 15px;
+}
+.fridge-source .editor-upload {
+  min-height: 71px;
+}
+.editor-photo {
+  padding: 14px;
+  cursor: default;
+  border: 0;
+}
+.editor-photo :is(span, svg) {
+  color: var(--pine);
+}
+.editor-photo .editor-upload {
+  min-height: 47px;
+  font-size: 13px;
+}
+.editor-empty {
+  text-align: center;
+  padding: 11px 6px 21px;
+}
+.editor-empty strong {
+  display: block;
+  font-size: 16px;
+  letter-spacing: -0.3px;
+  font-weight: 680;
+}
+.editor-empty p {
+  max-width: 31ch;
+  margin: 6px auto 0;
+  color: var(--dim);
+  font-size: 14px;
+  line-height: 1.45;
+}
+.recipe-deck {
+  display: grid;
+  place-items: center;
+  height: 92px;
+  margin-bottom: 13px;
+}
+.recipe-deck i {
+  position: relative;
+  grid-area: 1/1;
+  display: grid;
+  place-items: center;
+  height: 76px;
+  width: 62px;
+  border-radius: 16px;
+  background: linear-gradient(150deg, #ffffff32, transparent), var(--mint);
+  color: var(--pine);
+  transform: translateX(-22px) rotate(-17deg);
+  box-shadow:
+    inset 0 0 0 1px #8bd1b386,
+    0 6px 13px #09291e14;
+}
+.recipe-deck i + i {
+  background: linear-gradient(150deg, #ffdab8, #ff996a);
+  color: #733716;
+  transform: translate(19px, 1px) rotate(12deg);
+  box-shadow:
+    inset 0 1px 2px #fff8,
+    0 5px 16px #30110024;
+}
+.recipe-deck i > svg:first-child {
+  height: 29px;
+  width: 29px;
+  stroke-width: 1.6;
+}
+.recipe-deck i > svg + svg {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  color: #ffdf8a;
+  stroke: #8a491f;
+  width: 22px;
+  height: 22px;
+}
+@media (max-width: 360px) {
+  .editor-header p {
+    font-size: 11px;
+  }
+  .fitai-scroll .diary-editor .editor-header {
+    gap: 8px;
+  }
+  .fit-entry-content {
+    padding-inline: 13px;
+  }
+  .meter-water {
+    gap: 8px;
+    padding: 13px;
+  }
+  .meter-caption {
+    font-size: 12px;
+  }
+  .recipe-fields label {
+    font-size: 12px;
+  }
+  .recipe-row {
+    gap: 6px;
+  }
+  .diary-editor .recipe-fields .fit-choice {
+    gap: 2px;
+    padding-inline: 8px;
+    font-size: 14px;
+  }
+}
+@media (max-height: 560px) {
+  .fitai-scroll .diary-editor .editor-header {
+    margin-bottom: 10px;
+  }
+  .meter-water {
+    padding-block: 7px;
+    margin-bottom: 9px;
+  }
+  .meter-glass {
+    max-height: 80px;
+  }
+  .water-controls {
+    margin-bottom: 10px;
+    gap: 6px;
+  }
+  .editor-empty {
+    padding-block: 0 12px;
+  }
+}
+
+.note-tools,
+.note-tools label,
+.note-tools button,
+.note-draft > div,
+.note-draft button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.note-tools label,
+.note-draft,
+.note-card {
+  min-width: 0;
+  padding: 15px;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--hair);
+  border-radius: 21px;
+}
+.note-tools label {
+  flex: 1;
+  padding: 0 12px;
+  color: var(--dim);
+  border-radius: 16px;
+}
+.note-tools label:focus-within,
+.note-draft:focus-within {
+  border-color: var(--pine);
+}
+.note-tools input,
+.note-draft :is(input, textarea) {
+  min-width: 0;
+  font-size: 16px;
+  width: 100%;
+  outline: none;
+  color: var(--ink);
+}
+.note-tools button,
+.note-draft button {
+  min-height: 44px;
+  padding: 0 15px;
+  gap: 5px;
+  background: var(--apricot);
+  color: #342012;
+  border-radius: 16px;
+  font-weight: 650;
+  font-size: 14px;
+}
+.note-tools [aria-expanded='true'] svg {
+  transform: rotate(45deg);
+}
+.note-tools button svg {
+  transition: transform 0.23s ease;
+}
+.note-draft input {
+  font-weight: 680;
+  font-size: 18px;
+  border-bottom: 1px solid var(--hair);
+}
+.note-draft textarea {
+  padding: 10px 0;
+}
+.note-draft > div {
+  justify-content: flex-end;
+}
+.note-draft button:first-child,
+.note-draft button:disabled {
+  background: var(--paper);
+  color: var(--dim);
+}
+.note-empty {
+  padding-top: 30px;
+}
+.note-card > p {
+  font-size: 15px;
+  margin-top: 8px;
+  line-height: 1.55;
+}
+.note-card h4 {
+  color: var(--ink);
+  font-size: 16px;
+}
+.note-card > div:first-child > span {
+  color: var(--dim);
+  font-size: 11px;
+}
+.note-card button {
+  width: 40px;
+  color: var(--dim);
+  display: grid;
+  place-items: center;
+}
+.note-card button svg {
+  width: 17px;
+  height: 17px;
+}
+.note-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.note-tags span {
+  font-size: 12px;
+  background: var(--mint);
+  color: var(--pine);
+  padding: 3px 8px;
+  border-radius: 11px;
+}
+
+.meter-water .meter-value {
+  cursor: text;
+}
+.recipe-result,
+.recognition-result {
+  margin-top: 5px;
+  padding: 15px;
+  color: var(--ink);
+  background: var(--field);
+  border-radius: 21px;
+  border: 1px solid var(--line);
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+.recognition-result {
+  margin-top: 16px;
+}
+.recognition-result > div:first-child {
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.result-type,
+.ingredient-tags span {
+  font-weight: 650;
+  font-size: 13px;
+  border-radius: 12px;
+  padding: 6px 9px;
+  background: var(--mint);
+  color: var(--pine);
+}
+.recipe-result h3 {
+  font-size: 19px;
+  font-weight: 720;
+  letter-spacing: -0.4px;
+}
+.recipe-result h4 {
+  font-size: 15px;
+  font-weight: 700;
+  margin: 16px 0 6px;
+}
+.recipe-result ul,
+.recipe-result ol {
+  padding-left: 19px;
+  list-style: disc;
+}
+.recipe-result ol {
+  list-style: decimal;
+}
+.recipe-result li {
+  padding-left: 3px;
+  margin-bottom: 4px;
+}
+.recipe-result li::marker {
+  color: var(--pine);
+  font-weight: 700;
+}
+.recipe-meta,
+.ingredient-tags,
+.recipe-meta span,
+.ingredient-tags span,
+.recipe-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.recipe-meta,
+.ingredient-tags {
+  flex-wrap: wrap;
+}
+.recipe-meta {
+  font-size: 13px;
+  color: var(--dim);
+  gap: 10px;
+  margin-top: 3px;
+}
+.recipe-meta strong {
+  color: var(--pine);
+}
+.recipe-result dl {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  text-align: center;
+  margin: 15px 0;
+  border-block: 1px solid var(--line);
+  padding: 10px 0;
+}
+.recipe-result dt {
+  color: var(--dim);
+  font-size: 12px;
+}
+.recipe-result dd {
+  font-size: 15px;
+  font-weight: 680;
+}
+.recipe-fields .recipe-tip {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 14px;
+  color: var(--pine);
+}
+.recipe-tip svg {
+  flex: none;
+  margin-top: 2px;
+}
+.recipe-actions {
+  gap: 10px;
+  margin-top: 18px;
+}
+.recipe-actions button:first-child {
+  height: 48px;
+  width: 48px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  border-radius: 17px;
+  background: var(--tint);
+  color: var(--pine);
+}
+.recipe-actions button svg {
+  flex: none;
+}
+@media (max-width: 365px) {
+  .recipe-result dl {
+    grid-template-columns: repeat(2, 1fr);
+    row-gap: 10px;
+  }
+  .recipe-result .recipe-actions .editor-action {
+    font-size: 13px;
+  }
+}
+.diary-editor fieldset :is(input, .fit-choice) {
+  min-height: 44px;
+  background: var(--field);
+  border-color: var(--line);
+}
+.diary-editor fieldset label {
+  font-size: 12px;
+}
+.diary-editor fieldset .fit-choice {
+  padding-inline: 9px;
+}
+.editor-photo [role='alert'] {
+  color: var(--ink);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .recipe-fields,
+  .note-draft,
+  .note-empty,
+  .recipe-result,
+  .recognition-result {
+    animation: reveal-editor 0.23s ease-out;
+  }
+  @keyframes reveal-editor {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}
+
+/* Food and activity editors */
+.entry-fields,
+.step-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+.entry-fields > label,
+.activity-pair label {
+  display: block;
+  color: var(--ink);
+  font-weight: 620;
+  font-size: 13px;
+}
+.entry-fields label small {
+  float: right;
+  color: var(--dim);
+  font-size: 12px;
+  font-weight: 450;
+}
+.diary-editor .entry-fields label :is(input, textarea, .fit-choice) {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  margin-top: 6px;
+  padding: 11px 13px;
+  min-height: 46px;
+  border: 1px solid var(--line);
+  background: var(--field);
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 480;
+  letter-spacing: -0.25px;
+  border-radius: 15px;
+}
+.diary-editor .entry-fields label .fit-choice {
+  display: flex;
+}
+.diary-editor .entry-fields textarea {
+  resize: vertical;
+  min-height: 76px;
+  line-height: 1.45;
+}
+.food-portions {
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  container-type: inline-size;
+}
+.food-portions p,
+.scan-comment {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--dim);
+  overflow-wrap: anywhere;
+}
+.portion-scale {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 8px;
+}
+.portion-scale label {
+  grid-column: 1/-1;
+  min-width: 0;
+  font-weight: 600;
+}
+.portion-scale button {
+  min-height: 44px;
+  grid-column: 1/-1;
+  background: var(--mint);
+  color: var(--pine);
+  font-weight: 650;
+  border-radius: 14px;
+  padding: 0 12px;
+}
+.portion-scale p {
+  grid-column: 1/-1;
+}
+@container (min-width: 290px) {
+  .portion-scale label,
+  .portion-scale button {
+    grid-column: auto;
+  }
+  .portion-scale button {
+    min-height: 46px;
+  }
+}
+.portion-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 86px auto;
+  align-items: center;
+  gap: 7px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.portion-name {
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.portion-row .portion-name small {
+  display: block;
+  float: none;
+  white-space: nowrap;
+  margin-top: 3px;
+}
+.diary-editor .entry-fields .portion-row input {
+  margin: 0;
+  text-align: right;
+  padding-inline: 8px;
+}
+@container (max-width: 205px) {
+  .portion-name {
+    grid-column: 1/-1;
+  }
+  .portion-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+}
+.diary-editor .nutrition-fields {
+  min-width: 0;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.diary-editor .nutrition-fields legend {
+  width: 100%;
+  white-space: normal;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--dim);
+}
+.diary-editor .nutrition-fields label {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  gap: 4px;
+  padding: 10px;
+  background: var(--field);
+  border-radius: 15px;
+  border: 1px solid var(--line);
+  color: var(--dim);
+  font-size: 12px;
+  font-weight: 570;
+}
+.diary-editor .nutrition-fields label:focus-within {
+  box-shadow: 0 0 0 1.5px var(--pine);
+}
+.nutrition-fields [data-nutrient='proteins_g'] {
+  --nutrient: #5eb3d6;
+}
+.nutrition-fields [data-nutrient='fats_g'] {
+  --nutrient: #e6b345;
+}
+.nutrition-fields [data-nutrient='carbs_g'] {
+  --nutrient: #fc9159;
+}
+.nutrition-fields label:not([data-nutrient='calories']) span::before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  margin-right: 5px;
+  background: var(--nutrient, #65b894);
+}
+.diary-editor .nutrition-fields label input[type='number'] {
+  width: 100%;
+  min-width: 0;
+  min-height: 28px;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--ink);
+  outline: none;
+  box-shadow: none;
+  border: 0;
+  font-size: 20px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.diary-editor .nutrition-fields label[data-nutrient='calories'] {
+  grid-column: 1/-1;
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding: 8px 14px;
+  font-size: 15px;
+  color: var(--pine);
+  background: linear-gradient(112deg, var(--tint), transparent), var(--field);
+}
+.nutrition-fields [data-nutrient='calories'] span {
+  grid-column: 2;
+  grid-row: 1;
+}
+.diary-editor .nutrition-fields [data-nutrient='calories'] input[type='number'] {
+  grid-row: 1;
+  grid-column: 1;
+  font-size: 26px;
+  min-height: 36px;
+}
+.step-dial {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  color: var(--pine);
+  background: radial-gradient(ellipse at 50% 100%, #6be4a326, transparent 85%), var(--tint, #67c09914);
+  border-radius: 24px;
+  box-shadow: inset 0 0 0 1px var(--hair);
+  padding: 0 0 15px;
+}
+.arc-dial {
+  position: relative;
+  display: grid;
+  place-items: center;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+}
+.arc-dial > * {
+  pointer-events: none;
+}
+.arc-dial svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+.arc-dial:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+.arc-dial:active {
+  cursor: grabbing;
+}
+.arc-halo {
+  opacity: 0.3;
+}
+.arc-dial:is(:focus-visible, :active, [data-dragging]) .arc-halo {
+  opacity: 0.55;
+}
+.arc-dial:is(:active, [data-dragging]) .arc-grip {
+  transform: scale(1.16);
+}
+.step-arc {
+  --dial-start: #127558;
+  --dial-end: #22afa1;
+  width: min(100%, 296px);
+  grid-area: 1 / 1;
+  border-radius: 50% 50% 18px 18px;
+}
+.dark .step-arc {
+  --dial-start: #58c8cf;
+  --dial-end: #a4ffca;
+}
+.step-dial label {
+  position: relative;
+  width: min(52%, 154px);
+  grid-area: 1 / 1;
+  align-self: end;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--dim);
+  padding-bottom: 8px;
+}
+.fitai-frame .step-dial label input {
+  display: block;
+  margin: auto;
+  font-variant-numeric: tabular-nums;
+  font-size: clamp(30px, 9vw, 38px);
+  text-align: center;
+  letter-spacing: -1.6px;
+  line-height: 1.25;
+  border: none;
+  width: 5.2em;
+  max-width: 100%;
+  color: var(--ink);
+  font-weight: 720;
+  padding: 0;
+  background: none;
+  appearance: textfield;
+}
+.fitai-frame .step-dial label input:focus-visible {
+  outline: none;
+  border-radius: 0;
+  box-shadow: inset 0 -2px var(--pine);
+}
+.step-dial p {
+  font-size: 13px;
+  color: var(--dim);
+}
+.step-dial b {
+  margin-left: 4px;
+  color: var(--pine);
+  background: var(--tint, #67c09928);
+  padding: 3px 9px;
+  border-radius: 20px;
+}
+.step-actions,
+.scan-sources {
+  display: flex;
+  gap: 8px;
+}
+.step-actions button,
+.scan-sources button,
+.activity-secondary {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 5px;
+  flex: 1;
+  min-height: 44px;
+  border-radius: 16px;
+  font-weight: 620;
+  font-size: 14px;
+  color: var(--pine);
+  background: var(--tint, #67c09919);
+  box-shadow: inset 0 0 0 1px var(--hair);
+}
+.step-actions button:disabled {
+  opacity: 0.5;
+}
+.fit-sheet .step-editor button.editor-action {
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 18px;
+  background: var(--apricot);
+  color: #322016;
+  font-weight: 680;
+}
+.fit-sheet .step-editor button.editor-action:disabled {
+  opacity: 0.58;
+}
+.scan-editor {
+  gap: 11px;
+}
+.scan-start {
+  display: grid;
+  grid-template-columns: 45% 1fr;
+  align-items: center;
+  text-align: left;
+  gap: 8px;
+  padding: 13px 15px 13px 7px;
+  border-radius: 24px;
+  color: #f5fff7;
+  background:
+    radial-gradient(ellipse at 0 100%, #42896275, transparent 72%), linear-gradient(120deg, #1d5147, #10382d);
+  box-shadow:
+    inset 0 1px 0 0 #b0f3db38,
+    inset 0 0 0 1px #8df9c725;
+}
+.scan-art {
+  width: 100%;
+  max-height: 138px;
+}
+.scan-start span {
+  display: grid;
+  gap: 5px;
+}
+.scan-start span svg {
+  color: #b7f4ce;
+}
+.scan-start strong {
+  font-size: clamp(16px, 4.5vw, 19px);
+  letter-spacing: -0.55px;
+  line-height: 1.15;
+}
+.scan-start small {
+  font-size: 12px;
+  color: #bbe0d2;
+  line-height: 1.35;
+}
+.scan-sources {
+  margin-bottom: 4px;
+}
+.scan-sources button {
+  font-size: 13px;
+  gap: 7px;
+}
+.scan-view {
+  position: relative;
+  background: #081512;
+  overflow: hidden;
+  border-radius: 22px;
+}
+.scan-view video {
+  width: 100%;
+  height: min(40dvh, 350px);
+  object-fit: contain;
+}
+.scan-view button {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  padding: 8px 12px;
+  border-radius: 30px;
+  font-size: 13px;
+  background: #05120cb3;
+  color: white;
+}
+.scan-view button:last-child {
+  width: 56px;
+  height: 56px;
+  inset: auto 50% 14px auto;
+  translate: 50% 0;
+  background: white;
+  outline: 3px solid white;
+  outline-offset: 3px;
+}
+.scan-count {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--dim);
+  align-items: center;
+}
+.scan-count button {
+  color: var(--pine);
+  font-weight: 650;
+  min-height: 36px;
+}
+.scan-shots {
+  display: flex;
+  gap: 9px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  padding-bottom: 5px;
+}
+.scan-shots > div {
+  position: relative;
+  flex: 0 0 29%;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 16px;
+}
+.scan-shots img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.scan-shots button {
+  position: absolute;
+  right: 4px;
+  top: 4px;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  background: #041511b8;
+  color: white;
+  border-radius: 50%;
+}
+.scan-warning {
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink);
+  background: #fe87541a;
+  border-radius: 14px;
+  padding: 12px;
+}
+.scan-warning svg {
+  flex: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .arc-dial:not([data-dragging]) .arc-progress {
+    transition: stroke-dashoffset 0.29s cubic-bezier(0.2, 0.82, 0.22, 1);
+  }
+  .arc-dial:not([data-dragging]) .arc-hand {
+    transition: transform 0.29s cubic-bezier(0.2, 0.82, 0.22, 1);
+  }
+  .arc-grip {
+    transition: transform 0.14s ease-out;
+  }
+  .arc-halo {
+    transition: opacity 0.16s ease-out;
+  }
+  .scan-beam {
+    animation: scan-sweep 2.4s ease-in-out alternate 2;
+  }
+  @keyframes scan-sweep {
+    0% {
+      transform: translateY(-39px);
+      opacity: 0.2;
+    }
+    32%,
+    70% {
+      opacity: 1;
+    }
+    100% {
+      transform: translateY(39px);
+      opacity: 0.2;
+    }
+  }
+}
+
+.activity-cover,
+.activity-loading {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  padding: 16px;
+  min-height: 122px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 7px;
+  background:
+    radial-gradient(ellipse at 92% 20%, #447a6085, transparent 58%), linear-gradient(115deg, #103e36, #102f26);
+  color: #fcfffc;
+  border-radius: 22px;
+  box-shadow: inset 0 0 0 1px #b1ffda2e;
+}
+.activity-cover .gym-art {
+  width: 39%;
+  right: -2%;
+  top: 50%;
+  translate: 0 -50%;
+}
+.activity-cover :is(small, h3, p) {
+  max-width: 67%;
+  overflow-wrap: anywhere;
+}
+.activity-cover small {
+  color: #b4efce;
+  font-size: 12px;
+  font-weight: 580;
+}
+.activity-cover h3 {
+  font-weight: 690;
+  font-size: clamp(18px, 5vw, 22px);
+  letter-spacing: -0.7px;
+  line-height: 1.13;
+}
+.activity-cover p {
+  color: #d2ede1;
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.activity-cover p svg + svg {
+  margin-left: 4px;
+}
+.activity-cover p svg:last-of-type {
+  color: #ffb283;
+}
+.activity-loading {
+  color: #ccf6db;
+  align-items: center;
+}
+.activity-days {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 2px;
+}
+.activity-days button {
+  flex: 1 0 74px;
+  min-height: 40px;
+  border-radius: 20px;
+  font-size: 13px;
+  font-weight: 650;
+  background: var(--field);
+  color: var(--dim);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.activity-days [aria-pressed='true'] {
+  background: var(--tint);
+  color: var(--pine);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 34%, transparent);
+}
+.activity-list {
+  padding: 0 12px;
+  background: var(--field);
+  border-radius: 20px;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.activity-row,
+.activity-count {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-weight: 620;
+  font-size: 13px;
+  text-align: left;
+  width: 100%;
+  padding: 12px 0;
+  letter-spacing: -0.2px;
+}
+.activity-count {
+  justify-content: space-between;
+  font-size: 14px;
+}
+.activity-count span {
+  font-size: 12px;
+  color: var(--dim);
+}
+.activity-row:not(:first-child),
+.activity-more {
+  border-top: 1px solid var(--line);
+}
+.activity-row > span:first-child {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 29px;
+  height: 29px;
+  font-size: 12px;
+  color: var(--pine);
+  border-radius: 50%;
+  background: var(--tint);
+}
+.activity-row[aria-pressed='true'] > span:first-child {
+  background: var(--pine);
+  color: var(--paper);
+}
+.activity-row > :nth-child(2) {
+  overflow-wrap: anywhere;
+}
+.activity-row small {
+  display: block;
+  font-size: 12px;
+  color: var(--dim);
+  font-weight: 500;
+  margin-top: 3px;
+}
+.activity-row b {
+  margin-left: auto;
+  color: var(--pine);
+  text-align: right;
+  font-size: 12px;
+  max-width: 40%;
+  overflow-wrap: anywhere;
+  flex-shrink: 0;
+  font-weight: 650;
+}
+.activity-more {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  font-weight: 580;
+  color: var(--pine);
+  min-height: 41px;
+  font-size: 13px;
+}
+.activity-more[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+.activity-timer {
+  border-radius: 16px;
+  background: var(--tint);
+  color: var(--pine);
+}
+.activity-timer summary {
+  padding: 12px 16px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.activity-timer > div {
+  background: none;
+  border: none;
+  padding: 0 10px 12px;
+  box-shadow: none;
+}
+.activity-timer > div > div.flex {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.activity-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.activity-pair svg {
+  display: inline;
+  margin-right: 5px;
+  color: var(--pine);
+}
+.activity-pair label:last-child svg {
+  color: var(--apricot);
+}
+.activity-editor .activity-pair label input {
+  font-size: 21px;
+  font-weight: 620;
+  letter-spacing: -0.75px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .activity-editor > .entry-fields {
+    animation: gym-in 0.25s ease-out;
+  }
+}

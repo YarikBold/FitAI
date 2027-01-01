@@ -1,0 +1,136 @@
+// Match whole dishes before garnishes. Within a group the first food in the title wins.
+const dishes: Record<string, string> = {
+  pizza: 'пицц|pizza',
+  hamburger: 'бургер|гамбургер|чизбургер|burger|hamburger',
+  hot_dog: 'хот дог|hot dog',
+  french_fries: 'картофель фри|картошка фри|фри |fries',
+  sandwich: 'бутерброд|тост|сэндвич|сандвич|брускетт|sandwich',
+  burrito: 'шаурм|шаверм|буррит|wrap|burrito',
+  taco: 'тако|taco',
+  stuffed_flatbread: 'пита |гирос|кебаб',
+  falafel: 'фалафел|хумус',
+  green_salad: 'салат|цезар|винегрет|оливье|salad',
+  pot_of_food: 'горячее|суп |супа |борщ|рассольник|солянк|уха|щ[ией]|окрошк|харчо|рагу|soup',
+  steaming_bowl: 'рамен|рамэн|лапш|удон|лагман|том ям|фо бо|ramen|noodle',
+  spaghetti: 'паст[ауы]|спагетти|макарон|фетуч|карбонар|болоньез|лазан|pasta|spaghetti',
+  dumpling: 'пельмен|манты|хинкал|вареник|димсам|dumpling',
+  sushi: 'ролл|суши|сашими|филадельфи|sushi',
+  rice_ball: 'онигир',
+  bento_box: 'бенто|поке',
+  takeout_box: 'вок|wok',
+  curry_rice: 'карри|плов|ризотт|curry',
+  shallow_pan_of_food: 'паэль|шакшук|жаркое|запеканк',
+  bowl_with_spoon: 'каш[ауыие]|овсян|геркулес|хлопь|мюсли|гранол|творог|йогурт|oatmeal|porridge|yogurt',
+  cooking: 'глазунь|омлет|яичниц|скрэмбл|скрембл|omelet',
+  pancakes: 'блин|олад|сырник|панкейк|pancake',
+  waffle: 'вафл|waffle',
+  croissant: 'круассан|croissant',
+  pie: 'пирог|пирожок|киш |шарлотк|штрудел',
+  shortcake: 'десерт|торт|чизкейк|пирожн|тирамису|cake',
+  cupcake: 'капкейк|маффин|кекс',
+  doughnut: 'пончик|donut',
+  cookie: 'печень[ея]|пряник|cookie',
+  ice_cream: 'морожен|пломбир|ice cream',
+  custard: 'пудинг|панна котт',
+  fondue: 'фондю',
+  hot_beverage: 'кофе|капуч|латте|американо|эспрессо|раф |какао|coffee|latte',
+  teacup_without_handle: 'чай|матча|tea',
+  cup_with_straw: 'напиток|кола|газиров|лимонад|смузи|шейк|протеин|cola|smoothie',
+  beverage_box: 'сок|морс|компот|juice',
+  bubble_tea: 'бабл',
+  beer_mug: 'пиво|beer',
+  wine_glass: 'вин[оа] |wine ',
+  cocktail_glass: 'коктейл|мартини',
+  tropical_drink: 'мохито',
+  bottle_with_popping_cork: 'шампанск',
+  tumbler_glass: 'вода|воды|виски|water ',
+};
+const foods: Record<string, string> = {
+  poultry_leg: 'куриц|курин|грудк|крылыш|индейк|индюш|цыплен|утк|chicken|turkey',
+  cut_of_meat: 'стейк|говя|телят|свинин|котлет|фарш|гуляш|мяс|steak|beef',
+  meat_on_bone: 'ребр|шашлык|баран',
+  bacon: 'бекон|колбас|ветчин|сосиск|bacon',
+  fish: 'рыб|лосос|семг|тун[еца]|форел|треск|минтай|скумбри|сельд|селед|salmon|fish|tuna',
+  fried_shrimp: 'темпур|креветки в кляре',
+  shrimp: 'кревет|shrimp',
+  crab: 'краб',
+  egg: 'яйц|яиц|egg',
+  cheese_wedge: 'сыр|моцарел|пармезан|фета|cheese',
+  glass_of_milk: 'молочное|молок|кефир|ряженк|сливки|сметан|milk',
+  butter: 'масло|butter',
+  cooked_rice: 'крупы|рис|греч|булгур|киноа|перлов|кускус|rice|buckwheat',
+  flatbread: 'лаваш|лепеш|хачапур',
+  baguette_bread: 'багет|батон(?!чик)',
+  bagel: 'бублик|бейгл',
+  bread: 'хлеб|булоч|булк|bread',
+  pretzel: 'крендел',
+  potato: 'карто|пюре|potato',
+  roasted_sweet_potato: 'батат',
+  beans: 'бобов|фасол|чечевиц|нут|бобы|beans',
+  pea_pod: 'горош|горох',
+  ear_of_corn: 'кукуруз|corn',
+  broccoli: 'броккол|broccoli',
+  leafy_green: 'капуст|шпинат|зелень|руккол|овощ',
+  tomato: 'томат|помидор|tomato',
+  cucumber: 'огур|кабач|цуккин|cucumber',
+  carrot: 'овощи |морков|carrot',
+  eggplant: 'баклаж',
+  avocado: 'авокад|avocado',
+  hot_pepper: 'чили',
+  bell_pepper: 'перец|перц|паприк',
+  brown_mushroom: 'гриб|шампинь|mushroom',
+  onion: 'лук',
+  garlic: 'чеснок',
+  ginger_root: 'имбир',
+  olive: 'оливк|маслин',
+  green_apple: 'зеленое яблок',
+  red_apple: 'ябло|apple',
+  pear: 'груш|pear',
+  banana: 'банан|banana',
+  peach: 'персик|нектарин|абрикос|peach',
+  grapes: 'виноград|изюм|grape',
+  lemon: 'лимон|lemon',
+  lime: 'лайм',
+  tangerine: 'цитрус|апельсин|мандарин|грейпфрут|orange',
+  watermelon: 'арбуз|watermelon',
+  melon: 'дын',
+  pineapple: 'ананас|pineapple',
+  coconut: 'кокос|coconut',
+  mango: 'манго|mango',
+  kiwi_fruit: 'киви|kiwi',
+  cherries: 'вишн|череш',
+  blueberries: 'голубик|черник|ягод|blueberr',
+  strawberry: 'клубник|малин|земляник|strawberr',
+  peanuts: 'арахис|орех|миндал|кешью|фисташ|nuts',
+  chestnut: 'каштан',
+  chocolate_bar: 'шоколад|батончик|chocolate',
+  honey_pot: 'мед |меда |honey',
+  candy: 'конфет|карамел',
+  popcorn: 'попкорн|popcorn',
+  jar: 'варень|джем',
+  canned_food: 'консерв|тушенк',
+  salt: 'соль',
+};
+const groups = [dishes, foods].map((group) =>
+  Object.entries(group).map(([asset, pattern]) => ({ asset, re: new RegExp('(?:^| )(?:' + pattern + ')') })),
+);
+export function foodArt(title: string) {
+  const key =
+    title
+      .toLowerCase()
+      .replaceAll('ё', 'е')
+      .replace(/[^а-яa-z]+/g, ' ')
+      .trim() + ' ';
+  for (const group of groups) {
+    let best = Infinity,
+      match = '';
+    for (const { asset, re } of group) {
+      const index = key.search(re);
+      if (index >= 0 && index < best) {
+        best = index;
+        match = asset;
+      }
+    }
+    if (match) return '/food/' + match + '.webp';
+  }
+}

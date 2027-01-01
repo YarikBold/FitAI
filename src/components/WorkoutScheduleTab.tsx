@@ -1,7 +1,11 @@
+import { Choice } from './Choice';
+import { useTelegramBack } from '../lib/miniApp';
+import { apiFetch } from '../lib/supabase';
 import React, { useState, useRef, useEffect } from 'react';
 import {
+  House,
+  Trees,
   Dumbbell,
-  Calendar,
   Sparkles,
   Edit3,
   CheckCircle2,
@@ -10,19 +14,29 @@ import {
   Save,
   X,
   Coffee,
-  ChevronLeft,
-  ChevronRight,
   Flame,
   Info,
   Clock,
-  HeartPulse,
   Activity,
-  Layers,
   Check,
-  MapPin
+  MapPin,
+  RefreshCw,
+  Target,
+  Zap,
+  Loader2,
+  Lightbulb,
+  Bookmark,
 } from 'lucide-react';
-import { UserProfile, DailyWorkout, ExerciseItem, WorkoutPlan } from '../types';
-import { DAYS_OF_WEEK, generateScheduleForProfile, getDayNameFromDate, adaptWorkoutForVenue } from '../lib/workoutSchedule';
+import { UserProfile, DailyWorkout, ExerciseItem, WorkoutPlan, NoteItem } from '../types';
+import {
+  DAYS_OF_WEEK,
+  generateScheduleForProfile,
+  getDayNameFromDate,
+  getDateForDayName,
+  adaptWorkoutForVenue,
+} from '../lib/workoutSchedule';
+import { loadNotes, saveNotes } from '../lib/storage';
+import { useWorkout } from '../context/WorkoutContext';
 
 interface WorkoutScheduleTabProps {
   profile: UserProfile;
@@ -30,8 +44,11 @@ interface WorkoutScheduleTabProps {
   onSelectDate: (dateStr: string) => void;
   onSaveProfile: (profile: UserProfile) => void;
   onLogWorkout: (title: string, calories: number, duration: number) => void;
-  onGenerateAiPlan: (profile: UserProfile) => void;
+  onGenerateAiPlan: (profile: UserProfile, venue?: 'home' | 'outdoor' | 'gym', focus?: string) => void;
   isGeneratingAi: boolean;
+  currentUserEmail?: string;
+  notes?: NoteItem[];
+  onSaveNotes?: (notes: NoteItem[]) => void;
 }
 
 export const WorkoutScheduleTab: React.FC<WorkoutScheduleTabProps> = ({
@@ -41,82 +58,146 @@ export const WorkoutScheduleTab: React.FC<WorkoutScheduleTabProps> = ({
   onSaveProfile,
   onLogWorkout,
   onGenerateAiPlan,
-  isGeneratingAi
+  isGeneratingAi,
+  currentUserEmail,
+  notes,
+  onSaveNotes,
 }) => {
-  // Ensure we have a valid workout schedule initialized
+  const workoutContext = useWorkout();
+
+  // Ensure we have a valid workout schedule initialized from Single Source of Truth
   const workoutPlan: WorkoutPlan =
-    profile.workout_plan && profile.workout_plan.schedule && profile.workout_plan.schedule.length > 0
+    workoutContext?.workoutPlan ||
+    (profile.workout_plan && profile.workout_plan.schedule && profile.workout_plan.schedule.length > 0
       ? profile.workout_plan
-      : generateScheduleForProfile(profile);
+      : generateScheduleForProfile(profile));
 
-  // Active selected day of week (defaults to the day corresponding to selectedDate)
+  // Active selected day of week (synchronized with WorkoutContext)
   const currentDayName = getDayNameFromDate(selectedDate);
-  const [activeDayName, setActiveDayName] = useState<string>(currentDayName);
-
-  // Horizontal day selector scroll container and button refs
-  const daysContainerRef = useRef<HTMLDivElement>(null);
-  const dayButtonRefs = useRef<{ [key: string]: HTMLButtonElement | null }>({});
-
-  // Mouse drag-to-scroll state for desktop ribbon scrolling
-  const [isDragging, setIsDragging] = useState(false);
-  const [startX, setStartX] = useState(0);
-  const [scrollLeft, setScrollLeft] = useState(0);
-
-  // Auto-scroll active day into view when activeDayName changes
-  useEffect(() => {
-    const activeBtn = dayButtonRefs.current[activeDayName];
-    if (activeBtn && daysContainerRef.current) {
-      activeBtn.scrollIntoView({
-        behavior: 'smooth',
-        block: 'nearest',
-        inline: 'center'
-      });
+  const activeDayName = workoutContext?.activeDayName || currentDayName;
+  const setActiveDayName = (dayName: string) => {
+    if (workoutContext?.setActiveDayName) {
+      workoutContext.setActiveDayName(dayName);
     }
-  }, [activeDayName]);
-
-  const handleMouseDown = (e: React.MouseEvent) => {
-    if (!daysContainerRef.current) return;
-    setIsDragging(true);
-    setStartX(e.pageX - daysContainerRef.current.offsetLeft);
-    setScrollLeft(daysContainerRef.current.scrollLeft);
   };
 
-  const handleMouseLeaveOrUp = () => {
-    setIsDragging(false);
-  };
+  // Local Workout Cache for instantaneous switching between venues (Stage 1)
+  const [workoutCache, setWorkoutCache] = useState<
+    Record<string, Partial<Record<'home' | 'outdoor' | 'gym', DailyWorkout>>>
+  >({});
 
-  const handleMouseMove = (e: React.MouseEvent) => {
-    if (!isDragging || !daysContainerRef.current) return;
-    e.preventDefault();
-    const x = e.pageX - daysContainerRef.current.offsetLeft;
-    const walk = (x - startX) * 1.5;
-    daysContainerRef.current.scrollLeft = scrollLeft - walk;
+  // Toast / Feedback for saving to notes
+  const [savedToNotesToast, setSavedToNotesToast] = useState<string | null>(null);
+  const [isSavedToNotesToast, setIsSavedToNotesToast] = useState<boolean>(false);
+
+  // Checkbox state in edit modal (Stage 3)
+  const [saveCopyToNotes, setSaveCopyToNotes] = useState<boolean>(false);
+
+  // AI Venue Adaptation loading state
+  const [isAdaptingVenue, setIsAdaptingVenue] = useState(false);
+  const [venueAdaptMessage, setVenueAdaptMessage] = useState<string | null>(null);
+
+  // AI Generation Modal state
+  const [showAiModal, setShowAiModal] = useState(false);
+  // Available Muscle Focus options
+  const femaleFocusOptions = [
+    'Ягодицы и рельеф (акцент 50%)',
+    'Стройные ноги и талия',
+    'Плоский живот и кор',
+    'Фуллбоди (все тело)',
+    'Спина и осанка',
+  ];
+
+  const maleFocusOptions = [
+    'Базовая сила и грудь (акцент 50%)',
+    'Широкая спина и плечи',
+    'Руки и дельты',
+    'Фуллбоди (все тело)',
+    'Пресс и жиросжигание',
+  ];
+
+  const focusOptions = profile.gender === 'female' ? femaleFocusOptions : maleFocusOptions;
+  const savedFocus = profile.target_muscle_focus || profile.workout_plan?.focus;
+  const defaultFocus =
+    focusOptions.find((opt) => opt.replace(' (акцент 50%)', '') === savedFocus) ||
+    savedFocus ||
+    focusOptions[0];
+  if (!focusOptions.includes(defaultFocus)) focusOptions.push(defaultFocus);
+  const [selectedFocus, setSelectedFocus] = useState<string>(defaultFocus);
+  const [selectedVenue, setSelectedVenue] = useState<'home' | 'outdoor' | 'gym'>(
+    profile.workout_venue || 'gym',
+  );
+
+  // Synchronize active day when calendar date selectedDate changes
+  useEffect(() => {
+    const dayFromSelected = getDayNameFromDate(selectedDate);
+    if (dayFromSelected && dayFromSelected !== activeDayName) {
+      setActiveDayName(dayFromSelected);
+      setIsEditing(false);
+      const targetW = workoutPlan.schedule.find((w) => w.day.toLowerCase() === dayFromSelected.toLowerCase());
+      if (targetW) {
+        setEditWorkoutName(targetW.workout_name);
+        setEditWorkoutType(targetW.type || 'rest');
+        setEditCalories(targetW.estimated_calories_burn || 0);
+        setEditExercises(targetW.exercises || []);
+      }
+    }
+  }, [selectedDate]);
+
+  const formatDayInAccusative = (dayName: string) => {
+    const d = dayName.toLowerCase();
+    if (d === 'понедельник') return 'в понедельник';
+    if (d === 'вторник') return 'во вторник';
+    if (d === 'среда') return 'в среду';
+    if (d === 'четверг') return 'в четверг';
+    if (d === 'пятница') return 'в пятницу';
+    if (d === 'суббота') return 'в субботу';
+    if (d === 'воскресенье') return 'в воскресенье';
+    return `в ${d}`;
   };
 
   // Find workout for active day
-  const activeWorkout: DailyWorkout =
-    workoutPlan.schedule.find((w) => w.day.toLowerCase() === activeDayName.toLowerCase()) || {
-      day: activeDayName,
-      workout_name: 'День отдыха',
-      type: 'rest',
-      estimated_calories_burn: 0,
-      exercises: []
-    };
+  const activeWorkout: DailyWorkout = workoutPlan.schedule.find(
+    (w) => w.day.toLowerCase() === activeDayName.toLowerCase(),
+  ) || {
+    day: activeDayName,
+    workout_name: 'День отдыха',
+    type: 'rest',
+    estimated_calories_burn: 0,
+    exercises: [],
+  };
 
   // State for modal / inline editing
   const [isEditing, setIsEditing] = useState<boolean>(false);
+  useTelegramBack(isEditing, () => setIsEditing(false));
+  useTelegramBack(showAiModal, () => setShowAiModal(false));
   const [editWorkoutName, setEditWorkoutName] = useState<string>(activeWorkout.workout_name);
   const [editWorkoutType, setEditWorkoutType] = useState<DailyWorkout['type']>(activeWorkout.type || 'rest');
   const [editCalories, setEditCalories] = useState<number>(activeWorkout.estimated_calories_burn || 0);
   const [editExercises, setEditExercises] = useState<ExerciseItem[]>(activeWorkout.exercises || []);
 
-  // Exercise completion state
-  const [completedExercises, setCompletedExercises] = useState<Record<string, boolean>>({});
+  // Exercise completion state (synced with WorkoutContext)
+  const [localCompletedExercises, setLocalCompletedExercises] = useState<Record<string, boolean>>({});
+  const completedExercises = workoutContext?.completedExercises || localCompletedExercises;
+  const toggleExerciseCheck = (exName: string) => {
+    if (workoutContext?.toggleExerciseCheck) {
+      workoutContext.toggleExerciseCheck(exName);
+    } else {
+      setLocalCompletedExercises((prev) => ({
+        ...prev,
+        [exName]: !prev[exName],
+      }));
+    }
+  };
 
-  // When active day changes, update edit form states
+  // When active day changes, update edit form states and sync global selectedDate
   const handleSelectDay = (dayName: string) => {
     setActiveDayName(dayName);
     setIsEditing(false);
+    const targetDateStr = getDateForDayName(selectedDate, dayName);
+    if (targetDateStr !== selectedDate) {
+      onSelectDate(targetDateStr);
+    }
     const targetW = workoutPlan.schedule.find((w) => w.day.toLowerCase() === dayName.toLowerCase());
     if (targetW) {
       setEditWorkoutName(targetW.workout_name);
@@ -126,31 +207,108 @@ export const WorkoutScheduleTab: React.FC<WorkoutScheduleTabProps> = ({
     }
   };
 
-  // Switch to next or previous day
-  const handlePrevDay = () => {
-    const currentIndex = DAYS_OF_WEEK.indexOf(activeDayName);
-    const prevIndex = (currentIndex - 1 + 7) % 7;
-    handleSelectDay(DAYS_OF_WEEK[prevIndex]);
-  };
-
-  const handleNextDay = () => {
-    const currentIndex = DAYS_OF_WEEK.indexOf(activeDayName);
-    const nextIndex = (currentIndex + 1) % 7;
-    handleSelectDay(DAYS_OF_WEEK[nextIndex]);
-  };
-
   // Start editing current day
   const handleStartEdit = () => {
     setEditWorkoutName(activeWorkout.workout_name);
     setEditWorkoutType(activeWorkout.type || 'rest');
     setEditCalories(activeWorkout.estimated_calories_burn || 0);
     setEditExercises(activeWorkout.exercises ? [...activeWorkout.exercises] : []);
+    setSaveCopyToNotes(false);
     setIsEditing(true);
+  };
+
+  // Format workout data as clear markdown/text note content (Stage 2)
+  const formatWorkoutToNoteContent = (workout: DailyWorkout): string => {
+    const lines: string[] = [];
+    const typeMap: Record<string, string> = {
+      strength: 'Силовая',
+      cardio: 'Кардио',
+      hiit: 'HIIT',
+      flexibility: 'Растяжка / Зарядка',
+      rest: 'Выходной / Отдых',
+    };
+    lines.push(`Тип: ${typeMap[workout.type || 'strength'] || workout.type}`);
+    if (workout.estimated_calories_burn) {
+      lines.push(`Расход: ~${workout.estimated_calories_burn} ккал`);
+    }
+    if (workout.duration_minutes) {
+      lines.push(`Длительность: ~${workout.duration_minutes} мин`);
+    }
+    if (workout.venue) {
+      const vText = workout.venue === 'home' ? 'Дома' : workout.venue === 'outdoor' ? 'На улице' : 'В зале';
+      lines.push(`Локация: ${vText}`);
+    }
+    if (workout.notes) {
+      lines.push(`Совет: ${workout.notes}`);
+    }
+    if (workout.exercises && workout.exercises.length > 0) {
+      lines.push(`\nСписок упражнений (${workout.exercises.length}):`);
+      workout.exercises.forEach((ex, i) => {
+        const wKg = ex.weight_kg ? ` (${ex.weight_kg} кг)` : '';
+        const notes = ex.notes ? ` — ${ex.notes}` : '';
+        lines.push(`${i + 1}. ${ex.name}: ${ex.sets} подх. × ${ex.reps}${wKg}${notes}`);
+      });
+    }
+    return lines.join('\n');
+  };
+
+  // Helper to save any workout template to notes (Stage 2 & 3)
+  const saveWorkoutAsNote = (workout: DailyWorkout, dayLabel: string): boolean => {
+    const formattedContent = formatWorkoutToNoteContent(workout);
+    const title = `Шаблон: ${workout.workout_name} (${dayLabel})`;
+
+    const currentNotes = notes && notes.length > 0 ? notes : loadNotes(currentUserEmail);
+    const isDuplicate = currentNotes.some(
+      (n) =>
+        n.title.trim().toLowerCase() === title.trim().toLowerCase() &&
+        n.content.trim() === formattedContent.trim(),
+    );
+
+    if (isDuplicate) {
+      setSavedToNotesToast('Этот шаблон уже сохранен в ваших заметках');
+      setTimeout(() => setSavedToNotesToast(null), 2500);
+      return false;
+    }
+
+    const newNote: NoteItem = {
+      id: `note_workout_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+      title,
+      content: formattedContent,
+      created_at: new Date().toLocaleDateString('ru-RU', {
+        day: 'numeric',
+        month: 'short',
+        hour: '2-digit',
+        minute: '2-digit',
+      }),
+      category: 'workout',
+      tags: ['Тренировка', 'Шаблон', dayLabel],
+    };
+
+    const updated = [newNote, ...currentNotes];
+    if (onSaveNotes) {
+      onSaveNotes(updated);
+    } else {
+      saveNotes(updated, currentUserEmail);
+    }
+
+    setIsSavedToNotesToast(true);
+    setSavedToNotesToast('Тренировка сохранена в Заметки!');
+    setTimeout(() => {
+      setIsSavedToNotesToast(false);
+      setSavedToNotesToast(null);
+    }, 3000);
+    return true;
+  };
+
+  // Quick save active workout to notes handler (Stage 2)
+  const handleSaveActiveWorkoutToNotes = () => {
+    saveWorkoutAsNote(activeWorkout, activeDayName);
   };
 
   // Toggle Rest vs Workout for the active day directly
   const handleToggleRestDay = () => {
-    const isCurrentlyRest = activeWorkout.type === 'rest' || activeWorkout.workout_name.toLowerCase().includes('выходной');
+    const isCurrentlyRest =
+      activeWorkout.type === 'rest' || activeWorkout.workout_name.toLowerCase().includes('выходной');
     const newType: DailyWorkout['type'] = isCurrentlyRest ? 'strength' : 'rest';
     const newName = isCurrentlyRest ? 'Персональная тренировка' : 'Выходной / День восстановления';
     const newCals = isCurrentlyRest ? 250 : 0;
@@ -163,32 +321,60 @@ export const WorkoutScheduleTab: React.FC<WorkoutScheduleTabProps> = ({
         ? [
             { name: 'Приседания / Зарядка', sets: 3, reps: '15' },
             { name: 'Отжимания', sets: 3, reps: '12' },
-            { name: 'Планка', sets: 3, reps: '45 сек' }
+            { name: 'Планка', sets: 3, reps: '45 сек' },
           ]
-        : [{ name: 'Легкая растяжка и отдых', sets: 1, reps: '15 мин' }]
+        : [{ name: 'Легкая растяжка и отдых', sets: 1, reps: '15 мин' }],
     });
   };
 
-  // Save edited workout for active day
+  // Save edited workout for active day (Stage 3)
   const handleSaveEdit = () => {
-    updateScheduleForDay(activeDayName, {
+    const currentVenue = (activeWorkout.venue || profile.workout_venue || 'gym') as
+      'home' | 'outdoor' | 'gym';
+    const editedWorkout: DailyWorkout = {
+      day: activeDayName,
       workout_name: editWorkoutName,
       type: editWorkoutType,
       estimated_calories_burn: editCalories,
-      exercises: editExercises
-    });
+      exercises: editExercises,
+      venue: currentVenue,
+    };
+
+    updateScheduleForDay(activeDayName, editedWorkout);
+
+    // Also update cached workout for active day & venue
+    const dayKey = activeDayName.toLowerCase();
+    setWorkoutCache((prev) => ({
+      ...prev,
+      [dayKey]: {
+        ...(prev[dayKey] || {}),
+        [currentVenue]: editedWorkout,
+      },
+    }));
+
+    // If checkbox "Сохранить копию в заметки" was selected, save template into notes
+    if (saveCopyToNotes) {
+      saveWorkoutAsNote(editedWorkout, activeDayName);
+      setSaveCopyToNotes(false);
+    }
+
     setIsEditing(false);
   };
 
   // Helper to update schedule in profile & persist
   const updateScheduleForDay = (dayName: string, updatedWorkout: Partial<DailyWorkout>) => {
+    if (workoutContext?.updateScheduleForDay) {
+      workoutContext.updateScheduleForDay(dayName, updatedWorkout);
+      return;
+    }
+
     const existingSchedule = [...workoutPlan.schedule];
     const dayIndex = existingSchedule.findIndex((w) => w.day.toLowerCase() === dayName.toLowerCase());
 
     if (dayIndex >= 0) {
       existingSchedule[dayIndex] = {
         ...existingSchedule[dayIndex],
-        ...updatedWorkout
+        ...updatedWorkout,
       };
     } else {
       existingSchedule.push({
@@ -196,48 +382,94 @@ export const WorkoutScheduleTab: React.FC<WorkoutScheduleTabProps> = ({
         workout_name: updatedWorkout.workout_name || 'Тренировка',
         type: updatedWorkout.type || 'strength',
         estimated_calories_burn: updatedWorkout.estimated_calories_burn || 200,
-        exercises: updatedWorkout.exercises || []
+        exercises: updatedWorkout.exercises || [],
       });
     }
 
     const updatedPlan: WorkoutPlan = {
       ...workoutPlan,
-      schedule: existingSchedule
+      schedule: existingSchedule,
     };
 
     const updatedProfile: UserProfile = {
       ...profile,
-      workout_plan: updatedPlan
+      workout_plan: updatedPlan,
     };
 
     onSaveProfile(updatedProfile);
   };
 
-  const handleSelectVenue = (venue: 'home' | 'outdoor' | 'gym') => {
-    const adapted = adaptWorkoutForVenue(activeWorkout, venue);
-    updateScheduleForDay(activeDayName, adapted);
-    onSaveProfile({
-      ...profile,
-      workout_venue: venue
-    });
+  // The target day can change while the provider is responding. Only apply a
+  // result to the original day and never overwrite a plan edited meanwhile.
+  const currentPlan = useRef(workoutPlan);
+  currentPlan.current = workoutPlan;
+  const adaptation = useRef<AbortController | null>(null);
+  useEffect(() => () => adaptation.current?.abort(), []);
+  const handleAiAdaptVenue = async (targetVenue: 'home' | 'outdoor' | 'gym', refresh = false) => {
+    const dayKey = activeDayName.toLowerCase();
+    const cached = !refresh && workoutCache[dayKey]?.[targetVenue];
+    const controller = new AbortController();
+    adaptation.current = controller;
+    setIsAdaptingVenue(true);
+    setVenueAdaptMessage('Подбираем упражнения…');
+    try {
+      let adapted: DailyWorkout;
+      if (cached) adapted = cached;
+      else if (currentUserEmail === 'demo') adapted = adaptWorkoutForVenue(activeWorkout, targetVenue);
+      else {
+        const res = await apiFetch('/api/gemini/adapt-workout-venue', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(45000)]),
+          body: JSON.stringify({
+            day: activeDayName,
+            currentWorkout: activeWorkout,
+            targetVenue,
+            gender: profile.gender,
+            goal: profile.goal,
+            activity_level: profile.activity_level,
+            focus: profile.target_muscle_focus || profile.workout_plan?.focus,
+          }),
+        });
+        if (!res.ok) throw Error();
+        adapted = await res.json();
+        if (!adapted.exercises?.length) throw Error();
+      }
+      if (controller.signal.aborted) return;
+      if (JSON.stringify(currentPlan.current) !== JSON.stringify(workoutPlan)) {
+        setVenueAdaptMessage('План изменился. Повторите запрос.');
+        return;
+      }
+      const updated = { ...activeWorkout, ...adapted, day: activeDayName, venue: targetVenue };
+      setWorkoutCache((prev) => ({ ...prev, [dayKey]: { ...prev[dayKey], [targetVenue]: updated } }));
+      updateScheduleForDay(activeDayName, updated);
+      setEditWorkoutName(updated.workout_name);
+      setEditWorkoutType(updated.type);
+      setEditCalories(updated.estimated_calories_burn);
+      setEditExercises(updated.exercises);
+      setVenueAdaptMessage('Обновлено на устройстве · ' + activeDayName);
+    } catch {
+      setVenueAdaptMessage('Место не изменено. Повторите запрос.');
+    } finally {
+      setIsAdaptingVenue(false);
+    }
   };
 
   // Reset/Regenerate schedule based on profile activity parameters
   const handleRegenerateFromProfile = () => {
+    // Clear workout cache upon full plan reset
+    setWorkoutCache({});
     const newPlan = generateScheduleForProfile(profile);
     const updatedProfile: UserProfile = {
       ...profile,
-      workout_plan: newPlan
+      workout_plan: newPlan,
     };
     onSaveProfile(updatedProfile);
   };
 
   // Add exercise to edit form
   const handleAddExercise = () => {
-    setEditExercises([
-      ...editExercises,
-      { name: 'Новое упражнение', sets: 3, reps: '12 повторений' }
-    ]);
+    setEditExercises([...editExercises, { name: 'Новое упражнение', sets: 3, reps: '12 повторений' }]);
   };
 
   const handleRemoveExercise = (index: number) => {
@@ -250,67 +482,62 @@ export const WorkoutScheduleTab: React.FC<WorkoutScheduleTabProps> = ({
     setEditExercises(updated);
   };
 
-  // Toggle exercise checkbox
-  const toggleExerciseCheck = (exName: string) => {
-    setCompletedExercises((prev) => ({
-      ...prev,
-      [exName]: !prev[exName]
-    }));
-  };
-
   // Log workout to daily activity
   const handleLogActiveWorkout = () => {
     onLogWorkout(
       activeWorkout.workout_name,
       activeWorkout.estimated_calories_burn || 200,
-      30
+      activeWorkout.duration_minutes || 35,
     );
   };
 
   // Count workout days vs rest days
   const workoutCount = workoutPlan.schedule.filter(
-    (w) => w.type !== 'rest' && !w.workout_name.toLowerCase().includes('выходной')
+    (w) => w.type !== 'rest' && !w.workout_name.toLowerCase().includes('выходной'),
   ).length;
   const restCount = 7 - workoutCount;
 
-  const isRestDay = activeWorkout.type === 'rest' || activeWorkout.workout_name.toLowerCase().includes('выходной');
+  const isRestDay =
+    activeWorkout.type === 'rest' || activeWorkout.workout_name.toLowerCase().includes('выходной');
+  const currentActiveVenue = (activeWorkout.venue || profile.workout_venue || 'gym') as
+    'home' | 'outdoor' | 'gym';
 
   // Activity level translation badge
   const activityLevelText =
     profile.activity_level === 'sedentary'
       ? 'Сидячий образ жизни'
       : profile.activity_level === 'light'
-      ? 'Легкая активность (1-2 трен.)'
-      : profile.activity_level === 'moderate'
-      ? 'Умеренная активность (3-4 трен.)'
-      : profile.activity_level === 'high'
-      ? 'Высокая активность (5+ трен.)'
-      : 'Экстремальный спорт';
+        ? 'Легкая активность (1-2 трен.)'
+        : profile.activity_level === 'moderate'
+          ? 'Умеренная активность (3-4 трен.)'
+          : profile.activity_level === 'high'
+            ? 'Высокая активность (5+ трен.)'
+            : 'Экстремальный спорт';
 
   return (
     <div className="space-y-4 max-w-md mx-auto pb-10">
       {/* Header Banner: Activity Level Context & Profile Synergy */}
-      <div className="bg-gradient-to-br from-slate-900 via-slate-800 to-indigo-950 text-white rounded-3xl p-4 shadow-xl border border-slate-700/60 relative overflow-hidden space-y-3">
+      <div className="fit-training text-white rounded-3xl p-4 relative overflow-hidden space-y-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <div className="w-9 h-9 rounded-2xl bg-orange-500/20 text-orange-400 border border-orange-500/30 flex items-center justify-center">
               <Dumbbell className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-base font-extrabold text-white leading-none">
-                График Тренировок
-              </h2>
-              <p className="text-[11px] text-slate-300 mt-0.5">
-                Индивидуальный план по дням недели
-              </p>
+              <h2 className="text-base font-extrabold text-white leading-none">Тренировки</h2>
+              <p className="text-[11px] text-slate-300 mt-0.5">План на неделю</p>
             </div>
           </div>
 
           <button
-            onClick={() => onGenerateAiPlan(profile)}
+            onClick={() => {
+              setSelectedFocus(defaultFocus);
+              setSelectedVenue(profile.workout_venue || 'gym');
+              setShowAiModal(true);
+            }}
             disabled={isGeneratingAi}
             className="flex items-center gap-1.5 px-3 py-1.5 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white font-extrabold text-xs rounded-xl shadow-md transition-all active:scale-95"
-            title="Обновить график через ИИ"
+            title="Сгенерировать индивидуальный ИИ-план"
           >
             <Sparkles className={`w-3.5 h-3.5 ${isGeneratingAi ? 'animate-spin' : ''}`} />
             <span>{isGeneratingAi ? 'ИИ строит...' : 'ИИ-План'}</span>
@@ -322,18 +549,27 @@ export const WorkoutScheduleTab: React.FC<WorkoutScheduleTabProps> = ({
           <div className="flex items-center justify-between flex-wrap gap-2">
             <div className="flex items-center gap-1.5 text-slate-200">
               <Activity className="w-3.5 h-3.5 text-orange-400" />
-              <span>Режим активности:</span>
+              <span>Режим:</span>
               <strong className="text-amber-300 font-bold">{activityLevelText}</strong>
             </div>
 
             <div className="flex items-center gap-2 text-[11px]">
-              <span className="bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 px-2 py-0.5 rounded-lg font-extrabold">
-                🏋️ {workoutCount} трен.
+              <span className="fit-tag">
+                <Dumbbell size={14} aria-hidden /> {workoutCount} трен.
               </span>
-              <span className="bg-sky-500/20 text-sky-300 border border-sky-500/30 px-2 py-0.5 rounded-lg font-extrabold">
-                😴 {restCount} вых.
+              <span className="fit-tag">
+                <Coffee size={14} aria-hidden /> {restCount} вых.
               </span>
             </div>
+          </div>
+
+          {/* Active Muscle Focus Tag */}
+          <div className="flex items-center justify-between text-[11px] text-slate-300 pt-1 border-t border-white/10">
+            <span className="flex items-center gap-1">
+              <Target className="w-3 h-3 text-orange-400" />
+              <span>Фокус мышц:</span>
+            </span>
+            <span className="font-bold text-white bg-white/15 px-2 py-0.5 rounded-md">{defaultFocus}</span>
           </div>
 
           {/* Sedentary Special Requirement Banner */}
@@ -341,187 +577,167 @@ export const WorkoutScheduleTab: React.FC<WorkoutScheduleTabProps> = ({
             <div className="bg-amber-500/15 border border-amber-400/30 rounded-xl p-2 flex items-start gap-2 text-[11px] text-amber-200 leading-snug">
               <Info className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
               <span>
-                <strong>Сидячий образ жизни:</strong> В ваш график даже в дни отдыха включена обязательная легкая 10-минутная разминка и растяжка спины для сохранения здоровья суставов.
+                <strong>Сидячий образ жизни:</strong> В ваш график даже в дни отдыха включена обязательная
+                легкая 10-минутная разминка и растяжка спины.
               </span>
             </div>
           )}
         </div>
       </div>
 
-      {/* Days of Week Tabs Switcher */}
-      <div className="bg-white p-3 rounded-2xl border border-slate-200 shadow-sm space-y-2.5">
-        <div className="flex items-center justify-between px-0.5">
-          <div>
-            <span className="text-xs font-black text-slate-900 flex items-center gap-1.5">
-              <Calendar className="w-4 h-4 text-orange-500" />
-              <span>Выберите день недели:</span>
-              <strong className="text-orange-600 font-black ml-1 text-xs">{activeDayName}</strong>
-            </span>
-          </div>
-
-          <div className="flex items-center gap-1">
+      <div className="fit-schedule-days" role="group" aria-label="Дни тренировок">
+        {DAYS_OF_WEEK.map((day, index) => {
+          const w = workoutPlan.schedule.find((item) => item.day.toLowerCase() === day.toLowerCase());
+          const rest = !w || w.type === 'rest' || w.workout_name.toLowerCase().includes('выходной');
+          const Icon = rest ? Coffee : Dumbbell;
+          return (
             <button
-              onClick={handlePrevDay}
-              className="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors flex items-center gap-0.5"
-              title="Предыдущий день"
+              key={day}
+              onClick={() => handleSelectDay(day)}
+              aria-pressed={day.toLowerCase() === activeDayName.toLowerCase()}
+              aria-label={day + ' · ' + (rest ? 'Отдых' : 'Тренировка')}
             >
-              <ChevronLeft className="w-4 h-4" />
-              <span>Пред.</span>
+              {['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'][index]}
+              <Icon size={16} aria-hidden="true" />
             </button>
-            <button
-              onClick={handleNextDay}
-              className="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors flex items-center gap-0.5"
-              title="Следующий день"
-            >
-              <span>След.</span>
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-
-        {/* Days Pills Horizontal Scroll */}
-        <div
-          ref={daysContainerRef}
-          onMouseDown={handleMouseDown}
-          onMouseLeave={handleMouseLeaveOrUp}
-          onMouseUp={handleMouseLeaveOrUp}
-          onMouseMove={handleMouseMove}
-          className="flex gap-2 overflow-x-auto pb-2 pt-0.5 scrollbar-none snap-x touch-pan-x cursor-grab active:cursor-grabbing select-none"
-          style={{ WebkitOverflowScrolling: 'touch' }}
-        >
-          {DAYS_OF_WEEK.map((day) => {
-            const dayWorkout = workoutPlan.schedule.find(
-              (w) => w.day.toLowerCase() === day.toLowerCase()
-            );
-            const isDayRest =
-              !dayWorkout ||
-              dayWorkout.type === 'rest' ||
-              dayWorkout.workout_name.toLowerCase().includes('выходной');
-
-            const isSelected = activeDayName.toLowerCase() === day.toLowerCase();
-
-            return (
-              <button
-                key={day}
-                ref={(el) => {
-                  dayButtonRefs.current[day] = el;
-                }}
-                onClick={() => handleSelectDay(day)}
-                className={`px-3 py-2 rounded-2xl text-xs font-extrabold transition-all shrink-0 flex flex-col items-center justify-center gap-0.5 border min-w-[95px] snap-center ${
-                  isSelected
-                    ? 'bg-gradient-to-r from-orange-500 to-amber-500 text-white border-orange-500 shadow-md shadow-orange-500/20 scale-[1.02]'
-                    : isDayRest
-                    ? 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
-                    : 'bg-orange-50/80 text-orange-950 border-orange-200 hover:bg-orange-100'
-                }`}
-              >
-                {/* Clearly display full Day Name */}
-                <span className={`text-xs font-extrabold ${isSelected ? 'text-white' : 'text-slate-900'}`}>
-                  {day}
-                </span>
-                <span className={`text-[10px] font-bold ${isSelected ? 'text-orange-100' : isDayRest ? 'text-sky-600' : 'text-orange-600'}`}>
-                  {isDayRest ? '😴 Выходной' : '🏋️ Тренировка'}
-                </span>
-              </button>
-            );
-          })}
-        </div>
+          );
+        })}
       </div>
-
       {/* Active Day Workout Card */}
-      <div className="bg-white rounded-3xl p-4 shadow-lg border border-slate-200 space-y-4 relative">
+      <div className="fit-workout p-4 space-y-4 relative">
         {/* Status Badge & Workout Title */}
-        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-          <div>
-            <div className="flex items-center gap-2">
-              <span
-                className={`text-xs font-black px-2.5 py-0.5 rounded-full border ${
-                  isRestDay
-                    ? 'bg-sky-50 text-sky-700 border-sky-200'
-                    : 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                }`}
-              >
-                {isRestDay ? '😴 ВЫХОДНОЙ ДЕНЬ' : '🏋️‍♂️ ТРЕНИРОВОЧНЫЙ ДЕНЬ'}
-              </span>
-            </div>
+        <div className="fit-session">
+          <div className="fit-between flex-wrap gap-1">
+            <span className="fit-tag">{isRestDay ? 'Отдых' : 'Тренировка'}</span>
 
-            <h3 className="text-base font-black text-slate-900 mt-1">
-              {activeWorkout.workout_name}
-            </h3>
+            <div className="flex items-center gap-1.5 shrink-0">
+              {/* Quick Save to Notes Button in the Top-Right Corner */}
+              <button
+                onClick={handleSaveActiveWorkoutToNotes}
+                className="fit-quiet"
+                title="Сохранить эту тренировку в Заметки как шаблон"
+              >
+                {isSavedToNotesToast ? (
+                  <>
+                    <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    <span>Сохранено!</span>
+                  </>
+                ) : (
+                  <>
+                    <Bookmark className="w-3.5 h-3.5 text-amber-500 fill-amber-500/20 shrink-0" />
+                    <span>В заметки</span>
+                  </>
+                )}
+              </button>
+
+              <button
+                onClick={handleStartEdit}
+                className="fit-quiet"
+                title="Редактировать график на этот день"
+              >
+                <Edit3 className="w-3.5 h-3.5" />
+              </button>
+            </div>
           </div>
 
-          <div className="flex items-center gap-1.5">
+          {/* Main Title Row & Toggle Rest/Workout Button */}
+          <div className="fit-session-title">
+            <h3>{activeWorkout.workout_name}</h3>
+
             <button
               onClick={handleToggleRestDay}
-              className={`px-2.5 py-1.5 rounded-xl text-[11px] font-extrabold border transition-all ${
-                isRestDay
-                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
-                  : 'bg-sky-50 text-sky-700 border-sky-200 hover:bg-sky-100'
-              }`}
+              className="fit-switch"
               title="Переключить между днем тренировки и выходным"
             >
               {isRestDay ? '+ Сделать тренировкой' : 'Сделать выходным'}
             </button>
-
-            <button
-              onClick={handleStartEdit}
-              className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition-all"
-              title="Редактировать график на этот день"
-            >
-              <Edit3 className="w-4 h-4" />
-            </button>
           </div>
         </div>
 
+        {/* Global Toast for Notes Save Feedback */}
+        {savedToNotesToast && (
+          <div className="bg-amber-500/15 border border-amber-500/30 rounded-2xl p-2.5 text-xs text-amber-800 dark:text-amber-200 font-bold flex items-center justify-between animate-in fade-in slide-in-from-top-1">
+            <span className="flex items-center gap-1.5">
+              <Sparkles className="w-4 h-4 text-amber-500 shrink-0" />
+              <span>{savedToNotesToast}</span>
+            </span>
+            <button
+              onClick={() => setSavedToNotesToast(null)}
+              className="text-amber-600 dark:text-amber-400 p-0.5"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+
         {/* Venue Location Selector (Home, Outdoor, Gym) */}
         {!isRestDay && (
-          <div className="bg-slate-50 border border-slate-100 rounded-2xl p-2.5 space-y-2">
-            <div className="flex items-center justify-between text-xs font-bold text-slate-700">
-              <span className="flex items-center gap-1.5">
-                <MapPin className="w-3.5 h-3.5 text-orange-500" />
-                <span>Где вы будете заниматься на {activeDayName.toLowerCase()}?</span>
-              </span>
-            </div>
-
+          <div className="fit-venue">
+            <h4 className="flex items-center gap-1.5">
+              <MapPin size={16} />
+              Где тренируемся {formatDayInAccusative(activeDayName)}?
+            </h4>
             <div className="grid grid-cols-3 gap-1.5">
               {[
-                { id: 'home', label: 'Дома', icon: '🏠' },
-                { id: 'outdoor', label: 'На улице', icon: '🌳' },
-                { id: 'gym', label: 'В зале', icon: '🏋️' }
+                { id: 'home', label: 'Дома', Icon: House },
+                { id: 'outdoor', label: 'На улице', Icon: Trees },
+                { id: 'gym', label: 'В зале', Icon: Dumbbell },
               ].map((v) => {
-                const isSelected = (activeWorkout.venue || profile.workout_venue || 'home') === v.id;
+                const isSelected = currentActiveVenue === v.id;
                 return (
                   <button
                     key={v.id}
                     type="button"
-                    onClick={() => handleSelectVenue(v.id as 'home' | 'outdoor' | 'gym')}
-                    className={`py-1.5 px-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1 transition-all border ${
-                      isSelected
-                        ? 'bg-gradient-to-r from-orange-500 to-amber-500 text-white border-orange-500 shadow-sm'
-                        : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
-                    }`}
+                    onClick={() => {
+                      if (currentActiveVenue !== v.id) {
+                        handleAiAdaptVenue(v.id as 'home' | 'outdoor' | 'gym');
+                      }
+                    }}
+                    disabled={isAdaptingVenue}
+                    aria-pressed={isSelected}
+                    className="fit-place"
                   >
-                    <span>{v.icon}</span>
+                    <v.Icon size={19} aria-hidden="true" />
                     <span>{v.label}</span>
-                    {isSelected && <Check className="w-3 h-3 shrink-0" />}
                   </button>
                 );
               })}
             </div>
+
+            {/* Targeted AI Adaptation Trigger Button */}
+            <button
+              type="button"
+              onClick={() => handleAiAdaptVenue(currentActiveVenue, true)}
+              disabled={isAdaptingVenue}
+              className="fit-quiet w-full disabled:opacity-60"
+            >
+              {isAdaptingVenue ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <RefreshCw className="w-3.5 h-3.5" />
+              )}
+              <span>{isAdaptingVenue ? 'Подбираем упражнения…' : 'Обновить упражнения с ИИ'}</span>
+            </button>
+
+            {venueAdaptMessage && (
+              <p className="text-[11px] text-center font-bold text-amber-600 dark:text-amber-400 animate-pulse">
+                {venueAdaptMessage}
+              </p>
+            )}
           </div>
         )}
 
-        {/* Inline Edit Form Modal / Panel */}
+        {/* Inline Edit Form Modal / Panel (Stage 3) */}
         {isEditing ? (
-          <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-200 space-y-3">
+          <div className="bg-slate-50 dark:bg-slate-800/80 p-3.5 rounded-2xl border border-slate-200 dark:border-slate-700 space-y-3">
             <div className="flex items-center justify-between">
-              <h4 className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+              <h4 className="text-xs font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
                 <Edit3 className="w-3.5 h-3.5 text-orange-500" />
                 <span>Редактировать график на {activeDayName}</span>
               </h4>
               <button
                 onClick={() => setIsEditing(false)}
-                className="text-slate-400 hover:text-slate-600"
+                className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -529,38 +745,43 @@ export const WorkoutScheduleTab: React.FC<WorkoutScheduleTabProps> = ({
 
             <div className="space-y-2 text-xs">
               <div>
-                <label className="font-bold text-slate-600 block mb-0.5">Название тренировки</label>
+                <label className="font-bold text-slate-600 dark:text-slate-300 block mb-0.5">
+                  Название тренировки
+                </label>
                 <input
                   type="text"
                   value={editWorkoutName}
                   onChange={(e) => setEditWorkoutName(e.target.value)}
-                  className="w-full p-2 border border-slate-200 rounded-xl bg-white font-semibold"
+                  className="w-full p-2 border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 font-semibold text-slate-900 dark:text-slate-100"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="font-bold text-slate-600 block mb-0.5">Тип</label>
-                  <select
+                  <label className="font-bold text-slate-600 dark:text-slate-300 block mb-0.5">Тип</label>
+                  <Choice
+                    aria-label="Тип тренировки"
                     value={editWorkoutType}
                     onChange={(e) => setEditWorkoutType(e.target.value as any)}
-                    className="w-full p-2 border border-slate-200 rounded-xl bg-white font-semibold"
+                    className="w-full p-2 border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 font-semibold text-slate-900 dark:text-slate-100"
                   >
                     <option value="strength">Силовая</option>
                     <option value="cardio">Кардио</option>
                     <option value="flexibility">Растяжка / Зарядка</option>
                     <option value="hiit">HIIT</option>
                     <option value="rest">Выходной (Отдых)</option>
-                  </select>
+                  </Choice>
                 </div>
 
                 <div>
-                  <label className="font-bold text-slate-600 block mb-0.5">Расход (ккал)</label>
+                  <label className="font-bold text-slate-600 dark:text-slate-300 block mb-0.5">
+                    Расход (ккал)
+                  </label>
                   <input
                     type="number"
                     value={editCalories}
                     onChange={(e) => setEditCalories(parseInt(e.target.value, 10) || 0)}
-                    className="w-full p-2 border border-slate-200 rounded-xl bg-white font-semibold"
+                    className="w-full p-2 border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 font-semibold text-slate-900 dark:text-slate-100"
                   />
                 </div>
               </div>
@@ -568,10 +789,10 @@ export const WorkoutScheduleTab: React.FC<WorkoutScheduleTabProps> = ({
               {/* Exercises Editor List */}
               <div className="space-y-2 pt-1">
                 <div className="flex items-center justify-between">
-                  <span className="font-bold text-slate-700">Список упражнений</span>
+                  <span className="font-bold text-slate-700 dark:text-slate-200">Список упражнений</span>
                   <button
                     onClick={handleAddExercise}
-                    className="text-[11px] font-bold text-orange-600 hover:text-orange-700 flex items-center gap-0.5"
+                    className="text-[11px] font-bold text-orange-600 dark:text-orange-400 hover:text-orange-700 flex items-center gap-0.5"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     <span>Добавить</span>
@@ -581,7 +802,7 @@ export const WorkoutScheduleTab: React.FC<WorkoutScheduleTabProps> = ({
                 {editExercises.map((ex, idx) => (
                   <div
                     key={idx}
-                    className="bg-white p-2 rounded-xl border border-slate-200 space-y-1.5 text-xs"
+                    className="bg-white dark:bg-slate-900 p-2 rounded-xl border border-slate-200 dark:border-slate-700 space-y-1.5 text-xs"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <input
@@ -589,11 +810,11 @@ export const WorkoutScheduleTab: React.FC<WorkoutScheduleTabProps> = ({
                         placeholder="Название упражнения"
                         value={ex.name}
                         onChange={(e) => handleExerciseChange(idx, 'name', e.target.value)}
-                        className="w-full p-1.5 border border-slate-200 rounded-lg font-semibold text-xs"
+                        className="w-full p-1.5 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 rounded-lg font-semibold text-xs"
                       />
                       <button
                         onClick={() => handleRemoveExercise(idx)}
-                        className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg shrink-0"
+                        className="p-1.5 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/50 rounded-lg shrink-0"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -608,21 +829,40 @@ export const WorkoutScheduleTab: React.FC<WorkoutScheduleTabProps> = ({
                           onChange={(e) =>
                             handleExerciseChange(idx, 'sets', parseInt(e.target.value, 10) || 1)
                           }
-                          className="w-full p-1 border border-slate-200 rounded-lg text-xs"
+                          className="w-full p-1 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 rounded-lg text-xs"
                         />
                       </div>
                       <div>
-                        <span className="text-[10px] text-slate-400 block font-medium">Повторения / Время</span>
+                        <span className="text-[10px] text-slate-400 block font-medium">
+                          Повторения / Время
+                        </span>
                         <input
                           type="text"
                           value={ex.reps}
                           onChange={(e) => handleExerciseChange(idx, 'reps', e.target.value)}
-                          className="w-full p-1 border border-slate-200 rounded-lg text-xs"
+                          className="w-full p-1 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 rounded-lg text-xs"
                         />
                       </div>
                     </div>
                   </div>
                 ))}
+              </div>
+
+              {/* Stage 3: Save to Notes Checkbox */}
+              <div
+                onClick={() => setSaveCopyToNotes(!saveCopyToNotes)}
+                className="bg-amber-50/70 dark:bg-amber-950/40 p-2.5 rounded-xl border border-amber-200/70 dark:border-amber-800/60 flex items-center justify-between text-xs cursor-pointer select-none transition-colors hover:bg-amber-100/70 dark:hover:bg-amber-900/50"
+              >
+                <label className="flex items-center gap-2 cursor-pointer font-bold text-amber-900 dark:text-amber-200 text-xs">
+                  <input
+                    type="checkbox"
+                    checked={saveCopyToNotes}
+                    onChange={(e) => setSaveCopyToNotes(e.target.checked)}
+                    className="w-4 h-4 rounded text-amber-500 focus:ring-amber-400 accent-amber-500 cursor-pointer"
+                  />
+                  <span>Сохранить копию в заметки (шаблоны)</span>
+                </label>
+                <Bookmark className="w-3.5 h-3.5 text-amber-500 opacity-80" />
               </div>
 
               {/* Save & Cancel Buttons */}
@@ -636,7 +876,7 @@ export const WorkoutScheduleTab: React.FC<WorkoutScheduleTabProps> = ({
                 </button>
                 <button
                   onClick={() => setIsEditing(false)}
-                  className="px-3 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold rounded-xl text-xs"
+                  className="px-3 py-2 bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 font-bold rounded-xl text-xs"
                 >
                   Отмена
                 </button>
@@ -647,87 +887,85 @@ export const WorkoutScheduleTab: React.FC<WorkoutScheduleTabProps> = ({
           /* Normal Display of Workout */
           <div className="space-y-3">
             {/* Stats row */}
-            <div className="grid grid-cols-2 gap-2 text-xs">
-              <div className="bg-slate-50 p-2.5 rounded-2xl border border-slate-100 flex items-center gap-2">
-                <Flame className="w-4 h-4 text-orange-500 shrink-0" />
+            <div className="fit-facts grid grid-cols-2 gap-2">
+              <div>
+                <Flame size={18} />
                 <div>
-                  <span className="text-[10px] text-slate-400 font-bold block">Оценка расхода</span>
-                  <strong className="text-slate-800 text-xs font-black">
-                    ~{activeWorkout.estimated_calories_burn || 0} ккал
-                  </strong>
+                  <span>Расход</span>
+                  <strong>~{activeWorkout.estimated_calories_burn || 0} ккал</strong>
                 </div>
               </div>
 
-              <div className="bg-slate-50 p-2.5 rounded-2xl border border-slate-100 flex items-center gap-2">
-                <Clock className="w-4 h-4 text-indigo-500 shrink-0" />
+              <div>
+                <Clock size={18} />
                 <div>
-                  <span className="text-[10px] text-slate-400 font-bold block">Длительность</span>
-                  <strong className="text-slate-800 text-xs font-black">
-                    {isRestDay ? '10-15 мин' : '30-45 мин'}
+                  <span>Время</span>
+                  <strong>
+                    {activeWorkout.duration_minutes
+                      ? `${activeWorkout.duration_minutes} мин`
+                      : isRestDay
+                        ? '10-15 мин'
+                        : '35-45 мин'}
                   </strong>
                 </div>
               </div>
             </div>
 
+            {/* Daily Coach Note if present */}
+            {activeWorkout.notes && (
+              <div className="bg-amber-50/80 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-800/60 p-2.5 rounded-2xl flex items-start gap-2 text-xs text-amber-900 dark:text-amber-200">
+                <Lightbulb className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
+                <span>
+                  <strong>Совет тренера:</strong> {activeWorkout.notes}
+                </span>
+              </div>
+            )}
+
             {/* Exercises List */}
             <div className="space-y-2">
-              <h4 className="text-xs font-extrabold text-slate-800 flex items-center justify-between">
-                <span>План упражнений на этот день ({activeWorkout.exercises?.length || 0})</span>
-                <span className="text-[10px] text-slate-400 font-normal">Отмечайте выполненное</span>
+              <h4 className="fit-between">
+                Упражнения
+                <span className="fit-tag" aria-live="polite">
+                  {activeWorkout.exercises?.filter((ex) => completedExercises[ex.name]).length || 0} из{' '}
+                  {activeWorkout.exercises?.length || 0}
+                </span>
               </h4>
 
-              {(!activeWorkout.exercises || activeWorkout.exercises.length === 0) ? (
-                <div className="text-center py-6 bg-slate-50 rounded-2xl border border-dashed border-slate-200 text-slate-500 text-xs">
+              {!activeWorkout.exercises || activeWorkout.exercises.length === 0 ? (
+                <div className="text-center py-6 bg-slate-50 dark:bg-slate-800/80 rounded-2xl border border-dashed border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 text-xs">
                   <Coffee className="w-6 h-6 mx-auto mb-1 text-slate-400" />
                   <p className="font-semibold">В этот день у вас запланирован отдых!</p>
-                  <p className="text-[11px] text-slate-400">Нажмите «+ Сделать тренировкой», чтобы добавить активность.</p>
+                  <p className="text-[11px] text-slate-400">
+                    Нажмите «+ Сделать тренировкой», чтобы добавить активность.
+                  </p>
                 </div>
               ) : (
                 <div className="space-y-1.5">
                   {activeWorkout.exercises.map((ex, i) => {
                     const isChecked = Boolean(completedExercises[ex.name]);
                     return (
-                      <div
+                      <button
                         key={i}
+                        type="button"
+                        className="fit-exercise"
+                        aria-pressed={isChecked}
                         onClick={() => toggleExerciseCheck(ex.name)}
-                        className={`p-2.5 rounded-2xl border transition-all cursor-pointer flex items-center justify-between gap-2 ${
-                          isChecked
-                            ? 'bg-emerald-50/80 border-emerald-200 text-emerald-900'
-                            : 'bg-slate-50 hover:bg-slate-100/80 border-slate-100 text-slate-800'
-                        }`}
                       >
-                        <div className="flex items-center gap-2.5">
-                          <div
-                            className={`w-5 h-5 rounded-lg border flex items-center justify-center transition-colors shrink-0 ${
-                              isChecked
-                                ? 'bg-emerald-500 border-emerald-500 text-white'
-                                : 'border-slate-300 bg-white'
-                            }`}
-                          >
-                            {isChecked && <Check className="w-3.5 h-3.5 stroke-[3]" />}
-                          </div>
-
-                          <div>
-                            <span
-                              className={`text-xs font-bold block leading-snug ${
-                                isChecked ? 'line-through text-emerald-800' : 'text-slate-900'
-                              }`}
-                            >
-                              {ex.name}
-                            </span>
-                            <span className="text-[10px] text-slate-500 font-medium">
-                              {ex.sets} подх. × {ex.reps}
-                              {ex.weight_kg ? ` (${ex.weight_kg} кг)` : ''}
-                            </span>
-                          </div>
-                        </div>
-
-                        {isChecked && (
-                          <span className="text-[10px] font-extrabold text-emerald-600 bg-emerald-100 px-2 py-0.5 rounded-full">
-                            Готово
-                          </span>
-                        )}
-                      </div>
+                        <span aria-hidden="true">{isChecked ? <Check size={16} /> : i + 1}</span>
+                        <span>
+                          <strong>{ex.name}</strong>
+                          <small>
+                            {ex.sets} подх. × {ex.reps}
+                            {ex.weight_kg ? ' · ' + ex.weight_kg + ' кг' : ''}
+                          </small>
+                          {ex.notes && (
+                            <small className="flex items-start gap-1">
+                              <Sparkles size={14} className="shrink-0" />
+                              {ex.notes}
+                            </small>
+                          )}
+                        </span>
+                      </button>
                     );
                   })}
                 </div>
@@ -736,12 +974,9 @@ export const WorkoutScheduleTab: React.FC<WorkoutScheduleTabProps> = ({
 
             {/* Quick Action: Log Active Workout to Diary */}
             {!isRestDay && (
-              <button
-                onClick={handleLogActiveWorkout}
-                className="w-full py-2.5 px-3 bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 active:scale-[0.98] text-white font-black text-xs rounded-2xl shadow-md transition-all flex items-center justify-center gap-2 mt-2"
-              >
+              <button onClick={handleLogActiveWorkout} className="fit-primary w-full">
                 <CheckCircle2 className="w-4 h-4" />
-                <span>Записать {activeWorkout.workout_name} в дневник</span>
+                <span>Записать в дневник</span>
               </button>
             )}
           </div>
@@ -757,6 +992,113 @@ export const WorkoutScheduleTab: React.FC<WorkoutScheduleTabProps> = ({
           Сбросить и пересчитать график на основе параметров Профиля
         </button>
       </div>
+
+      {/* AI Generator Settings Modal */}
+      {showAiModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in duration-200">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="plan-dialog-title"
+            className="fit-plan-dialog max-w-sm w-full shadow-2xl"
+          >
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-xl bg-orange-500/20 text-orange-500 flex items-center justify-center">
+                  <Sparkles className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 id="plan-dialog-title" className="text-sm font-extrabold">
+                    ИИ-генератор тренировок
+                  </h3>
+                  <p className="text-[11px] text-[var(--dim)]">Персональный тренер FitAI</p>
+                </div>
+              </div>
+              <button
+                onClick={() => setShowAiModal(false)}
+                aria-label="Закрыть генератор"
+                className="fit-quiet h-11"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="fit-plan-body space-y-3 text-xs">
+              {/* Target Focus Selection */}
+              <div>
+                <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
+                  Акцент мышечной группы (50% объема)
+                </label>
+                <div className="space-y-1.5">
+                  {focusOptions.map((opt) => (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => setSelectedFocus(opt)}
+                      aria-pressed={selectedFocus === opt}
+                      className="fit-plan-choice"
+                    >
+                      <span>{opt}</span>
+                      {selectedFocus === opt && <Check className="w-3.5 h-3.5" />}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Main Venue Selection */}
+              <div>
+                <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
+                  Основное место тренировок
+                </label>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {(
+                    [
+                      { id: 'gym', label: 'В зале', Icon: Dumbbell },
+                      { id: 'home', label: 'Дома', Icon: House },
+                      { id: 'outdoor', label: 'На улице', Icon: Trees },
+                    ] as const
+                  ).map((v) => (
+                    <button
+                      key={v.id}
+                      type="button"
+                      onClick={() => setSelectedVenue(v.id)}
+                      aria-pressed={selectedVenue === v.id}
+                      className="fit-place"
+                    >
+                      <v.Icon size={19} aria-hidden="true" />
+                      <span>{v.label}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Context Notice */}
+              <div className="bg-slate-100 dark:bg-slate-800 p-2.5 rounded-xl text-[11px] text-slate-600 dark:text-slate-300 space-y-1">
+                <div className="flex items-center gap-1 font-bold text-slate-800 dark:text-slate-100">
+                  <Zap className="w-3 h-3 text-orange-500" />
+                  <span>Правила тренера FitAI</span>
+                </div>
+                <p>• Никаких одинаковых тренировок подряд.</p>
+                <p>• В дни отдыха — восстановление и легкая растяжка.</p>
+                <p>• Упражнения строго подобраны под ваш инвентарь.</p>
+              </div>
+            </div>
+            {/* Generate Action Button */}
+            <button
+              onClick={() => {
+                setShowAiModal(false);
+                setWorkoutCache({});
+                onGenerateAiPlan(profile, selectedVenue, selectedFocus);
+              }}
+              disabled={isGeneratingAi}
+              className="fit-primary w-full flex items-center justify-center gap-2"
+            >
+              <Sparkles className="w-4 h-4" />
+              <span>Создать ИИ-план</span>
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

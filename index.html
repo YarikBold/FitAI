@@ -1,13 +1,338 @@
 <!doctype html>
-<html lang="en">
+<html lang="ru">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>My Google AI Studio App</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>FitAI — Трекер калорий и тренировок</title>
+    <meta
+      name="description"
+      content="Умный трекер питания, калорий, БЖУ, интервального голодания и тренировок с ИИ"
+    />
+
+    <!-- Standard Favicons for Desktop & Modern Browsers -->
+    <link rel="icon" type="image/x-icon" href="/favicon.ico" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
+
+    <!-- Apple Touch Icon for iOS (Home Screen Web App) -->
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="FitAI" />
+
+    <!-- Web App Manifest for Android & PC PWA -->
+    <link rel="manifest" href="/manifest.json" />
+
+    <meta name="theme-color" content="#f4f6f1" />
+    <meta name="msapplication-TileColor" content="#ff7a00" />
+    <script>
+      {
+        const launch = new URLSearchParams(location.hash.slice(1));
+        let night = matchMedia('(prefers-color-scheme: dark)').matches;
+        try {
+          const bg = JSON.parse(launch.get('tgWebAppThemeParams') || '{}').bg_color;
+          if (/^#[0-9a-f]{6}$/i.test(bg)) {
+            const [r, g, b] = bg
+              .slice(1)
+              .match(/../g)
+              .map((hex) => parseInt(hex, 16));
+            night = r * 0.299 + g * 0.587 + b * 0.114 < 128;
+          }
+        } catch {}
+        try {
+          const theme = localStorage.getItem('fitai_launch_theme');
+          if (theme) night = theme === 'dark';
+        } catch {}
+        document.documentElement.classList.toggle('dark', night);
+        if (night) document.querySelector('meta[name="theme-color"]').content = '#0e1917';
+        if (launch.has('tgWebAppVersion')) {
+          const sdk = document.createElement('script');
+          sdk.id = 'telegram-sdk';
+          sdk.async = true;
+          sdk.src = 'https://telegram.org/js/telegram-web-app.js';
+          // Let Telegram reveal the actual splash even on a slow bundle download.
+          sdk.addEventListener('load', () => {
+            // Choose the initial window once, before ready(). Never override a
+            // later manual resize when the user returns to the Mini App.
+            const app = window.Telegram?.WebApp;
+            const platform = app?.platform || launch.get('tgWebAppPlatform');
+            const desktop =
+              ['tdesktop', 'macos', 'unigram', 'desktop'].includes(platform) ||
+              (['web', 'weba', 'webk', 'webz', 'unknown'].includes(platform) &&
+                matchMedia('(pointer: fine)').matches);
+            if (desktop) {
+              sdk.dataset.windowed = 'true';
+              if (app?.isFullscreen && app.isVersionAtLeast('8.0')) app.exitFullscreen?.();
+            }
+            const reveal = () => {
+              if (!app || sdk.dataset.ready || !document.querySelector('#root:empty + #fit-launch')) return;
+              if (app.isVersionAtLeast('7.7')) app.disableVerticalSwipes?.();
+              const paper = document.documentElement.classList.contains('dark') ? '#0e1917' : '#f4f6f1';
+              if (app.isVersionAtLeast('6.1')) app.setBackgroundColor?.(paper);
+              if (app.isVersionAtLeast('6.9')) app.setHeaderColor?.(paper);
+              app.ready();
+              sdk.dataset.ready = 'true';
+            };
+            if (document.readyState !== 'loading') reveal();
+            else document.addEventListener('readystatechange', reveal, { once: true });
+          });
+          document.head.appendChild(sdk);
+        }
+      }
+    </script>
+    <!-- No font, image or application bundle is needed for the first frame. -->
+    <style>
+      :root {
+        --launch-paper: #f4f6f1;
+        --launch-ink: #14392e;
+        background: var(--launch-paper);
+      }
+      :root.dark {
+        --launch-paper: #0e1917;
+        --launch-ink: #eef9f1;
+      }
+      body {
+        margin: 0;
+      }
+      #fit-launch {
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        background: var(--launch-paper);
+        color: var(--launch-ink);
+        display: grid;
+        place-items: center;
+        overflow: hidden;
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      }
+      #fit-launch .signature {
+        width: clamp(110px, 33vw, 146px);
+        max-width: 39vh;
+        position: relative;
+        transform: translateY(-7%);
+      }
+      #fit-launch .signature:before {
+        content: '';
+        position: absolute;
+        inset: -46% -90% -8%;
+        background: radial-gradient(closest-side, #ff954d18, transparent);
+      }
+      #fit-launch svg {
+        position: relative;
+        display: block;
+        width: 100%;
+        height: auto;
+        overflow: visible;
+      }
+      .fit-flame-art .ember {
+        opacity: 0;
+      }
+      .fit-flame-art .flame,
+      .fit-flame-art .heart {
+        transform-origin: 64px 105px;
+      }
+      #fit-launch .retry {
+        position: absolute;
+        bottom: max(7%, env(safe-area-inset-bottom));
+        visibility: hidden;
+        text-align: center;
+        font-size: 14px;
+      }
+      #fit-launch button {
+        display: block;
+        margin: 10px auto 0;
+        background: var(--launch-ink);
+        color: var(--launch-paper);
+        padding: 12px 20px;
+        font: inherit;
+        font-weight: 650;
+        border: 0;
+        border-radius: 22px;
+        cursor: pointer;
+      }
+      #root:empty + #fit-launch .retry {
+        animation: fit-retry 0s 12s forwards;
+      }
+      @keyframes fit-retry {
+        to {
+          visibility: visible;
+        }
+      }
+      /* Login, password setup, diary and error screens all dismiss the same layer. */
+      #root:not(:empty) + #fit-launch {
+        opacity: 0;
+        visibility: hidden;
+        pointer-events: none;
+      }
+      #root:not(:empty) + #fit-launch [role='status'] {
+        display: none;
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        #fit-launch {
+          transition:
+            opacity 0.22s ease-out,
+            visibility 0s 0.22s;
+        }
+        #root:empty + #fit-launch {
+          transition: none;
+        }
+        #fit-launch .signature {
+          animation: fit-rise 0.54s cubic-bezier(0.16, 0.88, 0.28, 1.12);
+        }
+        .fit-flame-art .flame {
+          animation: fit-breathe 2.4s ease-in-out infinite;
+        }
+        .fit-flame-art .heart {
+          animation: fit-flicker 1.2s ease-in-out infinite alternate;
+        }
+        .fit-flame-art .tongue {
+          animation: fit-bend 2.4s ease-in-out infinite;
+        }
+        .fit-flame-art .ember {
+          animation: fit-ember 2.4s ease-out infinite;
+        }
+        .fit-flame-art .second {
+          animation-delay: -1.35s;
+        }
+        #fit-launch .word {
+          animation: fit-type 0.5s ease-out;
+        }
+        #root:not(:empty) + #fit-launch .signature,
+        #root:not(:empty) + #fit-launch .signature * {
+          animation-play-state: paused;
+        }
+      }
+      @keyframes fit-rise {
+        from {
+          transform: translateY(-2%) scale(0.91);
+        }
+        to {
+          transform: translateY(-7%);
+        }
+      }
+      @keyframes fit-type {
+        from {
+          opacity: 0.35;
+          transform: translateY(5px);
+        }
+      }
+      @keyframes fit-breathe {
+        0%,
+        100% {
+          transform: scale(1);
+        }
+        37% {
+          transform: scale(0.977, 1.045) skewX(1deg);
+        }
+        68% {
+          transform: scale(1.012, 0.98);
+        }
+      }
+      @keyframes fit-bend {
+        0%,
+        100% {
+          d: path(
+            'M64 108 C42 108 27 93 27 73 C27 60 33 49 43 40 C42 52 46 58 51 59 C60 44 66 27 55 9 C82 20 101 48 101 73 C101 93 87 108 64 108Z'
+          );
+        }
+        42% {
+          d: path(
+            'M64 108 C42 108 27 93 27 73 C27 61 34 50 42 45 C42 53 46 59 51 60 C65 42 55 26 63 7 C73 29 101 42 101 73 C101 93 87 108 64 108Z'
+          );
+        }
+        73% {
+          d: path(
+            'M64 108 C42 108 27 93 27 73 C27 58 32 48 46 36 C43 46 46 56 51 58 C56 47 70 34 52 12 C84 23 101 52 101 73 C101 93 87 108 64 108Z'
+          );
+        }
+      }
+      @keyframes fit-flicker {
+        from {
+          transform: scale(1.04, 0.94) skewX(2deg);
+        }
+        to {
+          transform: scale(0.96, 1.06) skewX(-3deg);
+        }
+      }
+      @keyframes fit-ember {
+        0%,
+        12% {
+          opacity: 0;
+          transform: translate(0, 8px);
+        }
+        26% {
+          opacity: 0.95;
+        }
+        68%,
+        100% {
+          opacity: 0;
+          transform: translate(var(--drift), -26px);
+        }
+      }
+    </style>
   </head>
   <body>
     <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
+    <div id="fit-launch">
+      <span role="status" aria-label="Загружаем FitAI" style="position: absolute"></span>
+      <div class="signature" aria-hidden="true">
+        <svg class="fit-flame-art" viewBox="0 0 128 170" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="fire" x1="0.76" y1="0.08" x2="0.32" y2="1">
+              <stop stop-color="#ffab51" />
+              <stop offset=".52" stop-color="#ff793e" />
+              <stop offset="1" stop-color="#eb4925" />
+            </linearGradient>
+            <linearGradient id="coal" x2=".28" y2="1">
+              <stop stop-color="#ffd67d" />
+              <stop offset="1" stop-color="#ff962d" />
+            </linearGradient>
+          </defs>
+          <g id="fitai-flame" class="flame">
+            <path
+              class="tongue"
+              fill="url(#fire)"
+              d="M64 108 C42 108 27 93 27 73 C27 60 33 49 43 40 C42 52 46 58 51 59 C60 44 66 27 55 9 C82 20 101 48 101 73 C101 93 87 108 64 108Z"
+            />
+            <g class="heart">
+              <path
+                fill="url(#coal)"
+                d="M65 107C51 107 40 95 40 82Q40 73 46 66C46 75 54 77 58 70C65 59 73 49 72 35C85 49 92 64 90 81C89 96 79 107 65 107Z"
+              />
+              <path
+                fill="#fff3cd"
+                d="M65 105C57 105 51 99 51 91C51 81 65 78 70 64C74 72 80 81 79 90C78 99 73 105 65 105Z"
+              />
+            </g>
+            <path class="ember" style="--drift: -6px" fill="#ff9546" d="M38 31Q31 25 42 17Q44 27 38 31Z" />
+            <path
+              class="ember second"
+              style="--drift: 7px"
+              fill="#ffb452"
+              d="M90 29Q83 25 86 18Q94 24 90 29Z"
+            />
+          </g>
+          <g transform="translate(3 0)" fill="currentColor">
+            <g class="word">
+              <path d="M6 130H33V137H14V145H30V152H14V166H6Z" />
+              <circle cx="40" cy="133" r="4.25" />
+              <path
+                d="M36 140H44V166H36ZM51 133H59V140H66V146H59V156Q59 160 63 160H66V166Q64 166.5 61 166.5Q51 166.5 51 157V146H47V140H51Z"
+              />
+              <path
+                fill-rule="evenodd"
+                d="M68 166L81 130H91L104 166H95L92.6 158.5H79L76.5 166ZM81 152H90.5L86 138Z"
+              />
+              <path d="M108 130H116V166H108Z" />
+            </g>
+          </g>
+        </svg>
+      </div>
+      <div class="retry">
+        Загрузка занимает больше времени
+        <button type="button" onclick="location.reload()">Попробовать снова</button>
+      </div>
+    </div>
+    <script type="module" src="/src/launch.ts"></script>
   </body>
 </html>
-

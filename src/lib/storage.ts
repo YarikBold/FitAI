@@ -1,48 +1,61 @@
-import { UserProfile, MealLog, WorkoutLog, WeightLog, FavoriteMeal, WorkoutPlan, NoteItem } from '../types';
+import {calculateKbzhu} from './nutrition';
+import {
+  UserProfile,
+  MealLog,
+  WorkoutLog,
+  WeightLog,
+  FavoriteMeal,
+  WorkoutPlan,
+  NoteItem,
+  FastingLog,
+} from '../types';
+import { initSupabase } from './supabase';
+import { notifySyncStart, notifySyncSuccess, notifySyncError } from './syncStatus';
 
 export const DEFAULT_WORKOUT_PLAN: WorkoutPlan = {
   weekly_frequency: 3,
-  focus: "Снижение веса и рельеф",
+  focus: 'Снижение веса и рельеф',
   schedule: [
     {
-      day: "Понедельник",
-      workout_name: "Силовая фуллбоди",
-      type: "strength",
+      day: 'Понедельник',
+      workout_name: 'Силовая фуллбоди',
+      type: 'strength',
       estimated_calories_burn: 350,
       exercises: [
-        { name: "Приседания со штангой / гантелями", sets: 3, reps: "12-15" },
-        { name: "Жим гантелей лежа", sets: 3, reps: "10-12" },
-        { name: "Тяга верхнего блока / Подтягивания", sets: 3, reps: "10-12" },
-        { name: "Планка", sets: 3, reps: "45 сек" }
-      ]
+        { name: 'Приседания со штангой / гантелями', sets: 3, reps: '12-15' },
+        { name: 'Жим гантелей лежа', sets: 3, reps: '10-12' },
+        { name: 'Тяга верхнего блока / Подтягивания', sets: 3, reps: '10-12' },
+        { name: 'Планка', sets: 3, reps: '45 сек' },
+      ],
     },
     {
-      day: "Среда",
-      workout_name: "Интервальное кардио (HIIT)",
-      type: "hiit",
+      day: 'Среда',
+      workout_name: 'Интервальное кардио (HIIT)',
+      type: 'hiit',
       estimated_calories_burn: 300,
       exercises: [
-        { name: "Бёрпи (Burpees)", sets: 4, reps: "45 сек" },
-        { name: "Скалолаз (Mountain Climbers)", sets: 4, reps: "45 сек" },
-        { name: "Прыжки Запрыгивания / Jumping Jacks", sets: 4, reps: "60 сек" },
-        { name: "Заминка и стретчинг", sets: 1, reps: "10 мин" }
-      ]
+        { name: 'Бёрпи (Burpees)', sets: 4, reps: '45 сек' },
+        { name: 'Скалолаз (Mountain Climbers)', sets: 4, reps: '45 сек' },
+        { name: 'Прыжки Запрыгивания / Jumping Jacks', sets: 4, reps: '60 сек' },
+        { name: 'Заминка и стретчинг', sets: 1, reps: '10 мин' },
+      ],
     },
     {
-      day: "Пятница",
-      workout_name: "Фитнес & КОР",
-      type: "strength",
+      day: 'Пятница',
+      workout_name: 'Фитнес & КОР',
+      type: 'strength',
       estimated_calories_burn: 320,
       exercises: [
-        { name: "Выпады назад", sets: 3, reps: "12 на ногу" },
-        { name: "Отжимания от пола", sets: 3, reps: "12-15" },
-        { name: "Румынская тяга", sets: 3, reps: "12-15" },
-        { name: "Скручивания на пресс", sets: 3, reps: "20" }
-      ]
-    }
-  ]
+        { name: 'Выпады назад', sets: 3, reps: '12 на ногу' },
+        { name: 'Отжимания от пола', sets: 3, reps: '12-15' },
+        { name: 'Румынская тяга', sets: 3, reps: '12-15' },
+        { name: 'Скручивания на пресс', sets: 3, reps: '20' },
+      ],
+    },
+  ],
 };
 
+const initialTargets = calculateKbzhu(26,'male',78.5,180,'moderate','lose',0.6);
 export const DEFAULT_PROFILE: UserProfile = {
   id: 'profile_1',
   user_id: 'default_user',
@@ -57,16 +70,11 @@ export const DEFAULT_PROFILE: UserProfile = {
   weekly_loss_rate_kg: 0.6,
   city: 'Москва',
   workout_venue: 'gym',
-  target_calories: 2400,
-  macros: {
-    proteins_g: 160,
-    fats_g: 80,
-    carbs_g: 260,
-    fiber_g: 30
-  },
-  water_ml: 2500,
+  target_calories: initialTargets.target_calories,
+  macros: initialTargets.macros,
+  water_ml: initialTargets.water_ml,
   daily_steps: 8000,
-  workout_plan: DEFAULT_WORKOUT_PLAN
+  workout_plan: DEFAULT_WORKOUT_PLAN,
 };
 
 export const DEFAULT_FAVORITES: FavoriteMeal[] = [
@@ -79,7 +87,7 @@ export const DEFAULT_FAVORITES: FavoriteMeal[] = [
     carbs_g: 58,
     fiber_g: 7,
     meal_type: 'breakfast',
-    icon: '🥣'
+    icon: 'soup',
   },
   {
     id: 'fav_2',
@@ -90,7 +98,7 @@ export const DEFAULT_FAVORITES: FavoriteMeal[] = [
     carbs_g: 52,
     fiber_g: 6,
     meal_type: 'lunch',
-    icon: '🍗'
+    icon: 'chicken',
   },
   {
     id: 'fav_3',
@@ -101,7 +109,7 @@ export const DEFAULT_FAVORITES: FavoriteMeal[] = [
     carbs_g: 14,
     fiber_g: 1,
     meal_type: 'snack',
-    icon: '🧀'
+    icon: 'dairy',
   },
   {
     id: 'fav_4',
@@ -112,8 +120,8 @@ export const DEFAULT_FAVORITES: FavoriteMeal[] = [
     carbs_g: 22,
     fiber_g: 8,
     meal_type: 'dinner',
-    icon: '🐟'
-  }
+    icon: 'fish',
+  },
 ];
 
 export function getLocalDateString(date: Date = new Date()): string {
@@ -128,183 +136,168 @@ export function getTodayString(): string {
   return getLocalDateString(new Date());
 }
 
-// Pre-configured accounts as requested
-export const PRECONFIGURED_ACCOUNTS = [
-  {
-    login: 'yaroslav@calzen.app',
-    password: 'CalZenTest2026!',
-    name: 'Ярослав',
-    defaultProfile: {
-      id: 'prof_yaroslav',
-      user_id: 'yaroslav@calzen.app',
-      name: 'Ярослав',
-      gender: 'male' as const,
-      age: 26,
-      weight_kg: 78,
-      height_cm: 182,
-      activity_level: 'moderate' as const,
-      goal: 'maintain' as const,
-      target_calories: 2500,
-      macros: { proteins_g: 150, fats_g: 75, carbs_g: 280, fiber_g: 30 },
-      water_ml: 2700,
-      daily_steps: 10000,
-      workout_plan: DEFAULT_WORKOUT_PLAN
+// Safe storage fallbacks for Safari Private Browsing mode where localStorage throws SecurityError
+const memoryStore: Record<string, string> = {};
+const volatileKeys = new Set<string>();
+
+export const safeLocalStorage = {
+  getItem(key: string): string | null {
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        if (volatileKeys.has(key)) return memoryStore[key] ?? null;
+        return window.localStorage.getItem(key);
+      }
+    } catch (e) {
+      console.warn('localStorage getItem blocked, using memory fallback:', e);
     }
+    return memoryStore[key] ?? null;
   },
-  {
-    login: 'olesya@calzen.app',
-    password: 'CalZenTest_2026!',
-    name: 'Олеся',
-    defaultProfile: {
-      id: 'prof_olesya',
-      user_id: 'olesya@calzen.app',
-      name: 'Олеся',
-      gender: 'female' as const,
-      age: 24,
-      weight_kg: 56,
-      height_cm: 168,
-      activity_level: 'light' as const,
-      goal: 'maintain' as const,
-      target_calories: 1850,
-      macros: { proteins_g: 110, fats_g: 55, carbs_g: 225, fiber_g: 25 },
-      water_ml: 2000,
-      daily_steps: 8000,
-      workout_plan: DEFAULT_WORKOUT_PLAN
+  setItem(key: string, value: string): void {
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        window.localStorage.setItem(key, value);
+        volatileKeys.delete(key);
+      }
+    } catch (e) {
+      volatileKeys.add(key);
+      console.warn('localStorage setItem blocked, using memory fallback:', e);
     }
-  }
-];
+    memoryStore[key] = value;
+  },
+  removeItem(key: string): void {
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        window.localStorage.removeItem(key);
+      }
+    } catch (e) {
+      console.warn('localStorage removeItem blocked:', e);
+    }
+    volatileKeys.delete(key);
+    delete memoryStore[key];
+  },
+  keys(): string[] {
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        const keys = new Set(volatileKeys);
+        for (let i = 0; i < window.localStorage.length; i++) {
+          const key = window.localStorage.key(i);
+          if (key !== null) keys.add(key);
+        }
+        return [...keys];
+      }
+    } catch (e) {
+      // fallback
+    }
+    return Object.keys(memoryStore);
+  },
+};
+
+export const safeSessionStorage = {
+  getItem(key: string): string | null {
+    try {
+      if (typeof window !== 'undefined' && window.sessionStorage) {
+        return window.sessionStorage.getItem(key);
+      }
+    } catch (e) {
+      console.warn('sessionStorage getItem blocked:', e);
+    }
+    return memoryStore[`sess_${key}`] ?? null;
+  },
+  setItem(key: string, value: string): void {
+    try {
+      if (typeof window !== 'undefined' && window.sessionStorage) {
+        window.sessionStorage.setItem(key, value);
+      }
+    } catch (e) {
+      console.warn('sessionStorage setItem blocked:', e);
+    }
+    memoryStore[`sess_${key}`] = value;
+  },
+  removeItem(key: string): void {
+    try {
+      if (typeof window !== 'undefined' && window.sessionStorage) {
+        window.sessionStorage.removeItem(key);
+      }
+    } catch (e) {
+      console.warn('sessionStorage removeItem blocked:', e);
+    }
+    delete memoryStore[`sess_${key}`];
+  },
+};
 
 // Active user session management
 export function loadActiveUserEmail(): string | null {
-  return sessionStorage.getItem('calzen_active_user_email') || localStorage.getItem('calzen_active_user_email');
+  return (
+    safeSessionStorage.getItem('calzen_active_user_email') ||
+    safeLocalStorage.getItem('calzen_active_user_email')
+  );
 }
 
-export function saveActiveUserEmail(email: string, rememberMe: boolean = true) {
-  sessionStorage.setItem('calzen_active_user_email', email);
+export function loadActiveUserId(): string | null {
+  return (
+    safeSessionStorage.getItem('calzen_active_user_id') || safeLocalStorage.getItem('calzen_active_user_id')
+  );
+}
+
+export function saveActiveUserEmail(email: string, rememberMe: boolean = true, userId?: string) {
+  safeSessionStorage.setItem('calzen_active_user_email', email);
+  if (userId) {
+    safeSessionStorage.setItem('calzen_active_user_id', userId);
+  }
   if (rememberMe) {
-    localStorage.setItem('calzen_active_user_email', email);
+    safeLocalStorage.setItem('calzen_active_user_email', email);
+    if (userId) {
+      safeLocalStorage.setItem('calzen_active_user_id', userId);
+    }
   } else {
-    localStorage.removeItem('calzen_active_user_email');
+    safeLocalStorage.removeItem('calzen_active_user_email');
+    safeLocalStorage.removeItem('calzen_active_user_id');
   }
 }
 
 export function clearActiveUserEmail() {
-  sessionStorage.removeItem('calzen_active_user_email');
-  localStorage.removeItem('calzen_active_user_email');
+  safeSessionStorage.removeItem('calzen_active_user_email');
+  safeLocalStorage.removeItem('calzen_active_user_email');
+  safeSessionStorage.removeItem('calzen_active_user_id');
+  safeLocalStorage.removeItem('calzen_active_user_id');
 }
 
-export function authenticateUser(
-  loginInput: string,
-  passwordInput: string,
-  rememberMe: boolean = true
-): { success: boolean; email?: string; name?: string; error?: string } {
-  const cleanLogin = loginInput.trim().toLowerCase();
-  const cleanPass = passwordInput.trim();
-  
-  // Check preconfigured accounts
-  const found = PRECONFIGURED_ACCOUNTS.find(
-    (acc) => acc.login.toLowerCase() === cleanLogin
-  );
-
-  if (found) {
-    if (found.password.trim() === cleanPass) {
-      saveActiveUserEmail(found.login, rememberMe);
-      return { success: true, email: found.login, name: found.name };
-    } else {
-      return { success: false, error: 'Неверный пароль' };
+export async function performCompleteSignOut() {
+  try {
+    const supabase = initSupabase();
+    if (supabase) {
+      await supabase.auth.signOut();
     }
+  } catch (e) {
+    console.warn('Supabase sign out error:', e);
   }
-
-  // Support any custom account
-  if (cleanLogin.length >= 3 && cleanPass.length >= 4) {
-    const userName = cleanLogin.split('@')[0];
-    const capitalizedName = userName.charAt(0).toUpperCase() + userName.slice(1);
-    saveActiveUserEmail(cleanLogin, rememberMe);
-    return { success: true, email: cleanLogin, name: capitalizedName };
-  }
-
-  return { success: false, error: 'Неверный логин или пароль (мин. 3 символа логин, 4 символа пароль)' };
+  clearActiveUserEmail();
 }
 
-// User-isolated key generator
-function getUserKeyPrefix(userEmail?: string): string {
-  const activeEmail = userEmail || loadActiveUserEmail() || 'default';
-  const sanitized = activeEmail.toLowerCase().replace(/[^a-z0-9_]/g, '_');
-  return `calzen_u_${sanitized}_`;
+export function getUserKeyPrefix(userIdentifier?: string): string {
+  const activeKey = (userIdentifier || loadActiveUserEmail() || 'anonymous').trim().toLowerCase();
+  const sanitized = encodeURIComponent(activeKey) + '_' + (loadActiveUserId() || 'no-session');
+  return `fitai_v2_${sanitized}_`;
 }
 
-export function calculateKbzhu(
-  age: number,
-  gender: 'male' | 'female',
-  weight_kg: number,
-  height_cm: number,
-  activity_level: 'sedentary' | 'light' | 'moderate' | 'high' | 'extreme',
-  goal: 'lose' | 'maintain' | 'gain',
-  weekly_loss_rate_kg: number = 0.6
-) {
-  const safeAge = Number(age) || 25;
-  const safeWeight = Number(weight_kg) || 70;
-  const safeHeight = Number(height_cm) || 175;
-  const safeRate = Number(weekly_loss_rate_kg) || 0.6;
-  const safeGoal = goal || 'lose';
-  const safeGender = gender || 'male';
-  const safeActivity = activity_level || 'moderate';
-
-  let bmr = 10 * safeWeight + 6.25 * safeHeight - 5 * safeAge;
-  if (safeGender === 'male') {
-    bmr += 5;
-  } else {
-    bmr -= 161;
-  }
-
-  const activityMultipliers = {
-    sedentary: 1.2,
-    light: 1.375,
-    moderate: 1.55,
-    high: 1.725,
-    extreme: 1.9
-  };
-  const act = activityMultipliers[safeActivity] || 1.375;
-  const tdee = bmr * act;
-
-  let calories = tdee;
-  if (safeGoal === 'lose') {
-    // 1 kg fat ~= 7700 kcal -> weekly_loss_rate_kg * 7700 / 7 per day deficit
-    const dailyDeficit = (safeRate * 7700) / 7;
-    calories = Math.max(1200, Math.max(bmr * 0.9, tdee - dailyDeficit));
-  } else if (safeGoal === 'gain') {
-    calories = tdee + 350;
-  }
-
-  const target_calories = Math.round(calories) || 2000;
-
-  let proteinPerKg = 1.8;
-  if (safeGoal === 'lose') proteinPerKg = 2.0;
-  if (safeGoal === 'gain') proteinPerKg = 2.1;
-
-  const proteins_g = Math.round(safeWeight * proteinPerKg) || 140;
-  const fats_g = Math.round((target_calories * 0.28) / 9) || 60;
-  const carbs_g = Math.max(50, Math.round((target_calories - (proteins_g * 4 + fats_g * 9)) / 4)) || 200;
-  const fiber_g = Math.min(40, Math.max(25, Math.round(safeWeight * 0.35))) || 25;
-  const water_ml = Math.round(safeWeight * 35) || 2500;
+// Get default baseline profile for an email
+export function getDefaultProfileForEmail(userEmail?: string): UserProfile {
+  const clean = (userEmail || '').trim().toLowerCase();
 
   return {
-    target_calories,
-    macros: {
-      proteins_g,
-      fats_g,
-      carbs_g,
-      fiber_g
-    },
-    water_ml
+    ...DEFAULT_PROFILE,
+    id: 'prof_' + Date.now(),
+    user_id: clean || 'user',
+    name: clean ? clean.split('@')[0] : 'Пользователь',
   };
 }
 
+export { calculateKbzhu };
 // Calculate dynamic daily calorie and macro target per day of week (Zig-zag cycling)
 export function getDailyTargetForDate(
   dateStr: string,
   baseTargetCalories: number,
-  baseMacros: { proteins_g: number; fats_g: number; carbs_g: number; fiber_g: number }
+  baseMacros: { proteins_g: number; fats_g: number; carbs_g: number; fiber_g: number },
 ) {
   const parts = dateStr.split('-');
   if (parts.length !== 3) {
@@ -312,7 +305,7 @@ export function getDailyTargetForDate(
       dayName: '',
       targetCalories: baseTargetCalories,
       macros: baseMacros,
-      offset: 0
+      offset: 0,
     };
   }
 
@@ -321,16 +314,15 @@ export function getDailyTargetForDate(
 
   // Offsets for [Sun, Mon, Tue, Wed, Thu, Fri, Sat] summing to 0
   const dayOffsets = [-50, -100, -50, +30, -70, +60, +180];
-  const offset = dayOffsets[dayOfWeek] || 0;
-
-  const dayTargetCalories = Math.max(1200, baseTargetCalories + offset);
+  const dayTargetCalories = Math.max(1200, baseTargetCalories + (dayOffsets[dayOfWeek] || 0));
+  const offset = dayTargetCalories - baseTargetCalories;
   const extraCarbs = Math.round(offset / 4);
 
   const dayMacros = {
     proteins_g: baseMacros.proteins_g,
     fats_g: baseMacros.fats_g,
     carbs_g: Math.max(30, baseMacros.carbs_g + extraCarbs),
-    fiber_g: baseMacros.fiber_g
+    fiber_g: baseMacros.fiber_g,
   };
 
   const dayNames = ['Воскресенье', 'Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота'];
@@ -339,16 +331,18 @@ export function getDailyTargetForDate(
     dayName: dayNames[dayOfWeek],
     targetCalories: dayTargetCalories,
     macros: dayMacros,
-    offset
+    offset,
   };
 }
 
+
+
 // Local Storage Wrappers
 export function loadProfile(userEmail?: string): UserProfile {
-  const prefix = getUserKeyPrefix(userEmail);
-  const activeEmail = userEmail || loadActiveUserEmail() || '';
-  const saved = localStorage.getItem(prefix + 'profile');
-  
+  const activeEmail = (userEmail || loadActiveUserEmail() || '').trim().toLowerCase();
+  const prefix = getUserKeyPrefix(activeEmail);
+  const saved = safeLocalStorage.getItem(prefix + 'profile');
+
   if (saved) {
     try {
       return JSON.parse(saved);
@@ -357,34 +351,36 @@ export function loadProfile(userEmail?: string): UserProfile {
     }
   }
 
-  // Check if activeEmail corresponds to a preconfigured account
-  const pre = PRECONFIGURED_ACCOUNTS.find(a => a.login.toLowerCase() === activeEmail.toLowerCase());
-  if (pre) {
-    const p = pre.defaultProfile;
-    localStorage.setItem(prefix + 'profile', JSON.stringify(p));
-    return p;
-  }
-
-  // Generic profile for custom user
+  // Generic clean profile for new custom user
   const customProfile: UserProfile = {
     ...DEFAULT_PROFILE,
     id: 'prof_' + Date.now(),
     user_id: activeEmail || 'user',
-    name: activeEmail ? activeEmail.split('@')[0] : 'Пользователь'
+    name:
+      (activeEmail !== 'demo' && safeSessionStorage.getItem('fitai_display_' + loadActiveUserId())) ||
+      (activeEmail ? activeEmail.split('@')[0] : 'Пользователь'),
   };
-  localStorage.setItem(prefix + 'profile', JSON.stringify(customProfile));
+
   return customProfile;
 }
 
 export function saveProfile(profile: UserProfile, userEmail?: string) {
-  const prefix = getUserKeyPrefix(userEmail);
-  localStorage.setItem(prefix + 'profile', JSON.stringify(profile));
-  pushLocalDataToCloud(userEmail);
+  const activeEmail = (userEmail || loadActiveUserEmail() || '').trim().toLowerCase();
+  if (!activeEmail) return;
+  const prefix = getUserKeyPrefix(activeEmail);
+  const updatedProfile = {
+    ...profile,
+    user_id: activeEmail,
+    updated_at: Date.now(),
+  };
+  safeLocalStorage.setItem(prefix + 'profile', JSON.stringify(updatedProfile));
+  queueSave(activeEmail);
 }
 
 export function loadMealLogs(userEmail?: string): MealLog[] {
-  const prefix = getUserKeyPrefix(userEmail);
-  const saved = localStorage.getItem(prefix + 'meals');
+  const activeEmail = (userEmail || loadActiveUserEmail() || '').trim().toLowerCase();
+  const prefix = getUserKeyPrefix(activeEmail);
+  const saved = safeLocalStorage.getItem(prefix + 'meals');
   if (saved) {
     try {
       return JSON.parse(saved);
@@ -392,18 +388,22 @@ export function loadMealLogs(userEmail?: string): MealLog[] {
       return [];
     }
   }
+
   return [];
 }
 
 export function saveMealLogs(meals: MealLog[], userEmail?: string) {
-  const prefix = getUserKeyPrefix(userEmail);
-  localStorage.setItem(prefix + 'meals', JSON.stringify(meals));
-  pushLocalDataToCloud(userEmail);
+  const activeEmail = (userEmail || loadActiveUserEmail() || '').trim().toLowerCase();
+  if (!activeEmail) return;
+  const prefix = getUserKeyPrefix(activeEmail);
+  safeLocalStorage.setItem(prefix + 'meals', JSON.stringify(meals));
+  queueSave(activeEmail);
 }
 
 export function loadWorkoutLogs(userEmail?: string): WorkoutLog[] {
-  const prefix = getUserKeyPrefix(userEmail);
-  const saved = localStorage.getItem(prefix + 'workouts');
+  const activeEmail = (userEmail || loadActiveUserEmail() || '').trim().toLowerCase();
+  const prefix = getUserKeyPrefix(activeEmail);
+  const saved = safeLocalStorage.getItem(prefix + 'workouts');
   if (saved) {
     try {
       return JSON.parse(saved);
@@ -411,18 +411,22 @@ export function loadWorkoutLogs(userEmail?: string): WorkoutLog[] {
       return [];
     }
   }
+
   return [];
 }
 
 export function saveWorkoutLogs(workouts: WorkoutLog[], userEmail?: string) {
-  const prefix = getUserKeyPrefix(userEmail);
-  localStorage.setItem(prefix + 'workouts', JSON.stringify(workouts));
-  pushLocalDataToCloud(userEmail);
+  const activeEmail = (userEmail || loadActiveUserEmail() || '').trim().toLowerCase();
+  if (!activeEmail) return;
+  const prefix = getUserKeyPrefix(activeEmail);
+  safeLocalStorage.setItem(prefix + 'workouts', JSON.stringify(workouts));
+  queueSave(activeEmail);
 }
 
 export function loadWeightLogs(userEmail?: string): WeightLog[] {
-  const prefix = getUserKeyPrefix(userEmail);
-  const saved = localStorage.getItem(prefix + 'weights');
+  const activeEmail = (userEmail || loadActiveUserEmail() || '').trim().toLowerCase();
+  const prefix = getUserKeyPrefix(activeEmail);
+  const saved = safeLocalStorage.getItem(prefix + 'weights');
   if (saved) {
     try {
       return JSON.parse(saved);
@@ -430,56 +434,85 @@ export function loadWeightLogs(userEmail?: string): WeightLog[] {
       return [];
     }
   }
+
   return [];
 }
 
 export function saveWeightLogs(weights: WeightLog[], userEmail?: string) {
-  const prefix = getUserKeyPrefix(userEmail);
-  localStorage.setItem(prefix + 'weights', JSON.stringify(weights));
-  pushLocalDataToCloud(userEmail);
+  const activeEmail = (userEmail || loadActiveUserEmail() || '').trim().toLowerCase();
+  if (!activeEmail) return;
+  const prefix = getUserKeyPrefix(activeEmail);
+  safeLocalStorage.setItem(prefix + 'weights', JSON.stringify(weights));
+  queueSave(activeEmail);
 }
 
 export function loadWaterIntake(date: string, userEmail?: string): number {
-  const prefix = getUserKeyPrefix(userEmail);
-  const saved = localStorage.getItem(`${prefix}water_${date}`);
+  const activeEmail = (userEmail || loadActiveUserEmail() || '').trim().toLowerCase();
+  const prefix = getUserKeyPrefix(activeEmail);
+  const saved = safeLocalStorage.getItem(`${prefix}water_${date}`);
   return saved ? parseInt(saved, 10) || 0 : 0;
 }
 
 export function saveWaterIntake(date: string, amountMl: number, userEmail?: string) {
-  const prefix = getUserKeyPrefix(userEmail);
-  localStorage.setItem(`${prefix}water_${date}`, amountMl.toString());
-  pushLocalDataToCloud(userEmail);
+  const activeEmail = (userEmail || loadActiveUserEmail() || '').trim().toLowerCase();
+  if (!activeEmail) return;
+  const prefix = getUserKeyPrefix(activeEmail);
+  safeLocalStorage.setItem(`${prefix}water_${date}`, amountMl.toString());
+  queueSave(activeEmail);
 }
 
 export function loadSteps(date: string, userEmail?: string): number {
-  const prefix = getUserKeyPrefix(userEmail);
-  const saved = localStorage.getItem(`${prefix}steps_${date}`);
+  const activeEmail = (userEmail || loadActiveUserEmail() || '').trim().toLowerCase();
+  const prefix = getUserKeyPrefix(activeEmail);
+  const saved = safeLocalStorage.getItem(`${prefix}steps_${date}`);
   return saved ? parseInt(saved, 10) || 0 : 0;
 }
 
 export function saveSteps(date: string, steps: number, userEmail?: string) {
-  const prefix = getUserKeyPrefix(userEmail);
-  localStorage.setItem(`${prefix}steps_${date}`, steps.toString());
-  pushLocalDataToCloud(userEmail);
+  const activeEmail = (userEmail || loadActiveUserEmail() || '').trim().toLowerCase();
+  if (!activeEmail) return;
+  const prefix = getUserKeyPrefix(activeEmail);
+  safeLocalStorage.setItem(`${prefix}steps_${date}`, steps.toString());
+  queueSave(activeEmail);
+}
+
+function deduplicateFavorites(favs: FavoriteMeal[]): FavoriteMeal[] {
+  const seen = new Set<string>();
+  const result: FavoriteMeal[] = [];
+  for (const item of favs) {
+    if (!item || !item.title) continue;
+    const key = item.title.trim().toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      result.push(item);
+    }
+  }
+  return result;
 }
 
 export function loadFavorites(userEmail?: string): FavoriteMeal[] {
-  const prefix = getUserKeyPrefix(userEmail);
-  const saved = localStorage.getItem(prefix + 'favorites');
+  const activeEmail = (userEmail || loadActiveUserEmail() || '').trim().toLowerCase();
+  const prefix = getUserKeyPrefix(activeEmail);
+  const saved = safeLocalStorage.getItem(prefix + 'favorites');
+  const defaults = activeEmail === 'demo' ? DEFAULT_FAVORITES : [];
+  let list: FavoriteMeal[] = defaults;
   if (saved) {
     try {
-      return JSON.parse(saved);
+      list = JSON.parse(saved);
     } catch {
-      return DEFAULT_FAVORITES;
+      list = defaults;
     }
   }
-  return DEFAULT_FAVORITES;
+  return deduplicateFavorites(list);
 }
 
 export function saveFavorites(favs: FavoriteMeal[], userEmail?: string) {
-  const prefix = getUserKeyPrefix(userEmail);
-  localStorage.setItem(prefix + 'favorites', JSON.stringify(favs));
-  pushLocalDataToCloud(userEmail);
+  const activeEmail = (userEmail || loadActiveUserEmail() || '').trim().toLowerCase();
+  if (!activeEmail) return;
+  const prefix = getUserKeyPrefix(activeEmail);
+  const uniqueFavs = deduplicateFavorites(favs);
+  safeLocalStorage.setItem(prefix + 'favorites', JSON.stringify(uniqueFavs));
+  queueSave(activeEmail);
 }
 
 export const DEFAULT_NOTES: NoteItem[] = [
@@ -489,217 +522,306 @@ export const DEFAULT_NOTES: NoteItem[] = [
     content: 'Пейте не менее 500 мл чистой воды сразу после пробуждения для ускорения метаболизма.',
     created_at: new Date().toLocaleDateString('ru-RU'),
     category: 'coaching',
-    tags: ['ИИ Тренер', 'Вода']
-  }
+    tags: ['ИИ Тренер', 'Вода'],
+  },
 ];
 
-export function loadNotes(userEmail?: string): NoteItem[] {
-  const prefix = getUserKeyPrefix(userEmail);
-  const saved = localStorage.getItem(prefix + 'notes');
-  if (saved) {
-    try {
-      return JSON.parse(saved);
-    } catch {
-      return DEFAULT_NOTES;
+function deduplicateNotes(notes: NoteItem[]): NoteItem[] {
+  const seen = new Set<string>();
+  const result: NoteItem[] = [];
+  for (const item of notes) {
+    if (!item || !item.title) continue;
+    const key = (item.title + '_' + (item.content || '')).trim().toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      result.push(item);
     }
   }
-  return DEFAULT_NOTES;
+  return result;
+}
+
+export function loadNotes(userEmail?: string): NoteItem[] {
+  const activeEmail = (userEmail || loadActiveUserEmail() || '').trim().toLowerCase();
+  const prefix = getUserKeyPrefix(activeEmail);
+  const saved = safeLocalStorage.getItem(prefix + 'notes');
+  let list: NoteItem[] = activeEmail === 'demo' ? DEFAULT_NOTES : [];
+  if (saved) {
+    try {
+      list = JSON.parse(saved);
+    } catch {
+      list = activeEmail === 'demo' ? DEFAULT_NOTES : [];
+    }
+  }
+  return deduplicateNotes(list);
 }
 
 export function saveNotes(notes: NoteItem[], userEmail?: string) {
-  const prefix = getUserKeyPrefix(userEmail);
-  localStorage.setItem(prefix + 'notes', JSON.stringify(notes));
-  pushLocalDataToCloud(userEmail);
-}
-
-// Cloud Database Synchronization Helpers
-export async function pushLocalDataToCloud(userEmail?: string) {
   const activeEmail = (userEmail || loadActiveUserEmail() || '').trim().toLowerCase();
   if (!activeEmail) return;
-
   const prefix = getUserKeyPrefix(activeEmail);
-  const profile = loadProfile(activeEmail);
-  const meals = loadMealLogs(activeEmail);
-  const workouts = loadWorkoutLogs(activeEmail);
-  const weights = loadWeightLogs(activeEmail);
-  const favorites = loadFavorites(activeEmail);
-  const notes = loadNotes(activeEmail);
+  const uniqueNotes = deduplicateNotes(notes);
+  safeLocalStorage.setItem(prefix + 'notes', JSON.stringify(uniqueNotes));
+  queueSave(activeEmail);
+}
 
-  // Collect water and steps from localStorage for all dates
-  const waterMap: Record<string, number> = {};
-  const stepsMap: Record<string, number> = {};
-  for (let i = 0; i < localStorage.length; i++) {
-    const key = localStorage.key(i);
-    if (!key) continue;
-    if (key.startsWith(`${prefix}water_`)) {
-      const dateStr = key.replace(`${prefix}water_`, '');
-      const val = parseInt(localStorage.getItem(key) || '0', 10);
-      if (dateStr && !isNaN(val)) waterMap[dateStr] = val;
-    }
-    if (key.startsWith(`${prefix}steps_`)) {
-      const dateStr = key.replace(`${prefix}steps_`, '');
-      const val = parseInt(localStorage.getItem(key) || '0', 10);
-      if (dateStr && !isNaN(val)) stepsMap[dateStr] = val;
+export function loadFastingLogs(userEmail?: string): FastingLog[] {
+  const activeEmail = (userEmail || loadActiveUserEmail() || '').trim().toLowerCase();
+  const prefix = getUserKeyPrefix(activeEmail);
+  const saved = safeLocalStorage.getItem(prefix + 'fasting_logs');
+  if (saved) {
+    try {
+      const parsed = JSON.parse(saved);
+      if (Array.isArray(parsed)) return parsed;
+    } catch {
+      // fallback
     }
   }
+  return [];
+}
 
-  try {
-    await fetch('/api/sync/save', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        email: activeEmail,
-        profile,
-        meals,
-        workouts,
-        weights,
-        water: waterMap,
-        steps: stepsMap,
-        favorites,
-        notes
-      })
-    });
-  } catch (e) {
-    console.warn('Background cloud push error:', e);
+export function saveFastingLogs(logs: FastingLog[], userEmail?: string) {
+  const activeEmail = (userEmail || loadActiveUserEmail() || '').trim().toLowerCase();
+  if (!activeEmail) return;
+  const prefix = getUserKeyPrefix(activeEmail);
+  safeLocalStorage.setItem(prefix + 'fasting_logs', JSON.stringify(logs));
+
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('calzen_fasting_updated', { detail: { email: activeEmail, logs } }));
+  }
+
+  queueSave(activeEmail);
+}
+
+export function loadActiveFastingLog(userEmail?: string): FastingLog | null {
+  const logs = loadFastingLogs(userEmail);
+  return logs.find((log) => log.status === 'active') || null;
+}
+
+type Snapshot = {
+  profile: UserProfile;
+  meals: MealLog[];
+  workouts: WorkoutLog[];
+  weights: WeightLog[];
+  favorites: FavoriteMeal[];
+  notes: NoteItem[];
+  fasting_logs: FastingLog[];
+  water: Record<string, number>;
+  steps: Record<string, number>;
+};
+const collections = ['meals', 'workouts', 'weights', 'favorites', 'notes', 'fasting_logs'] as const;
+function hasTemporaryFields(prefix: string) {
+  return [...volatileKeys].some((key) => {
+    if (!key.startsWith(prefix)) return false;
+    const field = key.slice(prefix.length);
+    return (
+      field === 'profile' ||
+      collections.some((name) => field === name) ||
+      /^(water|steps)_\d{4}-\d{2}-\d{2}$/.test(field)
+    );
+  });
+}
+
+export function hasUnsavedChanges(email: string) {
+  const prefix = getUserKeyPrefix(email);
+  const key = prefix + 'pending';
+  return (
+    (email === 'demo' || !!safeLocalStorage.getItem(key)) &&
+    (volatileKeys.has(key) || hasTemporaryFields(prefix))
+  );
+}
+
+// Never stamp an incomplete disk cache as current. On reload fetch the full cloud
+// snapshot, even if this tab successfully uploaded its in-memory copy.
+function saveVersion(prefix: string, version: number) {
+  const key = prefix + 'version';
+  if (hasTemporaryFields(prefix)) {
+    safeLocalStorage.removeItem(key);
+    memoryStore[key] = String(version);
+    volatileKeys.add(key);
+  } else {
+    safeLocalStorage.setItem(key, String(version));
   }
 }
 
-export async function fetchAndApplyCloudData(userEmail: string): Promise<boolean> {
-  const activeEmail = (userEmail || '').trim().toLowerCase();
-  if (!activeEmail) return false;
+function markSaved(prefix: string, version: number, revision: string | null) {
+  saveVersion(prefix, version);
+  const key = prefix + 'pending';
+  if (revision === safeLocalStorage.getItem(key)) safeLocalStorage.removeItem(key);
+  window.dispatchEvent(new Event('fitai-storage'));
+}
 
-  const prefix = getUserKeyPrefix(activeEmail);
-
-  try {
-    const res = await fetch(`/api/sync/get?email=${encodeURIComponent(activeEmail)}`);
-    if (!res.ok) return false;
-    const json = await res.json();
-
-    if (json.success && json.exists && json.data) {
-      const { profile, meals, workouts, weights, water, steps, favorites, notes } = json.data;
-
-      if (profile) {
-        localStorage.setItem(prefix + 'profile', JSON.stringify(profile));
-      }
-      if (meals) {
-        localStorage.setItem(prefix + 'meals', JSON.stringify(meals));
-      }
-      if (workouts) {
-        localStorage.setItem(prefix + 'workouts', JSON.stringify(workouts));
-      }
-      if (weights) {
-        localStorage.setItem(prefix + 'weights', JSON.stringify(weights));
-      }
-      if (favorites) {
-        localStorage.setItem(prefix + 'favorites', JSON.stringify(favorites));
-      }
-      if (notes) {
-        localStorage.setItem(prefix + 'notes', JSON.stringify(notes));
-      }
-      if (water && typeof water === 'object') {
-        Object.entries(water).forEach(([dateStr, amount]) => {
-          localStorage.setItem(`${prefix}water_${dateStr}`, String(amount));
-        });
-      }
-      if (steps && typeof steps === 'object') {
-        Object.entries(steps).forEach(([dateStr, count]) => {
-          localStorage.setItem(`${prefix}steps_${dateStr}`, String(count));
-        });
-      }
-      return true;
-    } else {
-      // If server has no record for this user, upload existing local storage to server
-      await pushLocalDataToCloud(activeEmail);
-      return false;
+function capture(email: string, prefix: string): Snapshot {
+  const snapshot: Snapshot = {
+    profile: loadProfile(email),
+    meals: loadMealLogs(email),
+    workouts: loadWorkoutLogs(email),
+    weights: loadWeightLogs(email),
+    favorites: loadFavorites(email),
+    notes: loadNotes(email),
+    fasting_logs: loadFastingLogs(email),
+    water: {},
+    steps: {},
+  };
+  for (const key of safeLocalStorage.keys()) {
+    if (!key.startsWith(prefix)) continue;
+    const match = /^(water|steps)_(\d{4}-\d{2}-\d{2})$/.exec(key.slice(prefix.length));
+    if (match) snapshot[match[1] as 'steps' | 'water'][match[2]] = Number(safeLocalStorage.getItem(key)) || 0;
+  }
+  return snapshot;
+}
+function restore(email: string, prefix: string, s: Snapshot) {
+  if (!s?.profile || !s.water || !s.steps || collections.some((k) => !Array.isArray(s[k]))) throw Error();
+  for (const key of ['profile', ...collections] as const)
+    safeLocalStorage.setItem(prefix + key, JSON.stringify(s[key]));
+  for (const kind of ['water', 'steps'] as const) {
+    for (const k of safeLocalStorage.keys()) {
+      if (k.startsWith(prefix + kind + '_') && !(k.slice(prefix.length + kind.length + 1) in s[kind]))
+        safeLocalStorage.removeItem(k);
     }
+    for (const [date, value] of Object.entries(s[kind]))
+      safeLocalStorage.setItem(prefix + kind + '_' + date, String(value));
+  }
+  window.dispatchEvent(
+    new CustomEvent('calzen_fasting_updated', { detail: { email, logs: s.fasting_logs } }),
+  );
+}
+
+const conflict = 'Дневник изменился на другом устройстве. Локальная копия сохранена. Запись приостановлена.';
+export type DiaryConflict = {
+  uid: string;
+  version: number;
+  revision: string;
+  differences: string[];
+};
+function compareDiaries(local: Snapshot, remote: Snapshot) {
+  const labels = {
+    profile: 'Профиль',
+    meals: 'Питание',
+    workouts: 'Тренировки',
+    weights: 'Вес',
+    favorites: 'Избранное',
+    notes: 'Заметки',
+    fasting_logs: 'Голодания',
+    water: 'Вода',
+    steps: 'Шаги',
+  };
+  return (Object.keys(labels) as (keyof Snapshot)[]).flatMap((key) => {
+    const a = local[key],
+      b = remote[key];
+    if (JSON.stringify(a) === JSON.stringify(b)) return [];
+    return [
+      key === 'profile'
+        ? 'Настройки профиля различаются'
+        : labels[key] + ' — ' + Object.keys(a).length + ' / ' + Object.keys(b).length,
+    ];
+  });
+}
+type Resolution = DiaryConflict & { keep: 'local' | 'remote' };
+const pending = new Map<string, Promise<boolean>>();
+function queueSave(email: string) {
+  if (email === 'demo') {
+    window.dispatchEvent(new Event('fitai-storage'));
+    return;
+  }
+  if (email !== loadActiveUserEmail()) return;
+  const prefix = getUserKeyPrefix(email);
+  const key = prefix + 'pending';
+  const revision = crypto.randomUUID();
+  if (hasTemporaryFields(prefix)) {
+    // Keep an older durable pending edit intact until the upload succeeds.
+    memoryStore[key] = revision;
+    volatileKeys.add(key);
+  } else {
+    safeLocalStorage.setItem(key, revision);
+  }
+  window.dispatchEvent(new Event('fitai-storage'));
+  void pushLocalDataToCloud(email);
+}
+export function pushLocalDataToCloud(
+  email = loadActiveUserEmail() || '',
+  uid = loadActiveUserId() || '',
+  choice?: Resolution,
+): Promise<boolean> {
+  if (email === 'demo' || !uid || !email || uid !== loadActiveUserId() || email !== loadActiveUserEmail())
+    return Promise.resolve(false);
+  const existing = pending.get(uid);
+  if (existing) return choice ? existing.then(() => pushLocalDataToCloud(email, uid, choice)) : existing;
+  const prefix = getUserKeyPrefix(email);
+  const task = syncAccount(email, uid, prefix, choice).finally(() => {
+    pending.delete(uid);
+  });
+  pending.set(uid, task);
+  return task;
+}
+export const fetchAndApplyCloudData = pushLocalDataToCloud;
+
+async function syncAccount(email: string, uid: string, prefix: string, choice?: Resolution) {
+  notifySyncStart();
+  try {
+    if (!navigator.onLine) throw Error();
+    const sb = initSupabase();
+    if (!sb) throw Error();
+    const session = (await sb.auth.getSession()).data.session;
+    if (session?.user.id !== uid || session.user.email?.toLowerCase() !== email) throw Error();
+    const current = () => loadActiveUserId() === uid && loadActiveUserEmail() === email;
+    const marker = () => safeLocalStorage.getItem(prefix + 'pending');
+    const { data: row, error } = await sb
+      .from('fitai_diaries')
+      .select('version,payload')
+      .eq('user_id', uid)
+      .maybeSingle();
+    if (error || !current()) throw Error();
+    let version = Number(safeLocalStorage.getItem(prefix + 'version') || 0);
+    if ((row?.version || 0) < version) throw Error(conflict);
+    if (row && row.version !== version) {
+      const revision = marker();
+      if (revision) {
+        const differences = compareDiaries(capture(email, prefix), row.payload);
+        if (choice?.uid !== uid || choice.version !== row.version || choice.revision !== revision) {
+          window.dispatchEvent(
+            new CustomEvent('fitai-conflict', {
+              detail: { uid, revision, version: row.version, differences },
+            }),
+          );
+          throw Error(conflict);
+        }
+      }
+      version = row.version;
+      if (!revision || choice?.keep === 'remote') {
+        restore(email, prefix, row.payload);
+        markSaved(prefix, version, revision);
+      }
+      // Keeping local uses the freshly read version for a conditional update.
+      // Persist it only if the write succeeds.
+    }
+    // A verified account starts with just its own FitAI snapshot. Legacy CalZen
+    // history and settings require separate, explicit owner consent.
+    while (marker()) {
+      if (!current()) throw Error();
+      const revision = marker();
+      const payload = capture(email, prefix);
+      const table = sb.from('fitai_diaries');
+      const request =
+        version === 0
+          ? table.insert({ user_id: uid, version: 1, payload })
+          : table
+              .update({ version: version + 1, payload })
+              .eq('user_id', uid)
+              .eq('version', version);
+      const saved = await request.select('version').maybeSingle();
+      if (saved.error?.code === '23505' || (!saved.error && !saved.data)) throw Error(conflict);
+      if (saved.error || !saved.data) throw Error();
+      version = saved.data.version;
+      markSaved(prefix, version, revision);
+    }
+    notifySyncSuccess();
+    return true;
   } catch (e) {
-    console.warn('Cloud sync fetch error:', e);
+    notifySyncError(
+      e instanceof Error && e.message === conflict
+        ? conflict
+        : 'Не удалось синхронизировать дневник. Попробуйте ещё раз.',
+    );
     return false;
   }
-}
-
-// Sample mock data for pleasant initial showcase
-function getSampleMealLogs(): MealLog[] {
-  const today = getTodayString();
-  return [
-    {
-      id: 'm1',
-      date: today,
-      title: 'Овсяная каша с миндалем и ягодами',
-      meal_type: 'breakfast',
-      calories: 380,
-      proteins_g: 14,
-      fats_g: 8,
-      carbs_g: 62,
-      fiber_g: 8,
-      photo_url: 'https://images.unsplash.com/photo-1517673400267-0251440c45dc?auto=format&fit=crop&w=300&q=80',
-      ai_comment: 'Овсяная каша со свежими ягодами содержит высокий уровень растворимой клетчатки (бета-глюкан) и полезные жиры миндаля, обеспечивая стабильный уровень сахара в крови на все утро.',
-      confidence: 0.94,
-      logged_at: '08:30'
-    },
-    {
-      id: 'm2',
-      date: today,
-      title: 'Куриная грудка гриль с киноа и авокадо',
-      meal_type: 'lunch',
-      calories: 560,
-      proteins_g: 48,
-      fats_g: 16,
-      carbs_g: 54,
-      fiber_g: 9,
-      photo_url: 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=300&q=80',
-      ai_comment: 'Идеальный сбалансированный обед: 48г полноценного белка куриной грудки для мышц, полезные мононенасыщенные жиры авокадо и медленные углеводы киноа.',
-      confidence: 0.96,
-      logged_at: '13:15'
-    },
-    {
-      id: 'm3',
-      date: today,
-      title: 'Протеиновый смузи с бананом',
-      meal_type: 'snack',
-      calories: 240,
-      proteins_g: 26,
-      fats_g: 3,
-      carbs_g: 28,
-      fiber_g: 4,
-      ai_comment: 'Быстроусвояемый протеин в сочетании с калием и углеводами банана — отличный вариант перекуса до или после тренировки.',
-      confidence: 0.92,
-      logged_at: '16:45'
-    }
-  ];
-}
-
-function getSampleWorkoutLogs(): WorkoutLog[] {
-  const today = getTodayString();
-  return [
-    {
-      id: 'w1',
-      date: today,
-      title: 'Силовая фуллбоди в зале',
-      type: 'strength',
-      calories_burned: 300,
-      duration_minutes: 45,
-      logged_at: '18:00'
-    }
-  ];
-}
-
-function getSampleWeightLogs(): WeightLog[] {
-  const today = new Date();
-  const logs: WeightLog[] = [];
-  let baseWeight = 80.2;
-  
-  for (let i = 14; i >= 0; i--) {
-    const d = new Date(today);
-    d.setDate(d.getDate() - i);
-    const dateStr = d.toISOString().split('T')[0];
-    baseWeight -= (Math.random() * 0.2 - 0.08); // general downward trend
-    logs.push({
-      id: `weight_${i}`,
-      date: dateStr,
-      weight_kg: Number(baseWeight.toFixed(1)),
-      logged_at: dateStr
-    });
-  }
-  return logs;
 }

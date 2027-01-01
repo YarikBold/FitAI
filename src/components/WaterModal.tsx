@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from 'react';
-import { Droplets, Plus, Minus, RotateCcw, X, Check } from 'lucide-react';
+import { DiaryEditor } from './DiaryEditor';
+import React, { useState, useEffect, useId } from 'react';
+import { Droplets, Plus, Minus, RotateCcw, Check } from 'lucide-react';
 
 interface WaterModalProps {
   isOpen: boolean;
@@ -14,8 +15,9 @@ export const WaterModal: React.FC<WaterModalProps> = ({
   onClose,
   currentWaterMl,
   waterTargetMl,
-  onUpdateWater
+  onUpdateWater,
 }) => {
+  const id = useId();
   const [amount, setAmount] = useState<number>(currentWaterMl);
 
   useEffect(() => {
@@ -40,120 +42,116 @@ export const WaterModal: React.FC<WaterModalProps> = ({
   const percent = waterTargetMl > 0 ? Math.min(100, Math.round((amount / waterTargetMl) * 100)) : 0;
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
-      <div className="bg-white w-full max-w-sm rounded-t-[32px] sm:rounded-3xl p-5 shadow-2xl border border-slate-100 animate-in fade-in slide-in-from-bottom-4 duration-200">
-        {/* Header */}
-        <div className="flex items-center justify-between mb-4 pb-2 border-b border-slate-100">
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center">
-              <Droplets className="w-4 h-4 fill-sky-200 stroke-sky-600" />
-            </div>
-            <div>
-              <h2 className="text-sm font-bold text-slate-900">Учет воды</h2>
-              <p className="text-[10px] text-slate-500">Регулировка дневного объема</p>
-            </div>
-          </div>
-          <button
-            onClick={onClose}
-            className="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-slate-500 hover:bg-slate-200"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        {/* Counter Display */}
-        <div className="bg-sky-50/70 p-4 rounded-2xl border border-sky-100 flex flex-col items-center justify-center my-2 text-center relative overflow-hidden">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-sky-600 mb-1">
-            Выпито за день
-          </span>
-
-          <div className="flex items-baseline gap-1 my-1">
+    <DiaryEditor
+      title="Учёт воды"
+      subtitle="Выпито за день"
+      icon={Droplets}
+      closeLabel="Закрыть учёт воды"
+      onClose={onClose}
+    >
+      <div className="meter-water">
+        <div>
+          <label className="meter-value">
             <input
               type="number"
-              value={amount === 0 ? '' : amount}
+              aria-label="Выпито за день, мл"
+              inputMode="numeric"
+              min="0"
+              value={amount || ''}
               onChange={(e) => setAmount(Math.max(0, parseInt(e.target.value, 10) || 0))}
               placeholder="0"
-              className="text-4xl font-extrabold text-sky-900 bg-transparent text-center w-36 border-b-2 border-sky-300 focus:border-sky-600 focus:outline-none"
+              style={{ width: Math.max(1, String(amount).length) + 'ch' }}
             />
-            <span className="text-base font-bold text-sky-600">мл</span>
+            <span>мл</span>
+          </label>
+          <div className="meter-caption">
+            Цель {waterTargetMl.toLocaleString('ru-RU')} мл <strong>{percent}%</strong>
           </div>
-
-          <p className="text-xs font-semibold text-slate-500 mt-1">
-            Цель: <span className="text-sky-700 font-bold">{waterTargetMl} мл</span> ({percent}%)
-          </p>
-
-          {/* Progress bar */}
-          <div className="w-full bg-sky-100 h-2 rounded-full overflow-hidden mt-3">
-            <div
-              className="bg-sky-500 h-full rounded-full transition-all duration-300"
-              style={{ width: `${percent}%` }}
-            />
+          <div className="meter-level">
+            <span style={{ width: percent + '%' }} />
           </div>
         </div>
-
-        {/* Quick Add / Subtract Controls */}
-        <div className="space-y-2 my-4">
-          <span className="text-[11px] font-bold text-slate-600">Быстрое изменение:</span>
-          
-          <div className="grid grid-cols-4 gap-2">
-            <button
-              type="button"
-              onClick={() => handleQuickAdd(-250)}
-              className="py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold flex items-center justify-center gap-0.5 active:scale-95 transition-transform"
+        <svg className="meter-glass" viewBox="0 0 96 106" aria-hidden="true">
+          <defs>
+            <linearGradient id={id + 'fill'} x2=".2" y2="1">
+              <stop stopColor="#92ecea" />
+              <stop offset="1" stopColor="#339bd3" />
+            </linearGradient>
+            <linearGradient id={id + 'wall'}>
+              <stop stopColor="#d6ffff" stopOpacity=".4" />
+              <stop offset=".18" stopColor="#cafaff" stopOpacity=".1" />
+              <stop offset=".8" stopColor="#5296b7" stopOpacity=".17" />
+              <stop offset="1" stopColor="#aff6fc" stopOpacity=".48" />
+            </linearGradient>
+            <clipPath id={id + 'clip'}>
+              <path d="M12 12H84L75 90 Q74 100 48 100T21 90Z" />
+            </clipPath>
+          </defs>
+          <ellipse cx="48" cy="97" rx="33" ry="6" fill="#084a6d" opacity=".15" />
+          <path
+            d="M10 12C10 0 86 0 86 12L77 91C76 105 20 105 19 91Z"
+            fill={`url(#${id}wall)`}
+            stroke="currentColor"
+            strokeOpacity=".68"
+            strokeWidth="1.5"
+          />
+          <g clipPath={`url(#${id}clip)`}>
+            <g
+              className="water-pour"
+              style={{ transform: `translateY(${amount ? 92 - (77 * percent) / 100 : 114}px)` }}
             >
-              <Minus className="w-3.5 h-3.5" /> 250
-            </button>
+              <path d="M0 -3Q23 -11 48 -2T96 -3V108H0Z" fill="#65cde8" opacity=".52" />
+              <path
+                d="M0 0Q24 10 48 0T96 0V108H0Z"
+                fill={`url(#${id}fill)`}
+                stroke="#bffffc"
+                strokeWidth="1.5"
+              />
+              <g fill="#eaffff" opacity=".8">
+                <circle cx="37" cy="18" r="2" />
+                <circle cx="57" cy="9" r="1.6" />
+                <circle cx="42" cy="32" r="1.2" />
+              </g>
+            </g>
+            <path d="M20 22L26 76" stroke="white" opacity=".44" strokeLinecap="round" strokeWidth="3" />
+            <path
+              d="M63 32h10m-9 12h6m-9 12h10m-9 12h6M59 80h9"
+              fill="none"
+              stroke="currentColor"
+              strokeLinecap="round"
+              strokeWidth="2"
+            />
+          </g>
+          <ellipse cx="48" cy="12" rx="37.5" ry="8" fill="none" stroke="currentColor" strokeWidth="1.5" />
+        </svg>
+      </div>
+      <div className="water-controls">
+        {[-250, -100, 100, 250, 500].map((delta) => {
+          const Sign = delta < 0 ? Minus : Plus;
+          return (
             <button
+              key={delta}
               type="button"
-              onClick={() => handleQuickAdd(-100)}
-              className="py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold flex items-center justify-center gap-0.5 active:scale-95 transition-transform"
+              data-add={delta > 0}
+              aria-label={`${delta > 0 ? 'Добавить' : 'Убавить'} ${Math.abs(delta)} мл`}
+              disabled={amount === 0 && delta < 0}
+              onClick={() => handleQuickAdd(delta)}
             >
-              <Minus className="w-3.5 h-3.5" /> 100
+              <Sign size={15} />
+              {Math.abs(delta)}
+              {delta === 500 ? ' мл' : ''}
             </button>
-            <button
-              type="button"
-              onClick={() => handleQuickAdd(100)}
-              className="py-2.5 bg-sky-100 hover:bg-sky-200 text-sky-800 rounded-xl text-xs font-bold flex items-center justify-center gap-0.5 active:scale-95 transition-transform"
-            >
-              <Plus className="w-3.5 h-3.5" /> 100
-            </button>
-            <button
-              type="button"
-              onClick={() => handleQuickAdd(250)}
-              className="py-2.5 bg-sky-500 hover:bg-sky-600 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-0.5 shadow-sm shadow-sky-500/20 active:scale-95 transition-transform"
-            >
-              <Plus className="w-3.5 h-3.5" /> 250
-            </button>
-          </div>
-
-          <div className="grid grid-cols-2 gap-2 pt-1">
-            <button
-              type="button"
-              onClick={() => handleQuickAdd(500)}
-              className="py-2 bg-sky-50 border border-sky-200 hover:bg-sky-100 text-sky-700 rounded-xl text-xs font-bold flex items-center justify-center gap-1 active:scale-95 transition-transform"
-            >
-              <Plus className="w-3.5 h-3.5" /> 500 мл (Бутылка)
-            </button>
-            <button
-              type="button"
-              onClick={handleReset}
-              className="py-2 bg-rose-50 border border-rose-100 hover:bg-rose-100 text-rose-600 rounded-xl text-xs font-bold flex items-center justify-center gap-1 active:scale-95 transition-transform"
-            >
-              <RotateCcw className="w-3.5 h-3.5" /> Сбросить на 0
-            </button>
-          </div>
-        </div>
-
-        {/* Save Button */}
-        <button
-          type="button"
-          onClick={handleSave}
-          className="w-full py-3 bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs rounded-2xl shadow-md shadow-sky-600/20 flex items-center justify-center gap-1.5 active:scale-98 transition-transform"
-        >
-          <Check className="w-4 h-4" />
-          <span>Сохранить воду</span>
+          );
+        })}
+        <button type="button" onClick={handleReset} disabled={!amount}>
+          <RotateCcw size={15} />
+          Сбросить
         </button>
       </div>
-    </div>
+      <button className="editor-action" type="button" onClick={handleSave}>
+        <Check size={19} />
+        Сохранить воду
+      </button>
+    </DiaryEditor>
   );
 };
