@@ -345,7 +345,9 @@ test('Telegram, empty diary, selective import, two devices and offline conflict'
     .setInputFiles('public/android-chrome-192x192.png');
   await expect(page.getByText(/Проанализировать еду/)).toBeVisible();
   await page.getByText(/Проанализировать еду/).click();
-  await expect(page.locator('input[value="Тестовый завтрак"]')).toBeVisible();
+  const mealTitle = page.getByRole('textbox', { name: 'Название блюда', exact: true });
+  await expect(mealTitle).toBeVisible();
+  await expect(mealTitle).toHaveValue('Тестовый завтрак');
   await page.getByLabel('ккал', { exact: true }).fill('240');
   expect(getRow().payload.meals).toEqual([]);
   if (process.env.FITAI_SCREENSHOTS)
